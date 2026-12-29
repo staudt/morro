@@ -24,6 +24,10 @@ edits them live and copies the changes as text.
 - Movement at Quake's pace, about 30% faster than at first, and climbing onto single-storey roofs.
 - A wide shotgun pattern and a looser SMG. The minigun stays spammy. Fine balance can wait.
 - **Sound will matter a lot:** guns and running draw enemies, walking doesn't.
+- The forest is the favela's opposite: larger, emptier, with open trails and deep forest. It lies above the hilltop on
+  the same map, about four times the favela's size, with a third way out, few but rich finds and a possible start. Its own
+  threat comes later. Undergrowth hides the player and rustles.
+- The forest's look is approved. It is built by hand in `mata.ts`, using blocks only where they help.
 - Later: a dive.
 
 ## Movement
@@ -114,6 +118,7 @@ Every sound the player makes has a radius in which enemies who don't know about 
 | Machete, kick, bullet hitting a wall | 4, 8, 11 |
 | SMG, revolver, shotgun | 60, 75, 100 |
 
+- In undergrowth and in the stream the player's steps and slides carry 1.7 times as far: walking 12 m, sprinting 37.
 - After a quiet sound they walk over to look. After a gunshot they run.
 - The bar at the bottom of the screen shows how far the player is heard, and turns amber when somebody did.
 - Shouts carry the player's position to others within 27 m, so one that notices brings its neighbours.
@@ -124,19 +129,39 @@ Every sound the player makes has a radius in which enemies who don't know about 
 The title screen starts a raid in Morro do Sereno, the first district. Rules are in `src/data/raid.ts`, finds in `loot.ts`.
 
 - **District:** 72 x 84 m, five levels climbing 12 m from the street to the football court, the boss's house and the water
-  tower. Flat roofs continue the lane behind them. A raid begins at either end of the street.
-- **Enemies:** 38, all calm. They stroll around where they were placed, so a quiet corner doesn't stay quiet.
-- **Searching:** hold F in front of a container with a lit strip. It makes noise. The three safes take 5 s, carry 26 m and
+  tower. Flat roofs continue the lane behind them. The forest lies above that. A raid begins at
+  either end of the street or at the far end of the forest. `?start=1`, `2` or `3` always picks the same one, 3 is the forest.
+- **Enemies:** 53, 15 of them in the forest, all calm. They stroll around where they were placed, so a quiet corner doesn't stay quiet.
+- **Searching:** hold F in front of a container with a lit strip. It makes noise. The safes take 5 s, carry 26 m and
   hold the best finds. Some containers also hold ammo, a plate or a medkit. Pickups in the map don't come back during a raid.
 - **Backpack:** 8 finds. When it is full a better find replaces the cheapest one, so there is no inventory screen.
 - **Alarm:** gunshots fill it, running doesn't. Full, it brings a group that knows where the player is, larger each time.
-- **Getting out:** the Kombi on the street or the water tower at the top. F signals, then hold out 25 s in the zone while a
+- **Getting out:** the Kombi on the street, the water tower on the hilltop or the jeep at the far corner of the forest. F signals, then hold out 25 s in the zone while a
   horn calls everyone within 65 m and two groups arrive. Outside the zone the clock runs backwards.
 - **The end:** getting out moves the backpack into the stash, which is saved in the browser. Dying, restarting or leaving
   loses it. Weapons and ammo are always given back in full.
 
 Measured with a bot that loots level 1 without fighting: 3 to 8 enemies end up in the fight when it walks, 6 to 16 when it
 sprints, 23 to 29 when it also fires a shotgun shell every 5 s.
+
+## Forest
+
+144 x 144 m between the last houses and a ridge 16 m higher. Three gaps in the top row of houses lead in. Layout in
+`src/data/maps/mata.ts`, how plants behave in `flora.ts`.
+
+- **Trails** are moonlit, quiet and open: the player is seen there as anywhere else. The main one runs from the start in the
+  north-west over a clearing with a giant tree and across the stream to the middle gap.
+- **Deep forest** hides. Ferns hide whoever crouches, bushes whoever stands, and it takes about a metre of leaves in
+  between. Within 4 m nothing hides the player. Leaves stop no bullets.
+- Leaves within 1.5 m of whoever is looking don't count, so nobody is blind inside a bush.
+- Nobody sees farther than the mist lets the player see: about 39 m in the deep, 66 m on trails.
+- **Places:** a chapel (west), a plane wreck away from every trail, a hunters' camp and a radio mast (north), and the jeep
+  (north-east). Two or three containers each and nothing in between, with finds of their own: a gold nugget, a jaguar pelt.
+- **Finding the way:** there is no flashlight. Warm light marks each place, the mast's red light shows over the trees, and the
+  ground falls towards the favela.
+
+Measured with a guard 12 m away looking at the player: standing on a trail 9 of 12 were noticed within half a second,
+crouching in dense undergrowth 6 of 31.
 
 ## Drops
 

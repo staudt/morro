@@ -129,9 +129,14 @@ export const ORB = {
   max: 12,
 };
 
+/** Flames of a campfire: width, height and how far below its light they start, metres. Drawn in this many pixels. */
+export const FIRE = { width: 0.95, height: 1.15, below: 0.62, pixels: [18, 24] };
+
 export type LightKind = keyof typeof FX.light;
 
 export const LAMPS = {
+  /** Shadows of lamps farther away than this, in metres, stand still. */
+  redraw: 32,
   /** How many are lit at once, nearest first, and how many of those cast shadows. */
   lit: { low: 4, medium: 8, high: 12 },
   shadows: { low: 0, medium: 1, high: 3 },
@@ -141,7 +146,9 @@ export const LAMPS = {
   /** Light falls off with this power of the distance. */
   decay: 1.6,
   /** The halo around a visible lamp: metres across, strength, and how fast it follows being covered, per second. */
-  halo: { size: 1.7, strength: 0.42, rate: 14 },
+  halo: { size: 1.7, strength: 0.42, rate: 14,
+    /** Seen up to this many metres away. */ far: 60,
+    /** Beacons are this many times as large. */ beacon: 2.6 },
   /** A bracket reaches from the lamp to a wall within this distance. */
   bracket: 4,
 };

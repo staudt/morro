@@ -36,7 +36,7 @@ export class EnemySenses {
   look(dt: number, me: Enemy, others: readonly Enemy[]): 'player' | Vec3 | null {
     if ((this.lookIn -= dt) > 0) return null;
     this.lookIn += S.every;
-    const { player, world, playerAlive } = this.ctx;
+    const { player, playerAlive } = this.ctx;
     if (!playerAlive) return null;
     const { eye, at } = this;
     eye.x = me.pos.x;
@@ -48,7 +48,7 @@ export class EnemySenses {
     const dx = at.x - eye.x, dz = at.z - eye.z;
     const dist = Math.hypot(dx, at.y - eye.y, dz);
     if (this.awareness === 'combat') {
-      if (dist <= S.combatRange && world.clear(eye, at)) this.sawPlayer();
+      if (dist <= S.combatRange && this.ctx.sees(eye, at)) this.sawPlayer();
       return null;
     }
     const calm = this.awareness === 'calm';
@@ -57,7 +57,7 @@ export class EnemySenses {
     const off = Math.abs(wrapAngle(Math.atan2(-dx, -dz) - me.yaw));
     const steep = Math.abs(Math.asin(clamp((at.y - eye.y) / (dist || 1), -1, 1)));
     const apparent = dist <= S.near || !player.crouching ? dist : S.near + (dist - S.near) / S.crouch;
-    if (off > cone || steep > S.upDown || apparent > range || !world.clear(eye, at)) {
+    if (off > cone || steep > S.upDown || apparent > range || !this.ctx.sees(eye, at)) {
       this.spot = Math.max(0, this.spot - S.every * S.forget);
       return calm ? this.findCorpse(me, others) : null;
     }
@@ -69,7 +69,7 @@ export class EnemySenses {
 
   /** A calm enemy that sees a fresh body nearby goes to look at it, once. */
   private findCorpse(me: Enemy, others: readonly Enemy[]): Vec3 | null {
-    const { ctx: { world, time }, eye, at } = this;
+    const { ctx: { time }, eye, at } = this;
     let best: Enemy | null = null;
     let near = S.calmRange;
     for (const o of others) {
@@ -80,7 +80,7 @@ export class EnemySenses {
       at.x = o.pos.x;
       at.y = o.pos.y + 0.4;
       at.z = o.pos.z;
-      if (!world.clear(eye, at)) continue;
+      if (!this.ctx.sees(eye, at)) continue;
       near = d;
       best = o;
     }

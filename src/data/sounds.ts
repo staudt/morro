@@ -4,7 +4,7 @@ export const SOUNDS = [
   'revolver_open', 'revolver_load', 'revolver_close', 'smg_mag_out', 'smg_mag_in', 'smg_bolt', 'ads_in', 'ads_out',
   'machete_swing', 'machete_hit', 'kick_swing', 'kick_hit',
   'impact_flesh', 'impact_wall', 'impact_metal', 'impact_wood', 'glass_break', 'hitmarker', 'headshot', 'kill',
-  'footstep', 'sprint_step', 'jump', 'land', 'slide', 'mantle',
+  'footstep', 'sprint_step', 'step_earth', 'rustle', 'splash', 'jump', 'land', 'slide', 'mantle',
   'plate_insert', 'plate_hit', 'plate_break', 'player_hurt', 'player_death', 'pickup_health', 'pickup_ammo', 'pickup_armor',
   'search', 'loot', 'horn', 'alarm',
   'target_hit',

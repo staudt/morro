@@ -262,7 +262,7 @@ export class Player {
     this.setState('slide');
     ctx.emit({ type: 'slide', on: true });
     ctx.emit({ type: 'sound', name: 'slide' });
-    ctx.noise(this.pos, M.noise.slide, true);
+    ctx.noise(this.pos, M.noise.slide * (ctx.wild?.loud(this.pos) ?? 1), true);
   }
 
   private endSlide(ctx: SimContext) {
@@ -843,8 +843,9 @@ export class Player {
     if (Math.floor(next * 2 + 0.5) > Math.floor(this.bobPhase * 2 + 0.5)) {
       const { x, y, z } = this.pos;
       ctx.emit({ type: 'footstep', speed: own, pos: { x, y, z } });
-      ctx.emit({ type: 'sound', name: fast ? 'sprint_step' : 'footstep', volume: this.crouching ? 0.25 : fast ? 1 : 0.6 });
-      ctx.noise(this.pos, this.crouching ? M.noise.crouch : !fast ? M.noise.walk : this.tacSprint ? M.noise.tacSprint : M.noise.sprint, true);
+      ctx.emit({ type: 'sound', name: ctx.wild?.step(this.pos) ?? (fast ? 'sprint_step' : 'footstep'), volume: this.crouching ? 0.25 : fast ? 1 : 0.6 });
+      const carries = this.crouching ? M.noise.crouch : !fast ? M.noise.walk : this.tacSprint ? M.noise.tacSprint : M.noise.sprint;
+      ctx.noise(this.pos, carries * (ctx.wild?.loud(this.pos) ?? 1), true);
     }
     this.bobPhase = next % 1;
   }

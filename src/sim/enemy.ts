@@ -337,7 +337,7 @@ export abstract class Enemy implements Actor {
     this.stepped = 0;
     const p = this.ctx.player.pos;
     const near = Math.hypot(p.x - this.pos.x, p.y - this.pos.y, p.z - this.pos.z) < this.def.stepCue;
-    if (near && this.horde.mayStep()) this.say(this.pace > 4.5 ? 'sprint_step' : 'footstep', this.def.stepCue, this.def.pitch, 0.7, 0.1);
+    if (near && this.horde.mayStep()) this.say(this.ctx.wild?.step(this.pos) ?? (this.pace > 4.5 ? 'sprint_step' : 'footstep'), this.def.stepCue, this.def.pitch, 0.7, 0.1);
   }
 
   private returnToMap() {

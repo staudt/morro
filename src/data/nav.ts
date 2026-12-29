@@ -42,8 +42,8 @@ export const NAV = {
   lookahead: 24,
 
   field: {
-    /** Nodes settled per update. Laje has about 7000, so this rebuilds it in 8 steps, 0.07 s of sim time. */
-    nodesPerUpdate: 1000,
+    /** Nodes settled per update. Sereno with its forest has about 100,000, so this rebuilds it in 0.25 s of sim time. */
+    nodesPerUpdate: 3500,
     /** Distances are whole multiples of 1/this metres, which allows a queue without sorting. */
     unitsPerMetre: 64,
   },

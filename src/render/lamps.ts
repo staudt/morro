@@ -44,9 +44,11 @@ export class Lamps {
     this.halos.renderOrder = 2;
     const m = new Matrix4();
     this.lamps.forEach((l, i) => {
-      this.bulbs.setMatrixAt(i, m.makeTranslation(l.pos));
+      // A fire has flames instead of a bulb.
+      this.bulbs.setMatrixAt(i, l.def.fire ? m.makeScale(0, 0, 0) : m.makeTranslation(l.pos));
       this.bulbs.setColorAt(i, l.color);
-      this.halos.setMatrixAt(i, m);
+      const size = l.def.beacon ? LAMPS.halo.beacon : 1;
+      this.halos.setMatrixAt(i, m.makeScale(size, size, size).setPosition(l.pos));
     });
     scene.add(this.bulbs, this.halos, this.brackets());
   }
@@ -84,8 +86,10 @@ export class Lamps {
     this.assign(this.plain, s, lit, false);
     // The nearest lamp's shadows move every frame, the others take turns.
     const first = this.shadowed.find((x) => x.lamp === this.near[0]);
-    if (first) first.light.shadow.needsUpdate = true;
-    if (s > 1) this.shadowed[this.turn++ % s].light.shadow.needsUpdate = true;
+    // Far from all lamps, as in the forest, nobody could tell.
+    const redraw = (slot?: Slot) => { if (slot?.lamp && slot.lamp.dist < LAMPS.redraw) slot.light.shadow.needsUpdate = true; };
+    redraw(first);
+    if (s > 1) redraw(this.shadowed[this.turn++ % s]);
     this.drawHalos(dt, eye);
   }
 
@@ -118,7 +122,7 @@ export class Lamps {
 
   private drawHalos(dt: number, eye: Vector3) {
     this.lamps.forEach((l, i) => {
-      const seen = l.dist < 60 && this.world.clear(eye, l.pos) ? 1 : 0;
+      const seen = l.dist < (l.def.beacon ?? LAMPS.halo.far) && this.world.clear(eye, l.pos) ? 1 : 0;
       l.halo = damp(l.halo, seen, LAMPS.halo.rate, dt);
       // Right under a lamp the halo would fill the view.
       const k = l.halo * l.flicker * LAMPS.halo.strength * clamp((l.dist - 0.6) / 3, 0, 1);
@@ -145,7 +149,8 @@ export class Lamps {
       const h = this.world.ray(from, to, this.hit);
       return h.hit && !h.startSolid ? new Vector3().copy(h.end) : null;
     };
-    for (const { pos } of this.lamps) {
+    for (const { pos, def } of this.lamps) {
+      if (def.fire || def.bare) continue;
       const top = new Vector3(pos.x, pos.y + 0.22, pos.z);
       rod(new Vector3(pos.x, pos.y + 0.05, pos.z), top, 0.07);
       const ceiling = cast(pos, 0, 1, 0, 1);
@@ -190,7 +195,7 @@ function haloMaterial() {
         vUv = position.xy * 2.0;
         vGlow = aGlow;
         vec4 at = viewMatrix * instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
-        at.xy += position.xy * ${LAMPS.halo.size.toFixed(2)};
+        at.xy += position.xy * length(instanceMatrix[0].xyz) * ${LAMPS.halo.size.toFixed(2)};
         gl_Position = projectionMatrix * at;
       }`,
     fragmentShader: /* glsl */ `

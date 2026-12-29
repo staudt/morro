@@ -1,20 +1,21 @@
 import type { ContainerKind } from '../loot';
-import { CONTAINERS } from '../loot';
 import type { EnemyKind } from '../enemies';
 import type { PickupKind } from '../pickups';
 import type { Block, MapDef, MapEntity, TexSet } from '../../world/mapFormat';
 import {
-  box, crate, facades, light, panel, prefabs, stairs, tank, wallEW, wallNS, woodCrate, type Deco, type Dir, type Hole, type Tex,
+  box, crate, facades, find as searchable, light, panel, prefabs, stairs, tank, wallEW, wallNS, woodCrate, type Deco, type Dir, type Hole, type Tex,
 } from './kit';
+import { forest, forestBlocks, forestEntities, GAPS } from './mata';
 
 /**
- * Morro do Sereno: the first district, 72 x 84 m, climbing a hill from south to north. x east, y up, z south.
+ * Morro do Sereno: the first district, 72 x 84 m and a forest above it, climbing a hill from south to north. x east, y up, z south.
  *
  *   level 0  y 0   z  30 to  46   the street
  *   level 1  y 3   z  14 to  30
  *   level 2  y 6   z  -2 to  14
  *   level 3  y 9   z -18 to  -2
  *   level 4  y 12  z -38 to -18   the football court, the boss's house and the water tower
+ *   forest   y 12 and up, north of z -38, through three gaps between the last houses. See mata.ts.
  *
  * Every level is one storey higher than the one before, and its houses lean against the next one's edge. So flat roofs
  * continue the lane behind them, and upper floors open onto it. Stairs never line up from one level to the next.
@@ -122,19 +123,11 @@ function shut(x0: number, x1: number, z0: number, z1: number, level: number, sto
 
 // Things ------------------------------------------------------------------------------------------------------------
 
-const YAW: Record<Dir, number> = { n: 0, w: 90, s: 180, e: 270 };
-
 /** Something to search, with its back at `line` and its front facing `dir`. */
 function find(kind: ContainerKind, dir: Dir, line: number, along: number, y: number) {
-  const { size, depth, front, body } = CONTAINERS[kind];
-  const sign = dir === 's' || dir === 'e' ? 1 : -1;
-  const across = dir === 'n' || dir === 's';
-  const mid = line + (sign * depth) / 2;
-  const face = { n: 'nz', s: 'pz', e: 'px', w: 'nx' }[dir];
-  const [x, z] = across ? [along, mid] : [mid, along];
-  const [w, d] = across ? [size, depth] : [depth, size];
-  blocks.push(box(x - w / 2, x + w / 2, y, y + size, z - d / 2, z + d / 2, { all: body, [face]: front }, { texScale: size }));
-  entities.push({ type: 'container', kind, at: [x, y, z], yaw: YAW[dir] });
+  const f = searchable(kind, dir, line, along, y);
+  blocks.push(f.block);
+  entities.push(f.entity);
 }
 
 /** A ceiling lamp. */
@@ -431,19 +424,28 @@ lamp(14, L4 + 4.5, -24, 20);
 
 // Houses all around ----------------------------------------------------------------------------------------------------
 
-const row = (dir: Dir, line: number, start: number, y: number, widths: number[], tall: number, seed: number) => {
+/** `gaps`: from and to of houses that are left out. */
+const row = (dir: Dir, line: number, start: number, y: number, widths: number[], tall: number, seed: number, gaps: [number, number][] = []) => {
   const colours = ['favela_brick', 'favela_cream', 'favela_blue', 'favela_block', 'favela_coral', 'favela_plaster', 'favela_ochre', 'favela_turquoise'];
   const low = ['favela_shutter', 'favela_gate', 'favela_door', 'favela_shutter'], high = ['favela_window_lit', 'favela_curtains', 'favela_laundry', 'favela_fan', 'favela_window', 'favela_flowers'];
-  blocks.push(...facades(dir, line, start, widths.map((w, i) => {
-    const n = i * 5 + seed;
-    return {
+  let at = start;
+  widths.forEach((w, i) => {
+    const n = i * 5 + seed, from = at;
+    at += w;
+    if (gaps.some(([a]) => a === from)) return;
+    blocks.push(...facades(dir, line, from, [{
       w, h: tall + ((n * 7) % 4) * 0.75, tex: colours[n % colours.length], out: i % 2 ? 0.25 : 0,
       deco: [[-w / 4 + 0.25, 0, 2.5, low[n % 4]], [w / 4 - 0.25, 3.5, 2, high[n % 6]], [-w / 4, 6.75, 2, high[(n + 2) % 6]]] as Deco[],
-    };
-  }), 3, y));
+    }], 3, y));
+  });
 };
 row('n', 46, WEST, 0, [6, 7, 5.5, 6.5, 6, 7, 5, 6, 6.5, 5.5, 5.5, 5.5], 9, 1);
-row('s', -38, WEST, L4, [7, 6, 7, 5, 6, 7, 6.5, 5.5, 7, 7.5, 7.5], 9, 4);
+row('s', -38, WEST, L4, [7, 6, 7, 5, 6, 7, 6.5, 5.5, 7, 7.5, 7.5], 9, 4, GAPS);
+// Their backs, as the forest sees them.
+for (const [x, up, size, pic] of [
+  [-33.5, 3.5, 2, 'favela_window_lit'], [-26, 0, 2.5, 'favela_door'], [-13, 3.5, 2, 'favela_laundry'], [-8, 0.5, 2, 'favela_ac'], [-1, 3.5, 2, 'favela_window_lit'],
+  [4.5, 0, 2.5, 'favela_door'], [17, 3.5, 2, 'favela_curtains'], [24, 0.5, 2, 'favela_window'], [26, 6.5, 2, 'favela_window_lit'],
+] as const) blocks.push(panel('n', -41, x, L4 + up, size, pic));
 for (let l = 0; l <= 4; l++) {
   const depth = EDGE[l] - EDGE[l + 1], widths = depth > 16 ? [6, 7, 7] : [5, 6, 5];
   row('e', WEST, EDGE[l + 1], ground(l), widths, 10, l * 3);
@@ -453,7 +455,7 @@ for (let l = 0; l <= 4; l++) {
 const out = { blocksShots: false, surface: 'concrete' as const, note: 'edge of the map' };
 blocks.push(
   { ...box(WEST - 3, WEST, 0, 40, -41, 49, ''), ...out }, { ...box(EAST, EAST + 3, 0, 40, -41, 49, ''), ...out },
-  { ...box(WEST, EAST, 0, 40, 46, 49, ''), ...out }, { ...box(WEST, EAST, 0, 40, -41, -38, ''), ...out },
+  { ...box(WEST, EAST, 0, 40, 46, 49, ''), ...out },
 );
 
 // Who lives here now -----------------------------------------------------------------------------------------------------
@@ -521,6 +523,7 @@ export const sereno: MapDef = {
   sun: { color: '#a9bbdc', intensity: 1.75, dir: [-0.55, -0.75, -0.35] },
   fog: { color: '#0c0f13', near: 14, far: 90 },
   prefabs,
-  blocks,
-  entities,
+  forest,
+  blocks: [...blocks, ...forestBlocks],
+  entities: [...entities, ...forestEntities],
 };

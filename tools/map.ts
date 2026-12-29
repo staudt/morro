@@ -8,6 +8,8 @@ import {
 } from 'three';
 import { settings } from '../src/core/settings';
 import { MAPS, type MapName } from '../src/data/maps';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { ForestView, loadPlants } from '../src/render/forest';
 import { buildMapMeshes, buildSky } from '../src/render/mapMesh';
 import { Stage, textureLoader } from '../src/render/scene';
 import { compileMap } from '../src/world/compile';
@@ -31,6 +33,9 @@ const buildMs = performance.now() - started;
 stage.scene.add(meshes);
 const sky = buildSky(def.sky, load);
 stage.scene.add(sky);
+
+const forest = map.forest && new ForestView(map.forest, def, await loadPlants(new GLTFLoader(), '/'), load);
+if (forest) stage.scene.add(forest.group);
 
 let triangles = 0;
 meshes.traverse((o: Object3D) => { if (o instanceof Mesh) triangles += o.geometry.attributes.position.count / 3; });
@@ -105,10 +110,13 @@ function tick(now: number) {
   persp.position.copy(eye);
   persp.rotation.set(pitch, yaw, 0);
   // The plan view wants every lamp lit around the middle of the map.
-  stage.update(dt, top ? new Vector3(0, 3, 0) : eye);
+  forest?.update(dt, eye, top ? Infinity : stage.sight);
+  forest?.tint(sky.material.uniforms);
+  if (top && forest) Object.assign(forest.air, { near: 1e4, far: 2e4 });
+  stage.update(dt, top ? new Vector3(0, 3, 0) : eye, forest?.air);
   stage.render(top ? plan : persp);
   const stats = {
-    calls: stage.renderer.info.render.calls, meshes: meshes.children.length, mapTriangles: triangles,
+    calls: stage.renderer.info.render.calls, triangles: stage.renderer.info.render.triangles, plants: map.forest?.plants.length, meshes: meshes.children.length, mapTriangles: triangles,
     solids: map.solids.length, buildMs: Math.round(buildMs), errors: map.errors,
   };
   if (query.get('hud') !== '0') {

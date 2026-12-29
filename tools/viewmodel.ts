@@ -119,7 +119,7 @@ const ctx: SimContext = {
   released: (b) => !now[b] && !!prev[b],
   emit: (e) => { events.push(e); },
   noise() {}, noises: [], nav: null!, playerAlive: true, hurtPlayer: () => 'hit', enemyDied() {},
-  nextAttackId: () => ++attacks,
+  sees: () => true, nextAttackId: () => ++attacks,
 };
 
 /** Held down by the query or a test, on top of the keyboard. */

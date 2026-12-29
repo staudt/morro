@@ -1,3 +1,4 @@
+import { CONTAINERS, type ContainerKind } from '../loot';
 import type { Block, MapEntity, TexSet, V3 } from '../../world/mapFormat';
 
 /** Building blocks shared by the maps: x east, y up, z south, metres. */
@@ -107,7 +108,52 @@ export function stairs(up: Dir, x: number, z: number, width: number, rise: numbe
   return { shape: 'stairs', at: [x, y, z], yaw, size: [width, rise, rise], steps: rise * 4, tex, texScale: 1 };
 }
 
+const YAW: Record<Dir, number> = { n: 0, w: 90, s: 180, e: 270 };
+
+/** Something to search, with its back at `line` and its front facing `dir`. */
+export function find(kind: ContainerKind, dir: Dir, line: number, along: number, y: number): { block: Block; entity: MapEntity } {
+  const { size, depth, front, body } = CONTAINERS[kind];
+  const sign = dir === 's' || dir === 'e' ? 1 : -1;
+  const across = dir === 'n' || dir === 's';
+  const mid = line + (sign * depth) / 2;
+  const face = { n: 'nz', s: 'pz', e: 'px', w: 'nx' }[dir];
+  const [x, z] = across ? [along, mid] : [mid, along];
+  const [w, d] = across ? [size, depth] : [depth, size];
+  return {
+    block: box(x - w / 2, x + w / 2, y, y + size, z - d / 2, z + d / 2, { all: body, [face]: front }, { texScale: size }),
+    entity: { type: 'container', kind, at: [x, y, z], yaw: YAW[dir] },
+  };
+}
+
 export const prefabs: Record<string, Block[]> = {
+  /** Open, high off the ground, with its bonnet towards -x. */
+  jeep: [
+    box(-2, 1.9, 0.45, 1, -0.85, 0.85, 'favela_ochre'),
+    box(-2, -0.75, 1, 1.2, -0.75, 0.75, 'favela_ochre'),
+    box(-2.15, -2, 0.4, 0.65, -0.9, 0.9, 'favela_drain'),
+    box(-0.75, -0.65, 1, 1.75, -0.8, 0.8, { all: 'favela_drain', px: 'favela_window', nx: 'favela_window' }, { texScale: 0.75 }),
+    ...[-0.45, 0.45].flatMap((z) => [box(-0.1, 0.4, 1, 1.15, z - 0.25, z + 0.25, 'favela_drain'), box(0.35, 0.5, 1.1, 1.7, z - 0.25, z + 0.25, 'favela_drain')]),
+    ...[-0.75, 0.75].map((z) => box(0.85, 0.95, 1, 2, z - 0.05, z + 0.05, 'favela_drain')), box(0.85, 0.95, 2, 2.1, -0.8, 0.8, 'favela_drain'),
+    box(1.9, 2.1, 0.6, 1.35, -0.38, 0.38, 'favela_drain'),
+    ...[-1.35, 1.3].flatMap((x) => [-0.85, 0.85].map((z) => box(x - 0.42, x + 0.42, 0, 0.84, z - 0.15, z + 0.15, 'favela_drain'))),
+  ],
+  /** A small freight plane on its belly, nose towards -x, one wing gone. */
+  plane: [
+    // Cabin, with a stripe, side windows and a windscreen.
+    box(-2.4, 1.9, 0, 1.9, -0.8, 0.8, { all: 'favela_cream', top: 'favela_tin' }, { texScale: 4 }),
+    box(-2.42, 1.92, 0.5, 0.72, -0.82, 0.82, 'favela_red_cement'),
+    ...[-1.6, -0.5, 0.6].map((x) => box(x - 0.35, x + 0.35, 1, 1.55, -0.82, 0.82, 'favela_drain')),
+    box(-2.44, -2.4, 1.05, 1.7, -0.65, 0.65, 'favela_drain'),
+    // Engine, spinner and what is left of the propeller.
+    box(-3.8, -2.4, 0.05, 1.1, -0.6, 0.6, { all: 'favela_cream', nx: 'favela_drain' }, { texScale: 4 }),
+    box(-4, -3.8, 0.42, 0.74, -0.16, 0.16, 'favela_red_cement'), box(-3.92, -3.84, 0.5, 0.66, -1.1, 0.4, 'favela_drain'),
+    // The body narrows towards the tail.
+    box(1.9, 3.7, 0.4, 1.7, -0.58, 0.58, 'favela_cream', { texScale: 4 }), box(3.7, 5.4, 0.75, 1.5, -0.36, 0.36, 'favela_cream', { texScale: 4 }),
+    box(5.4, 6.8, 0.95, 1.35, -0.18, 0.18, 'favela_cream', { texScale: 4 }),
+    box(5.9, 6.9, 1.35, 3.1, -0.06, 0.06, 'favela_red_cement'), box(5.9, 6.6, 1.2, 1.3, -1.9, 1.9, 'favela_cream'),
+    // The wing lies on the roof.
+    box(-1.3, 0.3, 1.9, 2.08, -0.8, 5.6, 'favela_cream', { texScale: 4 }), box(-1.3, 0.3, 1.9, 2.08, -1.3, -0.8, 'favela_cream'),
+  ],
   kombi: [
     box(-2, 2, 0, 0.5, -0.75, 0.75, 'favela_tin'),
     box(-2.25, 2.25, 0.5, 1.25, -1, 1, 'favela_turquoise'),

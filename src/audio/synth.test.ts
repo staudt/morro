@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { SOUNDS } from '../data/sounds';
-import { renderHeartbeat, renderSound, variantCount } from './synth';
+import { renderForest, renderHeartbeat, renderSound, variantCount } from './synth';
 
 // A low rate keeps this fast; the checks do not depend on it.
 const SR = 22050;
@@ -31,6 +31,12 @@ describe('synth', () => {
     const d = renderHeartbeat(SR);
     expect(d.every((s) => Math.abs(s) <= 1)).toBe(true);
     expect(Math.abs(d[d.length - 1])).toBeLessThan(0.001);
+  });
+
+  it('renders a forest that loops without a jump', () => {
+    const d = renderForest(8000);
+    expect(d.every((s) => Math.abs(s) <= 0.5001)).toBe(true);
+    expect(Math.abs(d[0] - d[d.length - 1])).toBeLessThan(0.2);
   });
 
   it('is deterministic and gives repeated sounds variations', () => {

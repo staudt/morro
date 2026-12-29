@@ -67,8 +67,10 @@ export class EnemyGuide {
     b.x = target.x;
     b.y = target.y + eye;
     b.z = target.z;
-    this.sees = this.ctx.world.clear(a, b);
-    this.direct = this.sees && Math.hypot(target.x - pos.x, target.z - pos.z) < this.def.direct && this.walkable(target, air);
+    const clear = this.ctx.world.clear(a, b);
+    this.sees = clear && (!this.ctx.wild || this.ctx.wild.clear(a, b));
+    // Leaves hide the target but don't block the way.
+    this.direct = clear && Math.hypot(target.x - pos.x, target.z - pos.z) < this.def.direct && this.walkable(target, air);
   }
 
   /** Can a body walk straight to these feet? `air`: they may be this far above the ground. */

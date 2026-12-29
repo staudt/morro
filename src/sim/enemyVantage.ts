@@ -56,7 +56,8 @@ export class EnemyVantage {
     const { me: { ways: { nav }, pos }, ctx: { player, rng }, spot, best } = this;
     let least = Infinity;
     for (let i = 0; i < V.tries; i++) {
-      const node = rng.int(0, nav.size - 1);
+      const node = nav.nodeNear(player.pos, V.farthest, rng);
+      if (node < 0) continue;
       nav.position(node, spot);
       const far = Math.hypot(spot.x - player.pos.x, spot.z - player.pos.z);
       if (far < V.nearest || far > V.farthest) continue;
@@ -77,16 +78,16 @@ export class EnemyVantage {
 
   /** Both his eyes and his gun need a line to the player from there. */
   private clear(from: { x: number; y: number; z: number }): boolean {
-    const { at, eye, me, ctx: { player, world } } = this;
+    const { at, eye, me, ctx, ctx: { player } } = this;
     at.x = from.x;
     at.z = from.z;
     eye.x = player.pos.x;
     eye.z = player.pos.z;
     at.y = from.y + me.height * 0.9;
     eye.y = player.pos.y + player.eye;
-    if (!world.clear(at, eye)) return false;
+    if (!ctx.sees(at, eye)) return false;
     at.y = from.y + me.def.gun!;
     eye.y = player.pos.y + player.eye * 0.75;
-    return world.clear(at, eye);
+    return ctx.sees(at, eye);
   }
 }

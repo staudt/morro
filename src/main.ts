@@ -10,7 +10,9 @@ try {
   const map = params.get('map');
   // Tests get the same raid every time.
   const seed = params.has('test') ? 1 : (Math.random() * 2 ** 32) >>> 0;
-  const game = new Game(canvas, ui, map && map in MAPS ? map as MapName : 'sereno', seed);
+  // For playtests: ?start=3 always begins in the forest.
+  const start = params.has('start') ? Number(params.get('start')) - 1 : null;
+  const game = new Game(canvas, ui, map && map in MAPS ? map as MapName : 'sereno', seed, start);
   if (import.meta.env.DEV || params.has('test')) (await import('./debug/testApi')).installTestApi(game);
   (await import('./debug/tuning')).installTuning(() => document.exitPointerLock());
   await game.load();

@@ -9,6 +9,9 @@ import { O, stainAtlas } from './fx/atlas';
 import { Decals } from './fx/decals';
 import { Surfaces } from './fx/surface';
 
+/** Places looked at per stain. Most of a map can be forest floor, where there are none. */
+const TRIES = 24;
+
 type RGB = [number, number, number];
 const lin = (hex: number) => new Color(hex).toArray() as RGB;
 const DRIED = lin(0x4c140d), GAP = lin(0x1e1c1a), DAMP = lin(0x2a261c), OIL = lin(0x1c1a17), PAPER = lin(0x77705f);
@@ -42,7 +45,7 @@ export function buildStains(world: CollisionWorld, nav: NavGrid): Decals {
     return true;
   };
 
-  for (let i = 0, tries = 0; i < count && tries < count * 6; tries++) {
+  for (let i = 0, tries = 0; i < count && tries < count * TRIES; tries++) {
     nav.position(rng.int(0, nav.size - 1), at);
     at.x += rng.range(-0.3, 0.3);
     at.z += rng.range(-0.3, 0.3);
@@ -55,7 +58,7 @@ export function buildStains(world: CollisionWorld, nav: NavGrid): Decals {
     to.z = at.z + (wall ? Math.sin(turn) * S.reach : 0);
     const h = world.ray(at, to, hit);
     if (!h.hit || h.startSolid || (wall ? Math.abs(h.normal.y) > 0.1 : h.normal.y < 0.9)) continue;
-    if (h.surface === 'glass' || surfaces.open(h.solid)) continue;
+    if (h.surface === 'dirt' || h.surface === 'glass' || surfaces.open(h.solid)) continue;
     let cell: number, c: RGB, w: number, tall = 0, roll = rng.range(0, Math.PI * 2);
     if (blood) {
       const runs = wall && rng.chance(0.5);

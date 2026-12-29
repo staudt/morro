@@ -3,12 +3,16 @@ import {
   type Camera, type Object3D, type Texture,
 } from 'three';
 import type { Settings } from '../core/settings';
+import { Fires } from './fires';
 import { installGrade } from './grade';
 import type { MapDef } from '../world/mapFormat';
 import type { CollisionWorld } from '../world/trace';
 import { Lamps, type LampDef } from './lamps';
 
 const PIXEL_LINES = 400;
+
+/** What the air is like where the player is, in linear colours. */
+export interface AirNow { color: Color; near: number; far: number; ambient: number }
 
 /** Renderer, world scene, fog, sun and lamps. */
 export class Stage {
@@ -17,9 +21,12 @@ export class Stage {
   readonly sun = new DirectionalLight();
   readonly hemi = new HemisphereLight();
   private lamps?: Lamps;
+  private fires?: Fires;
   private quality: Settings['quality'] = 'high';
   private look: Settings['look'] = 'crisp';
   private readonly sunOffset = new Vector3();
+  private readonly fog = new Fog(0);
+  private ambient = 1;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -55,15 +62,20 @@ export class Stage {
 
   /** `root`: where the map's own things go. */
   setMap(def: MapDef, world: CollisionWorld, root: Object3D = this.scene) {
-    this.scene.fog = new Fog(def.fog.color, def.fog.near, def.fog.far);
+    this.fog.color.set(def.fog.color);
+    this.fog.near = def.fog.near;
+    this.fog.far = def.fog.far;
+    this.scene.fog = this.fog;
     this.scene.background = new Color(def.fog.color);
     this.hemi.color.set(def.ambient.sky);
     this.hemi.groundColor.set(def.ambient.ground);
-    this.hemi.intensity = def.ambient.intensity;
+    this.hemi.intensity = this.ambient = def.ambient.intensity;
     this.sun.color.set(def.sun.color);
     this.sun.intensity = def.sun.intensity;
     this.sunOffset.set(...def.sun.dir).normalize().multiplyScalar(-45);
-    this.lamps = new Lamps(root, def.entities.filter((e): e is LampDef => e.type === 'light'), world);
+    const lights = def.entities.filter((e): e is LampDef => e.type === 'light');
+    this.lamps = new Lamps(root, lights, world);
+    this.fires = new Fires(root, lights);
     this.lamps.setQuality(this.quality);
   }
 
@@ -77,10 +89,22 @@ export class Stage {
     this.renderer.domElement.style.imageRendering = pixel ? 'pixelated' : 'auto';
   }
 
-  update(dt: number, eye: Vector3) {
+  /** How far anything can be seen. */
+  get sight() { return this.fog.far; }
+
+  /** `air`: where it changes from place to place. */
+  update(dt: number, eye: Vector3, air?: AirNow) {
+    if (air) {
+      this.fog.color.copy(air.color);
+      this.fog.near = air.near;
+      this.fog.far = air.far;
+      (this.scene.background as Color).copy(air.color);
+      this.hemi.intensity = this.ambient * air.ambient;
+    }
     this.sun.target.position.copy(eye).round();
     this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
     this.lamps?.update(dt, eye);
+    this.fires?.update(dt);
   }
 
   render(world: Camera, overlay?: { scene: Scene; camera: Camera }) {

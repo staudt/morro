@@ -12,7 +12,7 @@ export class Arena {
 
   constructor(private readonly sim: Sim) {
     const { man, giant } = sim.enemies.ways;
-    this.fields = { man: new FlowField(man.nav), giant: new FlowField(giant.nav) };
+    this.fields = { man: new FlowField(man.nav, ARENA.farthest), giant: new FlowField(giant.nav, ARENA.farthest) };
   }
 
   /** From all sides. Returns how many found a place. */
@@ -43,14 +43,15 @@ export class Arena {
   }
 
   private place(kind: EnemyKind, near?: Vec3): Enemy | null {
-    const { rng, player, world, enemies } = this.sim;
+    const { rng, player, enemies } = this.sim;
     const { size } = ENEMIES[kind];
     const { nav } = enemies.ways[size];
     const field = this.fields[size];
     const at = v3(), chest = v3();
     const eye = v3(player.pos.x, player.pos.y + player.eye, player.pos.z);
     for (let tries = 0; tries < ARENA.tries; tries++) {
-      const node = rng.int(0, nav.size - 1);
+      const node = nav.nodeNear(near ?? player.pos, near ? WAVES.together : ARENA.farthest, rng);
+      if (node < 0) continue;
       nav.position(node, at);
       if (near && Math.hypot(at.x - near.x, at.y - near.y, at.z - near.z) > WAVES.together) continue;
       if (!nav.roomy(node)) continue;
@@ -60,7 +61,7 @@ export class Arena {
       chest.y = at.y + SIZES[size].height * 0.67;
       chest.z = at.z;
       // The last tries accept a visible spot rather than nothing.
-      if (tries < ARENA.tries * 0.7 && world.clear(eye, chest)) continue;
+      if (tries < ARENA.tries * 0.7 && this.sim.sees(eye, chest)) continue;
       const yaw = Math.atan2(at.x - player.pos.x, at.z - player.pos.z);
       const e = enemies.spawn(kind, at, yaw, { hunting: true });
       if (e) return e;

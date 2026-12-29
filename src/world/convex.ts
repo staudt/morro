@@ -15,6 +15,8 @@ export interface Face {
  * both the render meshes and the collision planes are derived from the same faces.
  */
 export interface ConvexSolid {
+  /** A piece of open ground: such pieces join without gaps and never overhang. Lets navigation skip checks where there is nothing else. */
+  terrain?: boolean;
   faces: Face[];
   surface: Surface;
   /** Default true. False: drawn only. */

@@ -348,9 +348,10 @@ export function buildMapMeshes(solids: readonly ConvexSolid[], loadTexture: Load
 
 /**
  * The night panorama on a dome that stays centred on the camera. The picture wraps once around the horizon;
- * above and below it the sky fades into the average colour of its top and bottom rows.
+ * above and below it the sky fades into the average colour of its top and bottom rows. The uniforms `mist` and `misty` (0..1)
+ * hide its lower part behind the air of a forest.
  */
-export function buildSky(name: string, loadTexture: Loader): Mesh {
+export function buildSky(name: string, loadTexture: Loader): Mesh<SphereGeometry, ShaderMaterial> {
   const map = loadTexture(name);
   map.colorSpace = SRGBColorSpace;
   map.magFilter = NearestFilter;
@@ -362,7 +363,7 @@ export function buildSky(name: string, loadTexture: Loader): Mesh {
   if (map.image) map.needsUpdate = true;
 
   const material = new ShaderMaterial({
-    uniforms: { map: { value: map } },
+    uniforms: { map: { value: map }, mist: { value: new Color() }, misty: { value: 0 } },
     side: BackSide,
     depthWrite: false,
     vertexShader: `
@@ -374,6 +375,8 @@ export function buildSky(name: string, loadTexture: Loader): Mesh {
       }`,
     fragmentShader: `
       uniform sampler2D map;
+      uniform vec3 mist;
+      uniform float misty;
       varying vec3 dir;
       // The panorama is 4:1, so once around it is a quarter turn tall (in units of the dome's radius).
       const float HEIGHT = 1.5708;
@@ -391,6 +394,7 @@ export function buildSky(name: string, loadTexture: Loader): Mesh {
         if (v < 0.08) c = mix(c, rowColour(0.002), smoothstep(0.08, -0.12, v));
         // The painted sky is far bluer than anything lit by it. Muted here, so the texture stays as drawn.
         c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.38) * 0.5;
+        c = mix(c, mist, misty * smoothstep(0.75, 0.12, normalize(dir).y));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

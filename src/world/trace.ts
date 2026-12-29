@@ -190,6 +190,15 @@ export class CollisionWorld {
     return this.report(a, b, out);
   }
 
+  /** The same against a single solid, as if it were alone in the world. */
+  sweepSolid(solid: number, a: Vec3, b: Vec3, half: Vec3, out: TraceHit): TraceHit {
+    this.best = 1;
+    this.bestPlane = this.bestSolid = -1;
+    this.inside = false;
+    this.castSolid(solid, a.x, a.y, a.z, b.x - a.x, b.y - a.y, b.z - a.z, half.x, half.y, half.z, this.last[solid]);
+    return this.report(a, b, out);
+  }
+
   /** Thin ray for bullets and sight. Skips solids with blocksShots === false. */
   ray(a: Vec3, b: Vec3, out: TraceHit): TraceHit {
     this.cast(a.x, a.y, a.z, b.x - a.x, b.y - a.y, b.z - a.z, 0, 0, 0, true, false);

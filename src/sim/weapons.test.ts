@@ -99,7 +99,7 @@ function rig(weapon: WeaponId = 'smg') {
     get time() { return g.time; },
     pressed: (b: keyof InputFrame) => !!input[b] && !prev[b],
     released: (b: keyof InputFrame) => !input[b] && !!prev[b],
-    emit: (e) => events.push(e),
+    emit: (e) => events.push(e), sees: () => true,
     noise() {}, noises: [], nav: null!, playerAlive: true, hurtPlayer: () => 'hit', enemyDied() {},
     nextAttackId: () => ++attacks,
   };

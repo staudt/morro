@@ -9,7 +9,7 @@
 import type { Vec3 } from '../core/math';
 import type { SoundName } from '../data/sounds';
 import { SOUNDS } from '../data/sounds';
-import { renderAmbience, renderHeartbeat, renderImpulse, renderSound, variantCount } from './synth';
+import { renderAmbience, renderForest, renderHeartbeat, renderImpulse, renderSound, variantCount } from './synth';
 
 export interface PlayOptions {
   /** World position. Without it the sound plays centred on the player. */
@@ -34,7 +34,12 @@ const COVERED_GAIN = 0.65;
 const OUTPUT_TRIM = 0.75;
 /** Footsteps are baked quiet for the player's own; others' need to be heard to be useful. */
 const POSITIONAL_STEP_BOOST = 1.8;
-const AMBIENCE_GAIN = 0.2;
+const STEPS = new Set<SoundName>(['footstep', 'sprint_step', 'step_earth', 'rustle', 'splash']);
+const BEDS = {
+  city: { render: renderAmbience, gain: 0.2 },
+  forest: { render: renderForest, gain: 0.26 },
+};
+type Bed = keyof typeof BEDS;
 
 /** Below this the player counts as fine: no heartbeat. */
 const DANGER_SILENT = 0.05;
@@ -55,12 +60,12 @@ const DEFAULT_SEND = 0.08;
 /** Minimum seconds between two starts of a sound; many events in one tick should not stack. */
 const DEFAULT_GAP = 0.025;
 const GAP: Partial<Record<SoundName, number>> = {
-  footstep: 0.08, sprint_step: 0.08, smg_fire: 0.04, minigun_fire: 0.03, impact_wall: 0.035, impact_flesh: 0.035,
+  footstep: 0.08, sprint_step: 0.08, step_earth: 0.08, rustle: 0.08, splash: 0.08, smg_fire: 0.04, minigun_fire: 0.03, impact_wall: 0.035, impact_flesh: 0.035,
   hitmarker: 0.035, glass_break: 0.06, enemy_groan: 0.4, enemy_hurt: 0.08, ui_click: 0.04,
 };
 /** Most simultaneous copies of one sound. */
 const DEFAULT_COPIES = 6;
-const COPIES: Partial<Record<SoundName, number>> = { enemy_groan: 3, footstep: 8, sprint_step: 8 };
+const COPIES: Partial<Record<SoundName, number>> = { enemy_groan: 3, footstep: 8, sprint_step: 8, step_earth: 8, rustle: 8, splash: 6 };
 
 const GUNS = new Set<SoundName>(['revolver_fire', 'shotgun_fire', 'smg_fire', 'minigun_fire']);
 /** Feedback the player must not miss. */
@@ -97,8 +102,7 @@ export class GameAudio {
   private readonly lastVariant = new Map<SoundName, number>();
   private volume = 0.8;
   private hidden = false;
-  private ambLevel = 0;
-  private ambGain: GainNode | null = null;
+  private readonly beds: Partial<Record<Bed, { gain: GainNode; level: number }>> = {};
   private readonly ear = { pos: { x: 0, y: 0, z: 0 }, forward: { x: 0, y: 0, z: -1 }, up: { x: 0, y: 1, z: 0 } };
 
   /** Call from a user gesture. Safe to call on every click. */
@@ -166,7 +170,7 @@ export class GameAudio {
       const e = this.ear.pos;
       dist = Math.hypot(pos.x - e.x, pos.y - e.y, pos.z - e.z);
       if (dist > MAX_DIST && !GUNS.has(name)) return;
-      if (name === 'footstep' || name === 'sprint_step') volume *= POSITIONAL_STEP_BOOST;
+      if (STEPS.has(name)) volume *= POSITIONAL_STEP_BOOST;
     }
 
     const now = ctx.currentTime;
@@ -290,22 +294,28 @@ export class GameAudio {
     this.nextBeat = 0;
   }
 
-  /** Background city bed, 0..1. */
-  setAmbience(level: number): void {
-    this.ambLevel = clamp01(level);
+  /** Background sounds, 0..1 each. Call as often as you like. */
+  setAmbience(levels: Record<Bed, number>): void {
     const ctx = this.ctx;
     if (!ctx) return;
-    if (!this.ambGain) {
-      if (this.ambLevel === 0) return;
-      this.ambGain = ctx.createGain();
-      this.ambGain.gain.value = 0;
-      const source = ctx.createBufferSource();
-      source.buffer = this.buffer(renderAmbience(ctx.sampleRate));
-      source.loop = true;
-      source.connect(this.ambGain).connect(this.bus);
-      source.start();
+    for (const name of Object.keys(BEDS) as Bed[]) {
+      const level = clamp01(levels[name]);
+      let bed = this.beds[name];
+      if (!bed) {
+        if (level === 0) continue;
+        const gain = ctx.createGain(), source = ctx.createBufferSource();
+        gain.gain.value = 0;
+        source.buffer = this.buffer(BEDS[name].render(ctx.sampleRate));
+        source.loop = true;
+        source.connect(gain).connect(this.bus);
+        source.start();
+        bed = this.beds[name] = { gain, level: 0 };
+      }
+      // Skips steps nobody hears, but always arrives exactly at silence and full level.
+      if (level === bed.level || (Math.abs(level - bed.level) < 0.02 && level > 0 && level < 1)) continue;
+      bed.level = level;
+      bed.gain.gain.setTargetAtTime(level * BEDS[name].gain, ctx.currentTime, 0.4);
     }
-    this.ambGain.gain.setTargetAtTime(this.ambLevel * AMBIENCE_GAIN, ctx.currentTime, 0.4);
   }
 
   private applyListener(): void {

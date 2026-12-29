@@ -1,4 +1,4 @@
-import { Color, Group, Mesh, Vector3, type Object3D } from 'three';
+import { Color, Group, Mesh, Vector3 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GameAudio } from './audio/audio';
 import type { GameEvent } from './core/events';
@@ -16,6 +16,7 @@ import { ARENA_KEYS } from './data/arena';
 import { WAVE_KEY } from './data/waves';
 import { ActorViews, loadModels, type Models } from './render/actors';
 import { CameraRig } from './render/cameraRig';
+import { ForestView, loadPlants, type PlantShapes } from './render/forest';
 import { Effects } from './render/fx';
 import { buildMapMeshes, buildSky } from './render/mapMesh';
 import { PickupViews } from './render/pickups';
@@ -57,7 +58,9 @@ export class Game {
   private actors!: ActorViews;
   private pickups!: PickupViews;
   private raid!: RaidViews;
-  private sky!: Object3D;
+  private sky!: ReturnType<typeof buildSky>;
+  private forest?: ForestView;
+  private plants!: PlantShapes;
   private readonly loadTexture = textureLoader(import.meta.env.BASE_URL);
   private readonly view = { muzzle: new Vector3(), eject: new Vector3(), right: new Vector3(), up: new Vector3(), forward: new Vector3() };
   private readonly hudState = { exits: [] } as unknown as HudState;
@@ -70,8 +73,8 @@ export class Game {
   private fpsFrom = 0;
   private frameMs = 0;
 
-  /** `seed`: for the finds and everything else left to chance. */
-  constructor(canvas: HTMLCanvasElement, ui: HTMLElement, private readonly first: MapName, private readonly seed: number) {
+  /** `seed`: for the finds and everything else left to chance. `start`: where every raid begins, instead of a random place. */
+  constructor(canvas: HTMLCanvasElement, ui: HTMLElement, private readonly first: MapName, private readonly seed: number, private readonly startAt: number | null = null) {
     this.input = new BrowserInput(canvas);
     this.stage = new Stage(canvas);
     this.hud = new Hud(ui);
@@ -88,6 +91,7 @@ export class Game {
     onSettings((s) => {
       this.stage.apply(s);
       this.fx.setQuality(s.quality);
+      this.forest?.setQuality(s.quality);
       this.audio.setVolume(s.volume);
     });
     addEventListener('keydown', (e) => {
@@ -100,7 +104,8 @@ export class Game {
 
   async load() {
     const loader = new GLTFLoader();
-    [this.models] = await Promise.all([loadModels(loader, import.meta.env.BASE_URL), this.viewmodels.load(import.meta.env.BASE_URL)]);
+    const base = import.meta.env.BASE_URL;
+    [this.models, this.plants] = await Promise.all([loadModels(loader, base), loadPlants(loader, base), this.viewmodels.load(base)]);
     this.open(this.first);
     this.listen();
     this.resize();
@@ -117,7 +122,11 @@ export class Game {
     const map = compileMap(def);
     if (map.errors.length) throw new Error(`Map ${name}: ${map.errors.join('; ')}`);
     const world = this.world = new CollisionWorld(map.solids);
-    this.sim = new Sim(world, map.entities, this.seed);
+    this.sim = new Sim(world, map.entities, this.seed, map.forest?.undergrowth);
+    if (this.startAt !== null) {
+      this.sim.startAt = this.startAt;
+      this.sim.restart();
+    }
     // Recoil the player pulled down becomes part of their aim.
     this.sim.weapons.onFold = (yaw, pitch) => {
       this.input.frame.yaw += yaw;
@@ -133,6 +142,12 @@ export class Game {
     this.stage.setMap(def, world, level);
     this.sky = buildSky(def.sky, this.loadTexture);
     level.add(buildMapMeshes(map.solids, this.loadTexture), this.sky, buildStains(world, this.sim.nav).mesh);
+    this.forest = undefined;
+    if (map.forest) {
+      this.forest = new ForestView(map.forest, def, this.plants, this.loadTexture);
+      this.forest.setQuality(settings.quality);
+      level.add(this.forest.group);
+    }
     this.actors = new ActorViews(level, this.models, this.sim, this.loadTexture('lab_panel'));
     this.pickups = new PickupViews(level);
     this.raid = new RaidViews(level, this.sim.raid);
@@ -198,7 +213,6 @@ export class Game {
 
   start() {
     this.audio.unlock();
-    this.audio.setAmbience(1);
     if (!this.driven) void this.input.lock();
     this.playing = true;
     this.menus.show(null);
@@ -291,7 +305,11 @@ export class Game {
     this.audio.setDanger(sim.health.alive ? Math.max(0, 1 - sim.health.health / HEALTH.regenCap) : 0);
     this.audio.setListener(cam.position, view.forward, view.up);
     this.sky.position.copy(cam.position);
-    this.stage.update(dt, cam.position);
+    this.forest?.update(dt, cam.position, this.stage.sight);
+    if (this.forest) this.forest.tint(this.sky.material.uniforms);
+    this.stage.update(dt, cam.position, this.forest?.air);
+    const wild = this.forest?.wild ?? 0;
+    if (this.playing) this.audio.setAmbience({ city: 1 - wild * 0.85, forest: wild });
     this.updateHud(dt, def);
     const t = performance.now();
     this.stage.render(cam, sim.health.alive ? this.viewmodels : undefined);

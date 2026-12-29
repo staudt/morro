@@ -5,6 +5,7 @@ import { Rng } from '../core/rng';
 import type { MapEntity } from '../world/mapFormat';
 import { NavGrid } from '../world/nav';
 import type { CollisionWorld } from '../world/trace';
+import type { Undergrowth } from '../world/undergrowth';
 import type { EnemyKind } from '../data/enemies';
 import { MACHETE } from '../data/weapons';
 import { Arena } from './arena';
@@ -54,8 +55,10 @@ export class Sim implements SimContext {
   private readonly events: GameEvent[] = [];
   private readonly starts: Extract<MapEntity, { type: 'player_start' }>[];
   private start: Extract<MapEntity, { type: 'player_start' }>;
+  /** Always begin at this one of the map's starts instead of a random one. */
+  startAt: number | null = null;
 
-  constructor(readonly world: CollisionWorld, readonly entities: readonly MapEntity[], seed = 1) {
+  constructor(readonly world: CollisionWorld, readonly entities: readonly MapEntity[], seed = 1, readonly wild?: Undergrowth) {
     this.rng = new Rng(seed);
     this.nav = new NavGrid(world);
     this.enemies = new Enemies(this);
@@ -76,7 +79,7 @@ export class Sim implements SimContext {
 
   /** Everything back to how the map starts. */
   restart() {
-    if (this.starts.length > 1) this.start = this.starts[this.rng.int(0, this.starts.length - 1)];
+    if (this.starts.length > 1) this.start = this.starts[this.startAt ?? this.rng.int(0, this.starts.length - 1)] ?? this.starts[0];
     this.respawn();
     this.waves.stop();
     this.enemies.clear();
@@ -154,6 +157,8 @@ export class Sim implements SimContext {
   }
 
   get playerAlive() { return this.health.alive; }
+
+  sees(from: Vec3, to: Vec3) { return this.world.clear(from, to) && (!this.wild || this.wild.clear(from, to)); }
 
   noise(pos: Vec3, radius: number, fromPlayer: boolean, known?: Vec3) {
     if (fromPlayer) this.loudness = Math.max(this.loudness, radius);

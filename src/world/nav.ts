@@ -1,6 +1,7 @@
 import type { Vec3 } from '../core/math';
+import type { Rng } from '../core/rng';
 import { NAV } from '../data/nav';
-import { CollisionWorld, newHit } from './trace';
+import { newHit, type CollisionWorld } from './trace';
 
 /** walk: just go there, steps and ramps included. drop: walk off an edge. climb: a ledge too high to step onto. */
 export type NavLink = 'walk' | 'drop' | 'climb';
@@ -38,6 +39,8 @@ const FALL_HEIGHT = 0.1;
 const MARGIN = 0.01;
 /** Walking this close beside a link's line counts as being on it. */
 const OFF_LINE = 0.05;
+/** What is in a column: nothing but open ground, something else, or a box this many metres high that leaves no room at all. */
+const BUILT = 1, FULL = 2, SKY = 30;
 /** Half width of the patch in the middle of a body that has to be over ground. */
 const FOOTING = 0.05;
 
@@ -66,6 +69,8 @@ export class NavGrid {
    * cover the whole square, so a body fits anywhere in it.
    */
   private open = new Uint8Array(0);
+  /** BUILT where a body touches something other than open ground: elsewhere any two neighbours can be walked between. FULL inside a wall to the sky. */
+  private built = new Uint8Array(0);
   /** First column and number of columns, in cells. */
   private readonly x0: number;
   private readonly z0: number;
@@ -100,6 +105,7 @@ export class NavGrid {
     this.nx = empty ? 0 : Math.ceil((x1 + this.halfWidth) / NAV.cell) - this.x0 + 1;
     this.nz = empty ? 0 : Math.ceil((z1 + this.halfWidth) / NAV.cell) - this.z0 + 1;
     this.columnStart = new Int32Array(this.nx * this.nz + 1);
+    this.markBuilt();
     this.findFloors();
     this.findWalks();
     this.findJumps();
@@ -164,6 +170,14 @@ export class NavGrid {
       }
     }
     return false;
+  }
+
+  /** A random node at most `reach` metres away in a straight line on the ground plane, or -1 when the throw misses. */
+  nodeNear(at: Vec3, reach: number, rng: Rng): number {
+    const column = this.columnAt(at.x + rng.range(-reach, reach), at.z + rng.range(-reach, reach));
+    if (column < 0) return -1;
+    const from = this.columnStart[column], count = this.columnStart[column + 1] - from;
+    return count ? from + rng.int(0, count - 1) : -1;
   }
 
   /** Open floor on all sides, so not the top of a crate or a low wall. */
@@ -259,10 +273,10 @@ export class NavGrid {
       && !this.sweep(nx, top, nz, nx, ny + LIFT, nz, PROBE.halfWidth, PROBE.height);
   }
 
-  /** Moves a body between two feet positions. True if something is in the way: `hit` then says where. */
+  /** Moves a body between two feet positions. True if something is in the way: `hit` then says where. With `solid`, only that one counts. */
   private sweep(
     ax: number, ay: number, az: number, bx: number, by: number, bz: number,
-    wide: number, high: number, world = this.world,
+    wide: number, high: number, solid = -1,
   ): boolean {
     const { a, b, half } = this;
     half.x = half.z = wide;
@@ -273,18 +287,44 @@ export class NavGrid {
     b.x = bx;
     b.y = by + half.y;
     b.z = bz;
-    return world.sweep(a, b, half, this.hit).hit;
+    return (solid < 0 ? this.world.sweep(a, b, half, this.hit) : this.world.sweepSolid(solid, a, b, half, this.hit)).hit;
+  }
+
+  private markBuilt() {
+    const { solids } = this.world;
+    this.built = new Uint8Array(this.nx * this.nz).fill(solids.some((s) => s.terrain) ? 0 : BUILT);
+    const reach = this.halfWidth + 2 * MARGIN;
+    for (const s of solids) {
+      if (s.terrain || s.collide === false) continue;
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+      for (const f of s.faces) for (const p of f.points) {
+        x0 = Math.min(x0, p.x);
+        x1 = Math.max(x1, p.x);
+        y0 = Math.min(y0, p.y);
+        y1 = Math.max(y1, p.y);
+        z0 = Math.min(z0, p.z);
+        z1 = Math.max(z1, p.z);
+      }
+      const square = y1 - y0 > SKY && s.faces.every((f) => f.points.every((p) => (p.x === x0 || p.x === x1) && (p.z === z0 || p.z === z1)));
+      const lastX = Math.floor((x1 + reach) / NAV.cell), lastZ = Math.floor((z1 + reach) / NAV.cell);
+      for (let cz = Math.ceil((z0 - reach) / NAV.cell); cz <= lastZ; cz++) {
+        for (let cx = Math.ceil((x0 - reach) / NAV.cell); cx <= lastX; cx++) {
+          const c = this.columnOf(cx - this.x0, cz - this.z0), x = cx * NAV.cell, z = cz * NAV.cell;
+          if (c >= 0) this.built[c] = Math.max(this.built[c], square && x > x0 && x < x1 && z > z0 && z < z1 ? FULL : BUILT);
+        }
+      }
+    }
   }
 
   /** Finds every place where a body can stand: resting on some solid, not just by an edge, with nothing else in the way. */
   private findFloors() {
     const minNormal = Math.cos((NAV.body.maxSlope * Math.PI) / 180);
     const floors: number[][] = Array.from({ length: this.nx * this.nz }, () => []);
-    const { a, half } = this;
-    for (const solid of this.world.solids) {
-      if (solid.collide === false) continue;
-      // Alone in a world, a solid shows exactly where a body would rest on it, whatever its shape.
-      const alone = new CollisionWorld([solid]);
+    const { a, half, built } = this;
+    // On open ground a body rests on the highest piece below it, and nothing else can be in the way.
+    const top = new Float64Array(this.nx * this.nz).fill(-Infinity), level = new Uint8Array(this.nx * this.nz);
+    this.world.solids.forEach((solid, index) => {
+      if (solid.collide === false) return;
       const points = solid.faces.flatMap((f) => f.points);
       const range = (v: number[]) => [Math.min(...v), Math.max(...v)];
       const [x0, x1] = range(points.map((p) => p.x));
@@ -294,10 +334,19 @@ export class NavGrid {
       const firstZ = Math.ceil((z0 - this.halfWidth) / NAV.cell), lastZ = Math.floor((z1 + this.halfWidth) / NAV.cell);
       for (let cz = firstZ; cz <= lastZ; cz++) {
         for (let cx = firstX; cx <= lastX; cx++) {
-          const x = cx * NAV.cell, z = cz * NAV.cell;
-          if (!this.sweep(x, y1 + LIFT, z, x, y0, z, this.halfWidth, this.height, alone) || this.hit.normal.y < minNormal) continue;
-          const y = this.hit.end.y - this.height / 2;
-          const column = floors[this.columnOf(cx - this.x0, cz - this.z0)];
+          const x = cx * NAV.cell, z = cz * NAV.cell, at = this.columnOf(cx - this.x0, cz - this.z0);
+          if (built[at] === FULL) continue;
+          // On its own, a solid shows exactly where a body would rest on it, whatever its shape.
+          if (!this.sweep(x, y1 + LIFT, z, x, y0, z, this.halfWidth, this.height, index)) continue;
+          const y = this.hit.end.y - this.height / 2, flat = this.hit.normal.y >= minNormal;
+          if (!built[at]) {
+            if (y <= top[at]) continue;
+            top[at] = y;
+            level[at] = flat ? 1 : 0;
+            continue;
+          }
+          if (!flat) continue;
+          const column = floors[at];
           if (column.some((other) => Math.abs(other - y) < SAME)) continue;
           a.x = x;
           // Higher too, or the margin would dig into a slope.
@@ -309,7 +358,8 @@ export class NavGrid {
           if (this.sweep(x, y + LIFT, z, x, y - step, z, FOOTING, this.height)) column.push(y);
         }
       }
-    }
+    });
+    top.forEach((y, at) => { if (level[at]) floors[at].push(y); });
     this.y = Float64Array.from(floors.flat());
     this.column = Int32Array.from(floors.flatMap((ys, column) => ys.map(() => column)));
     this.indexColumns();
@@ -367,6 +417,7 @@ export class NavGrid {
     // Floors of one column are a body's height apart, so there is only one candidate.
     const to = this.nodeInColumn(this.neighbourColumn(node, dir), this.y[node], STRIDES * step);
     if (to < 0) return -1;
+    if (!this.built[this.column[node]] && !this.built[this.column[to]]) return to;
     const x = this.nodeX(node), y = this.y[node], z = this.nodeZ(node);
     // On level ground one sweep will do: the two footprints overlap, so there is no room for a hole between them.
     if (Math.abs(this.y[to] - y) < SAME && !this.sweep(x, y, z, this.nodeX(to), y, this.nodeZ(to), this.halfWidth, this.height)) return to;
@@ -479,15 +530,26 @@ export class NavGrid {
     const renamed = new Int32Array(this.size).fill(-1);
     let count = 0;
     for (let n = 0; n < this.size; n++) if (keep[n]) renamed[n] = count++;
-    const kept = (_: number, n: number) => keep[n] === 1;
-    const keptLinks = (_: number, l: number) => keep[Math.floor(l / DIRS)] === 1;
-    this.y = this.y.filter(kept);
-    this.column = this.column.filter(kept);
-    this.open = this.open.filter(kept);
-    this.kind = this.kind.filter(keptLinks);
-    this.cost = this.cost.filter(keptLinks);
-    // A kept node only links to kept nodes, since those are reachable too.
-    this.link = this.link.filter(keptLinks).map((to) => (to < 0 ? -1 : renamed[to]));
+    // Everything moves down to its new place. A kept node only links to kept nodes, since those are reachable too.
+    for (let n = 0; n < this.size; n++) {
+      const to = renamed[n];
+      if (to < 0) continue;
+      this.y[to] = this.y[n];
+      this.column[to] = this.column[n];
+      this.open[to] = this.open[n];
+      for (let d = 0; d < DIRS; d++) {
+        const from = n * DIRS + d, at = to * DIRS + d;
+        this.kind[at] = this.kind[from];
+        this.cost[at] = this.cost[from];
+        this.link[at] = this.link[from] < 0 ? -1 : renamed[this.link[from]];
+      }
+    }
+    this.y = this.y.slice(0, count);
+    this.column = this.column.slice(0, count);
+    this.open = this.open.slice(0, count);
+    this.kind = this.kind.slice(0, count * DIRS);
+    this.cost = this.cost.slice(0, count * DIRS);
+    this.link = this.link.slice(0, count * DIRS);
     this.indexColumns();
   }
 
@@ -521,32 +583,46 @@ export class FlowField {
   private lost = false;
 
   // The finished field and the one being built: distance to the goal, and which of a node's links leads there.
-  private dist: Int32Array;
-  private via: Uint8Array;
-  private newDist: Int32Array;
-  private newVia: Uint8Array;
+  private dist = new Int32Array(0);
+  private via = new Uint8Array(0);
+  private newDist = new Int32Array(0);
+  private newVia = new Uint8Array(0);
 
   // Queue: one linked list per distance, reused in a circle since no link is longer than the circle.
   private readonly bucket: Int32Array;
-  private readonly entryNode: Int32Array;
-  private readonly entryNext: Int32Array;
+  private entryNode = new Int32Array(0);
+  private entryNext = new Int32Array(0);
   private entries = 0;
   private queued = 0;
   private now = 0;
 
+  private readonly limit: number;
   private readonly ahead = new Int32Array(NAV.lookahead);
   private readonly own = { x: 0, y: 0, z: 0 };
 
-  constructor(readonly nav: NavGrid) {
-    const { size } = nav;
+  /** `reach`: places with a longer way than this, in metres, count as having none. Saves work on large maps. */
+  constructor(readonly nav: NavGrid, reach = Infinity) {
+    this.limit = reach * NAV.field.unitsPerMetre;
+    this.bucket = new Int32Array(2 ** Math.ceil(Math.log2(nav.maxCost + 2)));
+  }
+
+  /** Room for the results, once there is something to work out. Many fields never get that far. */
+  private prepare() {
+    const { size } = this.nav;
+    if (this.dist.length === size) return;
     this.dist = new Int32Array(size);
     this.newDist = new Int32Array(size);
     this.via = new Uint8Array(size);
     this.newVia = new Uint8Array(size);
-    this.bucket = new Int32Array(2 ** Math.ceil(Math.log2(nav.maxCost + 2)));
-    // Each link queues its start at most once.
-    this.entryNode = new Int32Array(nav.into.length + 1);
-    this.entryNext = new Int32Array(nav.into.length + 1);
+    this.grow(size + 1);
+  }
+
+  private grow(room: number) {
+    const node = new Int32Array(room), next = new Int32Array(room);
+    node.set(this.entryNode);
+    next.set(this.entryNext);
+    this.entryNode = node;
+    this.entryNext = next;
   }
 
   /** False until the first result is in. From then on, no direction and Infinity mean there is no path. */
@@ -636,23 +712,24 @@ export class FlowField {
       if (this.wanted === this.goal) return;
       // A goal that moves again meanwhile waits for this one. Starting over each time might never finish.
       this.building = this.wanted;
+      this.prepare();
       this.newDist.fill(FAR);
       this.bucket.fill(-1);
       this.entries = this.queued = this.now = 0;
       this.newDist[this.building] = 0;
       this.push(this.building, 0);
     }
-    const { nav: { into, intoStart, cost }, newDist, newVia, bucket, entryNode, entryNext } = this;
+    const { nav: { into, intoStart, cost }, newDist, newVia, bucket } = this;
     const mask = bucket.length - 1;
-    while (this.queued > 0 && budget > 0) {
+    while (this.queued > 0 && budget > 0 && this.now <= this.limit) {
       const entry = bucket[this.now & mask];
       if (entry < 0) {
         this.now++;
         continue;
       }
-      bucket[this.now & mask] = entryNext[entry];
+      bucket[this.now & mask] = this.entryNext[entry];
       this.queued--;
-      const node = entryNode[entry];
+      const node = this.entryNode[entry];
       // Queued again since, with a shorter way.
       if (newDist[node] !== this.now) continue;
       budget--;
@@ -666,7 +743,7 @@ export class FlowField {
         this.push(from, d);
       }
     }
-    if (this.queued > 0) return;
+    if (this.queued > 0 && this.now <= this.limit) return;
     [this.dist, this.newDist] = [newDist, this.dist];
     [this.via, this.newVia] = [newVia, this.via];
     this.goal = this.building;
@@ -674,6 +751,7 @@ export class FlowField {
   }
 
   private push(node: number, dist: number) {
+    if (this.entries === this.entryNode.length) this.grow(this.entries * 2);
     const b = dist & (this.bucket.length - 1);
     this.entryNode[this.entries] = node;
     this.entryNext[this.entries] = this.bucket[b];

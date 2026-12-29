@@ -26,11 +26,33 @@ The maps are listed in `src/data/maps/index.ts` and share the block helpers in `
 
 Collision sweeps an axis-aligned box against convex planes, as Quake does. Players, enemies, bullets and sight all use it.
 
+## Forest
+
+A map can hold a `forest` (`ForestDef` in `mapFormat.ts`): the lie of the land, trails, clearings, a stream and a seed.
+
+- `world/terrain.ts` turns it into a grid of triangles. Each becomes a prism for collision and navigation, and the same
+  triangles are drawn.
+- `world/scatter.ts` plants it, the same way every time for a seed. Trunks, rocks and logs block bodies and bullets, leaves
+  block nothing. Species and spacing are in `src/data/flora.ts`.
+- `world/undergrowth.ts` keeps how high and thick the leaves are in every half metre. Leaves aren't in the collision world, so
+  whoever asks about sight uses `ctx.sees`, and whoever asks whether a shot or a body gets through uses `world.clear`.
+- Blocks and entities with `onGround` count their height from the ground there. A clearing can have an exact height, so that
+  buildings on it use plain coordinates. Nothing grows where blocks stand.
+- `join` keeps the ground level where the forest meets the rest of the map. `mata.ts` holds the forest of `sereno.ts`.
+- `render/forest.ts` merges the plants into 24 m squares, a few draw calls each. Shrubs and low plants stop at `lowRange`.
+  Light through the leaves is baked into vertex attributes, and close to the player the real moon shadows take over.
+- The forest brings its own mist and ambient light, thinner on trails and thicker in the deep. `scene.ts` blends to it, and
+  the sounds of city and forest blend by the same factor.
+- `art/forest/build_forest.py` builds `forest.glb` and first versions of the pictures. It leaves existing pictures alone.
+
 ## Navigation
 
 `nav.ts` builds a grid of standing places from the compiled map, several per column where floors overlap, linked by walking,
 drops and climbs. One flow field towards the player serves the whole crowd and is rebuilt over a few steps, so its cost
 doesn't grow with the number of enemies. Each body size in `SIZES` has its own grid.
+
+Solids marked `terrain` are open ground. Where a column holds nothing else, its floor and links are taken directly instead of
+being swept, which is what makes a map with 100,000 standing places load in about 2 s.
 
 ## Enemies
 

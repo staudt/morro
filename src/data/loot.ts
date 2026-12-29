@@ -18,12 +18,14 @@ export const LOOT = {
   gold_chain: { name: 'Gold chain', value: 220 },
   watch: { name: 'Watch', value: 260 },
   saint: { name: 'Wooden saint', value: 340 },
+  pelt: { name: 'Jaguar pelt', value: 380 },
   police_file: { name: 'Police file', value: 450 },
+  gold_nugget: { name: 'Gold nugget', value: 560 },
   ledger: { name: 'The boss\'s ledger', value: 700 },
 } satisfies Record<string, LootDef>;
 export type LootId = keyof typeof LOOT;
 
-export const CONTAINER_KINDS = ['drawer', 'fridge', 'toolbox', 'locker', 'safe'] as const;
+export const CONTAINER_KINDS = ['drawer', 'fridge', 'toolbox', 'locker', 'safe', 'altar', 'trunk', 'cargo'] as const;
 export type ContainerKind = (typeof CONTAINER_KINDS)[number];
 
 export interface ContainerDef {
@@ -65,5 +67,18 @@ export const CONTAINERS: Record<ContainerKind, ContainerDef> = {
   safe: {
     name: 'safe', time: 5, noise: 26, finds: [2, 3], supplies: 0, size: 1, depth: 0.75, front: 'door_safe', body: 'favela_tin',
     odds: { cash: 3, gold_chain: 3, watch: 2, saint: 2, police_file: 1.5, ledger: 1 },
+  },
+  // Only in the forest: few, far apart, and worth the walk.
+  altar: {
+    name: 'altar', time: 2.2, noise: 5, finds: [2, 3], supplies: 0, size: 1, depth: 0.75, front: 'favela_flowers', body: 'favela_plaster',
+    odds: { saint: 4, gold_chain: 2.5, cash: 2, watch: 1 },
+  },
+  trunk: {
+    name: 'hunters\' chest', time: 2, noise: 8, finds: [1, 3], supplies: 0.9, size: 1, depth: 0.75, front: 'favela_crates', body: 'favela_boards',
+    odds: { pelt: 3, tools: 2, radio: 2, medicine: 1.5, cash: 2 },
+  },
+  cargo: {
+    name: 'cargo', time: 2.6, noise: 12, finds: [1, 3], supplies: 0.3, size: 1, depth: 1, front: 'wood_crate', body: 'wood_crate',
+    odds: { gold_nugget: 2, medicine: 2.5, radio: 2, police_file: 1.5, watch: 1.5, cash: 1.5 },
   },
 };

@@ -22,6 +22,8 @@ interface BlockBase {
   at: V3;
   /** Degrees around +Y, counter-clockwise from above. Any angle works; 15 degree steps are the convention. */
   yaw?: number;
+  /** Its height counts from the forest's ground at that spot. A prefab follows as one piece. */
+  onGround?: boolean;
   tex?: string | TexSet;
   /** Metres per texture repeat. Default 2. */
   texScale?: number;
@@ -49,16 +51,20 @@ export type Block =
 
 export type TargetKind = 'plate' | 'dummy';
 
-export type MapEntity =
+/** `onGround`: its height counts from the forest's ground there. */
+export type MapEntity = Thing & { onGround?: boolean };
+
+type Thing =
   /** With several, each raid begins at a random one. */
   | { type: 'player_start'; at: V3; yaw?: number }
   /** 'plate': steel range target. 'dummy': standing Possessed body that takes damage and comes back. */
   | { type: 'target'; kind: TargetKind; at: V3; yaw?: number; /** Slides this far along its local X. */ travel?: number }
   /** Practice gun: fires at the player while they stand inside its zone, a box centred on zone.at. */
   | { type: 'turret'; at: V3; yaw?: number; zone: { at: V3; size: V3 } }
-  | { type: 'light'; at: V3; color: string; intensity: number; radius: number; flicker?: number }
-  /** Stands there, looking along yaw, until it notices the player. */
-  /** They stroll around the place while nothing is going on, or stand still with `still`. */
+  | { type: 'light'; at: V3; color: string; intensity: number; radius: number; flicker?: number; /** An open fire of this size instead of a lamp. 1 is a campfire. */ fire?: number;
+      /** Fixed to something that is built, so it brings no bracket or pole. */ bare?: boolean;
+      /** Its glow is seen from this many metres away, however thick the mist. */ beacon?: number }
+  /** Stands there, looking along yaw, until it notices the player. They stroll around the place while nothing is going on, or stand still with `still`. */
   | { type: 'enemy_spawn'; at: V3; yaw?: number; still?: boolean; enemy: EnemyKind }
   /** Comes back a while after being collected. */
   | { type: 'pickup'; at: V3; item: PickupKind }
@@ -66,6 +72,42 @@ export type MapEntity =
   | { type: 'container'; at: V3; yaw?: number; kind: ContainerKind }
   /** Where a raid can be left: a box centred on `at`, standing on it. */
   | { type: 'extraction'; at: V3; size: V3; name: string };
+
+/** The mist and the light under the sky in one part of a map. */
+export interface Air {
+  fog: { color: string; near: number; far: number };
+  /** Multiplies the map's ambient light. */
+  ambient: number;
+}
+
+/**
+ * Uneven ground with trails through a forest. Everything on it is planted at random from `seed`, and grows denser the farther
+ * it is from trails, clearings and the stream. Distances are metres, points are [x, z].
+ */
+export interface ForestDef {
+  seed: number;
+  x: [number, number];
+  z: [number, number];
+  /** Side of the ground's squares. Has to divide the size of the forest. */
+  cell: number;
+  /** Heights the ground runs smoothly between: [x, z, y]. */
+  heights: V3[];
+  /** Height of the random hills on top of that. */
+  hills: number;
+  trails: { points: [number, number][]; width: number }[];
+  /** With a height the ground there is perfectly level, for something built on it. */
+  clearings: [x: number, z: number, radius: number, y?: number][];
+  /** Plants in chosen places. The others keep their distance. */
+  placed?: { kind: string; at: [number, number]; yaw?: number; scale?: number }[];
+  /** Its bed lies `depth` below the ground around. */
+  stream?: { points: [number, number][]; width: number; depth: number };
+  /** A bank along these sides ('n', 'e', 's', 'w'), too high to climb. */
+  rim?: { sides: string; height: number; width: number };
+  /** Between these x the southern edge has no bank and lies at this height, to walk over from the rest of the map. `depth`: metres until the hills begin. */
+  join?: { x: [number, number]; y: number; depth: number };
+  /** On the trails and where the forest is deepest. */
+  air: { open: Air; deep: Air };
+}
 
 export interface MapDef {
   version: 1;
@@ -76,6 +118,7 @@ export interface MapDef {
   /** Moon or sun. dir points from the light into the scene. */
   sun: { color: string; intensity: number; dir: V3 };
   fog: { color: string; near: number; far: number };
+  forest?: ForestDef;
   prefabs?: Record<string, Block[]>;
   blocks: Block[];
   entities: MapEntity[];

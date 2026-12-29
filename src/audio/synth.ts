@@ -435,6 +435,35 @@ const SPECS: Record<SoundName, Spec> = {
   // --- Movement. ---
   footstep: { level: 0.1, variants: 4, make: (k, v) => step(k, v, 0.15, 1) },
   sprint_step: { level: 0.14, variants: 4, make: (k, v) => step(k, v, 0.17, 1.5) },
+  // The forest floor: soft and dull, leaves brushing past, and wading.
+  step_earth: {
+    level: 0.1,
+    variants: 4,
+    make: (k, v) => k.mix(0.18, [
+      k.noise(0, 'lp', 300 + v * 40, 0.7, 0.026, 1, 0.004), k.tone(0, drop(92 - v * 4, 55, 0.025), 0.03, 0.6, 0.003),
+      ...Array.from({ length: 4 }, () => k.noise(0.01 + k.rnd() * 0.07, 'bp', 1600 + k.rnd() * 2200, 1.6, 0.004, 0.16)),
+    ], 1.2),
+  },
+  rustle: {
+    level: 0.16,
+    variants: 5,
+    make: (k, v) => k.mix(0.34, [
+      k.noise(0.02, 'lp', 320, 0.7, 0.025, 0.5, 0.004),
+      k.noise(0, 'bp', drop(5200 - v * 300, 2600, 0.12), 0.7, 0.055, 0.6, 0.05), k.noise(0.1 + v * 0.012, 'bp', 3800 + v * 250, 0.9, 0.04, 0.4, 0.03),
+      ...Array.from({ length: 9 }, () => k.noise(k.rnd() * 0.22, 'hp', 3000 + k.rnd() * 3000, 0.9, 0.003 + k.rnd() * 0.004, 0.25 + k.rnd() * 0.35, 0.001)),
+    ]),
+  },
+  splash: {
+    level: 0.18,
+    variants: 4,
+    make: (k, v) => k.mix(0.42, [
+      k.noise(0, 'bp', drop(1500 + v * 120, 600, 0.09), 0.8, 0.07, 0.9, 0.008), k.noise(0.03, 'hp', 2600, 0.7, 0.045, 0.35, 0.02),
+      ...Array.from({ length: 5 }, () => {
+        const f = 500 + k.rnd() * 900;
+        return k.tone(0.06 + k.rnd() * 0.22, (t) => f * (1 + t * 9), 0.012, 0.22, 0.002);
+      }),
+    ]),
+  },
   jump: {
     level: 0.14,
     variants: 2,
@@ -755,6 +784,37 @@ export function renderAmbience(sr = DEFAULT_SAMPLE_RATE): Float32Array {
   const wind = k.filtered('bp', (t) => 420 + 180 * Math.sin((TAU * t) / 3), 0.7);
   const raw = k.mix(7, [(t) => rumble(t) * 1.6 + wind(t) * (0.35 + 0.15 * Math.sin((TAU * t) / 2))]);
   return setPeak(seamless(raw, sr * 6), 0.5);
+}
+
+/** Looping night forest: crickets near and far, two kinds of frogs, and wind in the roof of leaves. */
+export function renderForest(sr = DEFAULT_SAMPLE_RATE): Float32Array {
+  const k = kit(sr, 9091), LENGTH = 12;
+  const wind = k.filtered('bp', (t) => 520 + 240 * Math.sin((TAU * t) / 6 + 1), 0.5), leaves = k.filtered('hp', 3200, 0.6);
+  /** Bursts of short pulses: a chirp every `every` seconds. */
+  const cricket = (freq: number, every: number, pulses: number, rate: number, gain: number, from: number): Layer => {
+    let ph = 0;
+    return (t) => {
+      ph += freq / sr;
+      const at = (t + from) % every, n = at * rate;
+      if (n >= pulses) return 0;
+      const p = n % 1;
+      return Math.sin(TAU * ph) * Math.sin(Math.PI * Math.min(1, p * 1.7)) ** 2 * (p < 0.59 ? 1 : 0) * gain * (0.5 + 0.5 * Math.sin((Math.PI * n) / pulses));
+    };
+  };
+  const frogs: Layer[] = [];
+  for (let t = 0.4; t < LENGTH; t += 1.1 + k.rnd() * 2.6) {
+    const f = 1150 + k.rnd() * 260, calls = 1 + Math.floor(k.rnd() * 3);
+    for (let i = 0; i < calls; i++) frogs.push(k.tone(t + i * 0.17, (tt) => f * (1 + tt * 1.2), 0.022, 0.05 + k.rnd() * 0.05, 0.008));
+  }
+  for (let t = 1.7; t < LENGTH; t += 3 + k.rnd() * 3) {
+    for (let i = 0; i < 7; i++) frogs.push(k.tone(t + i * 0.042, 210 + k.rnd() * 14, 0.012, 0.16, 0.004, true));
+  }
+  const raw = k.mix(LENGTH + 1, [
+    (t) => wind(t) * (0.42 + 0.2 * Math.sin((TAU * t) / 4)) + leaves(t) * 0.035 * (1 + 0.6 * Math.sin((TAU * t) / 3)),
+    cricket(4350, 0.75, 4, 34, 0.12, 0), cricket(4720, 1, 5, 30, 0.07, 0.4), cricket(3980, 1.2, 3, 26, 0.06, 0.9), cricket(5600, 0.1, 5, 55, 0.022, 0),
+    ...frogs,
+  ]);
+  return setPeak(seamless(raw, sr * LENGTH), 0.5);
 }
 
 /** Stereo impulse response for a narrow alley: a few hard slaps, then a short dark wash. */

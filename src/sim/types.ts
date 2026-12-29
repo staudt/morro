@@ -6,6 +6,7 @@ import type { Rng } from '../core/rng';
 import type { EnemyKind } from '../data/enemies';
 import type { NavGrid } from '../world/nav';
 import type { CollisionWorld } from '../world/trace';
+import type { Undergrowth } from '../world/undergrowth';
 import type { Player } from './player';
 
 /** What an actor's body is playing. The renderer follows `seq` to know when to restart a clip. */
@@ -95,6 +96,8 @@ export interface Actor {
 export interface SimContext {
   readonly world: CollisionWorld;
   readonly nav: NavGrid;
+  /** Leaves that hide and rustle, on maps with a forest. */
+  readonly wild?: Undergrowth;
   readonly rng: Rng;
   readonly player: Player;
   readonly actors: Actor[];
@@ -105,6 +108,8 @@ export interface SimContext {
   pressed(b: keyof InputFrame): boolean;
   released(b: keyof InputFrame): boolean;
   emit(e: GameEvent): void;
+  /** Can eyes at `from` make out something at `to`? Unlike `world.clear` this knows about leaves and mist. */
+  sees(from: Vec3, to: Vec3): boolean;
   /** Something enemies can hear, radius in metres. */
   noise(pos: Vec3, radius: number, fromPlayer: boolean, known?: Vec3): void;
   /** Everything made during the previous step. */

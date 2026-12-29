@@ -3,6 +3,9 @@ import type { Vec3 } from '../core/math';
 import { SKIES, TEXTURES } from '../data/textures';
 import type { ConvexSolid, Face } from './convex';
 import type { Block, MapDef, MapEntity, TexSet, V3 } from './mapFormat';
+import { plantForest, plantSolids, type Footprint, type Forest } from './scatter';
+import { Ground } from './terrain';
+import { Undergrowth } from './undergrowth';
 
 /**
  * Turns a MapDef into the convex solids that both collision and rendering use. Pure: runs in Node.
@@ -11,6 +14,8 @@ import type { Block, MapDef, MapEntity, TexSet, V3 } from './mapFormat';
 export interface CompiledMap {
   solids: ConvexSolid[];
   entities: MapEntity[];
+  /** Drawn by the forest renderer. What can be hit of it is among the solids, without pictures. */
+  forest?: Forest;
   errors: string[];
 }
 
@@ -173,6 +178,11 @@ function convexOutline(points: P2[]): P2[] | null {
   return sign < 0 ? points : [...points].reverse();
 }
 
+function footprint(s: ConvexSolid): Footprint {
+  const x = s.faces.flatMap((f) => f.points.map((p) => p.x)), z = s.faces.flatMap((f) => f.points.map((p) => p.z));
+  return { x0: Math.min(...x), x1: Math.max(...x), z0: Math.min(...z), z1: Math.max(...z) };
+}
+
 export function compileMap(def: MapDef): CompiledMap {
   const solids: ConvexSolid[] = [];
   const errors: string[] = [];
@@ -248,10 +258,19 @@ export function compileMap(def: MapDef): CompiledMap {
     }
   };
 
-  const origin: Frame = { x: 0, y: 0, z: 0, yaw: 0 };
-  def.blocks.forEach((b, i) => add(b, origin, `block ${i}`, []));
+  const ground = def.forest && new Ground(def.forest);
+  /** Height that things placed on the ground are lifted by. */
+  const lift = (on: boolean | undefined, [x, , z]: V3) => (on && ground ? ground.height(x, z) : 0);
+  def.blocks.forEach((b, i) => add(b, { x: 0, y: lift(b.onGround, b.at), z: 0, yaw: 0 }, `block ${i}`, []));
+
+  let forest: Forest | undefined;
+  if (ground) {
+    const plants = plantForest(ground, solids.filter((s) => s.collide !== false && s.blocksShots !== false).map(footprint).filter((f) => ground.touches(f)));
+    solids.push(...ground.solids(), ...plantSolids(plants));
+    forest = { ground, plants, undergrowth: new Undergrowth(ground, plants) };
+  }
 
   if (!SKIES.includes(def.sky)) errors.push(`unknown sky '${def.sky}'`);
   if (!def.entities.some((e) => e.type === 'player_start')) errors.push(`map '${def.name}': no player_start`);
-  return { solids, entities: def.entities.map((e) => ({ ...e })), errors };
+  return { solids, entities: def.entities.map((e) => ({ ...e, at: [e.at[0], e.at[1] + lift(e.onGround, e.at), e.at[2]] })), ...(forest && { forest }), errors };
 }

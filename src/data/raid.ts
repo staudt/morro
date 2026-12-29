@@ -45,6 +45,6 @@ export const RAID = {
       ['possessed', 'possessed', 'sprinter', 'sprinter', 'bruiser'],
     ] as EnemyKind[][],
     /** Nobody is sent while this many are alive. */
-    most: 45,
+    most: 60,
   },
 };
