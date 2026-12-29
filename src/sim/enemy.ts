@@ -1,3 +1,4 @@
+import { Vector3 } from 'three';
 import type { SoundName } from '../data/sounds';
 import { clamp, copy3, damp, lerp, v3, wrapAngle, type Vec3 } from '../core/math';
 import { BODY, CROWD, ENEMIES, ENEMY_CLIPS, PATHING, REACTION as R, SEARCH, SENSES, type EnemyDef, type EnemyKind } from '../data/enemies';
@@ -38,7 +39,7 @@ export abstract class Enemy implements Actor {
   readonly material = 'flesh';
   readonly radius = BODY.halfWidth;
   readonly height = BODY.height;
-  readonly anim: ActorAnim = { clip: 'Idle', loop: true, seq: 0, speed: 1 };
+  readonly anim: ActorAnim = { clip: 'Idle', loop: true, seq: 0, speed: 1, time: 0 };
   readonly def: EnemyDef;
   readonly body: EnemyBody;
   readonly guide: EnemyGuide;
@@ -119,6 +120,7 @@ export abstract class Enemy implements Actor {
     this.def = ENEMIES[kind];
     this.body = new EnemyBody(ctx.world);
     this.body.place(at);
+    this.prevPos.copy(this.body.pos);
     this.guide = new EnemyGuide(ctx, this.body, this.def);
     this.senses = new EnemySenses(ctx, this.def);
     this.search = new EnemySearch(ctx, this);
@@ -143,6 +145,7 @@ export abstract class Enemy implements Actor {
   // State ---------------------------------------------------------------------------------------------------------
 
   get pos() { return this.body.pos; }
+  readonly prevPos = new Vector3();
   get speed() { return lerp(this.def.speed[0], this.def.speed[1], this.roll); }
   /** Placed, and hasn't seen the player yet or has lost them. */
   get unaware() { return !this.hunting && this.senses.awareness !== 'combat'; }
@@ -156,7 +159,7 @@ export abstract class Enemy implements Actor {
   }
   private readonly rivalVel = { x: 0, z: 0 };
 
-  hitboxes(): readonly Hitbox[] { return this.pose.place(this.pos, this.yaw, this.anim); }
+  hitboxes(): readonly Hitbox[] { return this.pose.place(this.pos, this.yaw); }
 
   protected enter(state: EnemyState) {
     if (this.state === 'attack') this.horde.slots.release(this);

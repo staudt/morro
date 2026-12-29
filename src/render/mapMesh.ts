@@ -1,10 +1,10 @@
 import {
-  BufferGeometry, DoubleSide, Float32BufferAttribute, Group, LinearFilter, Mesh, MeshLambertMaterial, NearestFilter,
+  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, LinearFilter, Mesh, MeshLambertMaterial, MeshPhongMaterial, NearestFilter,
   NearestMipmapLinearFilter, RepeatWrapping, ShaderMaterial, SphereGeometry, SRGBColorSpace, ClampToEdgeWrapping, BackSide,
   type Texture,
 } from 'three';
 import type { Vec3 } from '../core/math';
-import { CUTOUT, GLOWING } from '../data/textures';
+import { CUTOUT, GLOSSY, GLOWING } from '../data/textures';
 import type { ConvexSolid, Face } from '../world/convex';
 
 /**
@@ -214,7 +214,10 @@ function pixelArt(t: Texture, anisotropy: number) {
 
 function material(name: string, loadTexture: Loader, anisotropy: number) {
   const map = pixelArt(loadTexture(name), anisotropy);
-  const m = new MeshLambertMaterial({ map, vertexColors: true });
+  const gloss = GLOSSY[name];
+  // The picture doubles as the gloss map: puddles and smooth tiles are its bright parts, joints stay dull.
+  const m = gloss ? new MeshPhongMaterial({ map, vertexColors: true, specularMap: map, shininess: 45, specular: new Color().setScalar(gloss) })
+    : new MeshLambertMaterial({ map, vertexColors: true });
   if (CUTOUT.has(name)) {
     m.alphaTest = 0.5;
     m.side = DoubleSide;

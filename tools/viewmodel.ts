@@ -48,6 +48,7 @@ add(new DirectionalLight(0xffe9cf, 1.5), -1, 3, 2);
 class Dummy implements Actor {
   readonly kind = 'dummy';
   readonly pos: Vector3;
+  readonly prevPos: Vector3;
   yaw = 0;
   readonly radius = 0.3;
   readonly height = 1.78;
@@ -59,6 +60,7 @@ class Dummy implements Actor {
   private readonly body = new MeshLambertMaterial({ color: 0x8a3a30 });
   constructor(readonly id: number, x: number, z: number) {
     this.pos = new Vector3(x, 0, z);
+    this.prevPos = this.pos;
     const box = (zone: Hitbox['zone'], y0: number, y1: number, r: number): Hitbox => ({ zone, a: v3(x, y0, z), b: v3(x, y1, z), r });
     this.boxes = [box('head', 1.55, 1.62, 0.15), box('body', 0.95, 1.3, 0.25), box('leg', 0.12, 0.7, 0.2)];
     for (const b of this.boxes) add(new Mesh(new BoxGeometry(b.r * 1.6, b.b.y - b.a.y + b.r * 1.6, b.r * 1.6), this.body), x, (b.a.y + b.b.y) / 2, z);

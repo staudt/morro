@@ -53,6 +53,9 @@ export const ENEMY_CLIPS: Record<EnemyKind, Record<string, EnemyClip>> = {
   },
 };
 
+/** Seconds to blend into a reaction or attack, and between loops such as standing and running. */
+export const ANIM_FADE = { reaction: 0.07, loop: 0.16 };
+
 export interface EnemyDef {
   hp: number;
   /** Slowest and fastest chase speed. Each enemy rolls its own, so a pack strings out. */

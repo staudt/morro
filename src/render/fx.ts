@@ -4,11 +4,13 @@
  */
 import * as THREE from 'three';
 import type { GameEvent, Surface } from '../core/events';
-import type { Vec3 } from '../core/math';
+import { clamp, type Vec3 } from '../core/math';
+import { FX } from '../data/fx';
 import { newHit } from '../world/trace';
 import { D, P, decalAtlas, particleAtlas } from './fx/atlas';
 import { Casings, type RayWorld } from './fx/casings';
 import { Decals, MAX_DECALS } from './fx/decals';
+import { Flashes } from './fx/flashes';
 import { MAX_PARTICLES, Particles, spec } from './fx/particles';
 import { Tracers } from './fx/tracers';
 
@@ -39,10 +41,9 @@ const MARK: Record<Surface, RGB> = {
 };
 const BLOOD = lin(0x8e0a0a);
 const BLOOD_DARK = lin(0x5c0606);
-/** Seconds the muzzle light lasts, and its peak intensity. */
-const FLASH_TIME = 0.06;
-const FLASH_POWER = 6;
 const QUALITY: Record<FxQuality, number> = { low: 0.4, medium: 0.7, high: 1 };
+/** Lights for flashes, the muzzle's included. */
+const FLASHES: Record<FxQuality, number> = { low: 1, medium: 2, high: 4 };
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
@@ -55,8 +56,8 @@ export class Effects {
   private readonly decals: Decals;
   private readonly tracers: Tracers;
   private readonly casings: Casings;
-  private readonly light = new THREE.PointLight(0xffa850, 0, 9, 2);
-  private flash = 0;
+  private readonly flashes: Flashes;
+  private readonly eye = new THREE.Vector3();
   private amount = 1;
   private readonly hit = newHit();
   private readonly end: Vec3 = { x: 0, y: 0, z: 0 };
@@ -67,7 +68,9 @@ export class Effects {
     this.decals = new Decals(decalAtlas(), this.ambient);
     this.tracers = new Tracers(this.pixel);
     this.casings = new Casings(scene);
-    scene.add(this.particles.mesh, this.decals.mesh, this.tracers.mesh, this.light);
+    this.flashes = new Flashes(scene);
+    this.flashes.resize(FLASHES.high);
+    scene.add(this.particles.mesh, this.decals.mesh, this.tracers.mesh);
 
     const viewport = new THREE.Vector4();
     const measure = (renderer: THREE.WebGLRenderer, _s: THREE.Scene, camera: THREE.Camera) => {
@@ -96,20 +99,19 @@ export class Effects {
         }
         break;
       case 'shot':
-        if (e.weapon !== 'machete') this.shot(view, e.weapon === 'shotgun' ? 3 : 1);
+        // No smoke: hanging beside the crosshair it looked like a bullet striking something there.
+        if (e.weapon !== 'machete') this.flashes.at('muzzle', view.muzzle, view.forward, 0.15);
         break;
     }
   }
 
   update(dt: number, camera: THREE.Camera): void {
     camera.updateMatrixWorld();
+    this.eye.setFromMatrixPosition(camera.matrixWorld);
     this.particles.update(dt, camera);
     this.tracers.update(dt);
     this.casings.update(dt, this.world);
-    if (this.flash > 0) {
-      this.flash = Math.max(0, this.flash - dt);
-      this.light.intensity = FLASH_POWER * (this.flash / FLASH_TIME);
-    }
+    this.flashes.update(dt);
   }
 
   setQuality(q: FxQuality): void {
@@ -118,6 +120,7 @@ export class Effects {
     this.particles.cap = Math.round(MAX_PARTICLES * this.amount);
     this.decals.cap = q === 'low' ? 80 : q === 'medium' ? 150 : MAX_DECALS;
     this.casings.setScale(this.amount);
+    this.flashes.resize(FLASHES[q]);
   }
 
   clear(): void {
@@ -125,13 +128,18 @@ export class Effects {
     this.decals.clear();
     this.tracers.clear();
     this.casings.clear();
-    this.flash = 0;
-    this.light.intensity = 0;
+    this.flashes.clear();
   }
 
   /** Particles to make for a full-quality count. */
   private n(count: number): number {
     return Math.max(1, Math.round(count * this.amount));
+  }
+
+  /** How much larger to draw something so it still reads from afar. */
+  private reach(p: Vec3): number {
+    const d = Math.hypot(p.x - this.eye.x, p.y - this.eye.y, p.z - this.eye.z);
+    return clamp(d / FX.impact.growFrom, 1, FX.impact.most);
   }
 
   private floorUnder(x: number, y: number, z: number): number {
@@ -227,7 +235,13 @@ export class Effects {
       this.dust(pos, normal, colour, this.n(6), 1.1, floor);
       return;
     }
-    const k = kind === 'pellet' ? 0.55 : 1;
+    // Effects grow with the distance, the mark on the wall doesn't.
+    const k = (kind === 'pellet' ? 0.6 : 1) * (kind === 'blade' ? 1 : this.reach(pos));
+    if (kind !== 'blade') {
+      this.flare(pos, normal, FX.impact.flare * k);
+      this.flashes.at(surface === 'metal' ? 'metal' : 'impact', pos, normal, 0.25);
+      if (surface === 'concrete' || surface === 'brick' || surface === 'tile') this.sparks(pos, normal, this.n(FX.impact.sparks * k), 0.8, floor);
+    }
     if (kind === 'blade') {
       // A slash: mostly diagonal, either way.
       const roll = rnd(0.35, 0.8) * (Math.random() < 0.5 ? 1 : -1);
@@ -245,7 +259,6 @@ export class Effects {
     switch (surface) {
       case 'metal':
         this.sparks(pos, normal, this.n(14 * k), k, floor);
-        this.flare(pos, normal, 0.11 * k);
         break;
       case 'wood':
         this.debris(pos, normal, P.splinter, colour, this.n((kind === 'blade' ? 4 : 8) * k), k, floor);
@@ -261,7 +274,7 @@ export class Effects {
         this.debris(pos, normal, P.chip, colour, this.n(3 * k), k * 0.8, floor);
         break;
       default:
-        this.dust(pos, normal, colour, this.n((kind === 'blade' ? 2 : 5) * k), k, floor);
+        this.dust(pos, normal, colour, this.n((kind === 'blade' ? 2 : 7) * Math.min(k, 1.3)), k * 1.15, floor);
         this.debris(pos, normal, P.chip, colour, this.n((kind === 'blade' ? 3 : 6) * k), k, floor);
     }
   }
@@ -273,7 +286,7 @@ export class Effects {
     spec.cell = P.drop;
     spec.glow = 1;
     spec.size = size;
-    spec.life = 0.07;
+    spec.life = FX.impact.flareTime;
     spec.r = 1;
     spec.g = 0.8;
     spec.b = 0.4;
@@ -283,14 +296,15 @@ export class Effects {
   private blood(e: Blood): void {
     const { pos, dir, zone, lethal } = e;
     const power = (zone === 'head' ? 1.5 : zone === 'leg' ? 0.8 : 1) * (lethal ? 1.5 : 1);
+    const far = this.reach(pos);
     const floor = this.floorUnder(pos.x, pos.y, pos.z);
     // Mist where it went in and out.
-    for (let i = this.n(3 * power); i > 0; i--) {
+    for (let i = this.n(5 * power); i > 0; i--) {
       this.at(pos, dir, rnd(-0.05, 0.2), floor);
       this.velocity(dir, rnd(0.3, 2.2), 0.6);
       spec.cell = P.mist;
-      spec.size = rnd(0.06, 0.1);
-      spec.grow = rnd(0.08, 0.16) * power;
+      spec.size = rnd(0.07, 0.12) * far;
+      spec.grow = rnd(0.1, 0.18) * power * far;
       spec.life = rnd(0.15, 0.3);
       spec.alpha = 0.75;
       spec.gravity = 1;
@@ -303,7 +317,7 @@ export class Effects {
       this.velocity(dir, rnd(1, 6.5) * (lethal ? 1.2 : 1), 1);
       spec.vy += rnd(0, 1.4);
       spec.cell = P.drop;
-      spec.size = rnd(0.022, 0.05) * (lethal ? 1.15 : 1);
+      spec.size = rnd(0.022, 0.05) * (lethal ? 1.15 : 1) * Math.sqrt(far);
       spec.stretch = 0.024;
       spec.life = rnd(0.5, 1);
       spec.drag = 1;
@@ -339,27 +353,5 @@ export class Effects {
     const h = this.world.ray(pos, to, this.hit);
     if (!h.hit || h.startSolid) return;
     this.decals.add(h.end, h.normal, Math.random() < 0.5 ? D.splatA : D.splatB, size, size, rnd(0, 6.28), BLOOD[0], BLOOD[1], BLOOD[2]);
-  }
-
-  private shot(view: FxView, smoke: number): void {
-    const m = view.muzzle, f = view.forward;
-    this.light.position.set(m.x + f.x * 0.15, m.y + f.y * 0.15, m.z + f.z * 0.15);
-    this.flash = FLASH_TIME;
-    this.light.intensity = FLASH_POWER;
-    if (this.amount < 0.5) return;
-    for (let i = 0; i < smoke; i++) {
-      this.at(m, f, rnd(0.02, 0.1), -1e9);
-      this.velocity(f, rnd(0.2, 0.8), 0.12);
-      spec.cell = P.smoke;
-      spec.size = 0.025;
-      spec.grow = rnd(0.06, 0.11);
-      spec.life = rnd(0.25, 0.5);
-      spec.gravity = -0.6;
-      spec.drag = 3;
-      spec.spin = rnd(-2, 2);
-      spec.alpha = 0.22;
-      spec.r = spec.g = spec.b = 0.35;
-      this.particles.spawn();
-    }
   }
 }

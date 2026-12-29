@@ -12,7 +12,9 @@ const FILE = 'src/sim/enemyPoses.ts';
 /** Bone and offset along it, metres, for each joint. */
 const BONES: Record<(typeof JOINTS)[number], [string, number]> = {
   head: ['head', 0.1], chest: ['chest', 0.15], hips: ['hips', 0],
-  kneeL: ['shin.L', 0], kneeR: ['shin.R', 0], footL: ['foot.L', 0], footR: ['foot.R', 0],
+  kneeL: ['shin.L', 0], kneeR: ['shin.R', 0], footL: ['foot.L', 0], footR: ['foot.R', 0], toeL: ['foot.L', 0.17], toeR: ['foot.R', 0.17],
+  shoulderL: ['upper_arm.L', 0], shoulderR: ['upper_arm.R', 0], elbowL: ['forearm.L', 0], elbowR: ['forearm.R', 0],
+  handL: ['hand.L', 0.09], handR: ['hand.R', 0.09],
 };
 
 /** Reads a model's skeleton and samples every clip, in centimetres. */
@@ -36,7 +38,7 @@ function sample(kind: EnemyKind): Record<string, PoseTrack> {
       ...c.target, times: read(a.samplers[c.sampler].input), values: read(a.samplers[c.sampler].output),
     }));
     const seconds = Math.max(...channels.map((c: { times: Float32Array }) => c.times.at(-1)!));
-    const n = Math.ceil(seconds / (seconds > 1.1 ? 0.2 : 0.08));
+    const n = Math.ceil(seconds / (seconds > 1.1 ? 0.15 : 0.05));
     const keys = Array.from({ length: n + 1 }, (_, i) => {
       const t = (seconds * i) / n;
       const local = g.nodes.map((node: { translation?: number[]; rotation?: number[]; scale?: number[] }) => ({

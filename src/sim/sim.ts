@@ -80,6 +80,9 @@ export class Sim implements SimContext {
     this.weapons.reset();
   }
 
+  /** Standing still for a hit. */
+  get frozen() { return this.freeze > 0; }
+
   get startYaw() { return rad(this.start.yaw); }
 
   step(input: InputFrame, dt = 1 / SIM_HZ) {
@@ -112,6 +115,8 @@ export class Sim implements SimContext {
     this.player.update(dt, this);
     this.weapons.update(dt, this);
     this.health.update(dt, f.plate, this);
+    // After the weapons, which judge shots at moving bodies by the step before.
+    for (const a of this.actors) a.prevPos.copy(a.pos);
     for (const t of this.targets) t.update(dt, this);
     this.enemies.update(dt);
     this.pickups.update(dt);

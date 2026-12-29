@@ -11,6 +11,7 @@ import { laje } from '../src/data/maps/laje';
 import { buildMapMeshes, buildSky } from '../src/render/mapMesh';
 import { Stage, textureLoader } from '../src/render/scene';
 import { compileMap } from '../src/world/compile';
+import { CollisionWorld } from '../src/world/trace';
 
 const query = new URLSearchParams(location.search);
 const numbers = (name: string, fallback: number[]) => query.get(name)?.split(',').map(Number) ?? fallback;
@@ -20,8 +21,8 @@ const info = document.getElementById('info')!;
 const stage = new Stage(canvas);
 const load = textureLoader('/');
 const map = compileMap(laje);
+stage.setMap(laje, new CollisionWorld(map.solids));
 stage.apply({ ...settings, quality: 'high', look: 'crisp' });
-stage.setMap(laje);
 
 const started = performance.now();
 const meshes = buildMapMeshes(map.solids, load);

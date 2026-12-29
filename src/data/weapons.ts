@@ -179,7 +179,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     force: 3,
     knockdown: 0.9,
     shake: 0.8,
-    tracers: { every: 1, perShot: 2 },
+    tracers: { every: 1, perShot: 4 },
     sounds: { fire: 'shotgun_fire', reload: [{ t: 0.2292, sound: 'shell_insert' }] },
   },
   smg: {
@@ -217,7 +217,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     force: 1.2,
     knockdown: 0,
     shake: 0.18,
-    tracers: { every: 3, perShot: 1 },
+    tracers: { every: 2, perShot: 1 },
     sounds: {
       fire: 'smg_fire',
       reload: [{ t: 0.24, sound: 'smg_mag_out' }, { t: 0.86, sound: 'smg_mag_in' }, { t: 1.235, sound: 'smg_bolt' }],
@@ -232,8 +232,12 @@ export const SLOTS: readonly WeaponId[] = ['machete', 'revolver', 'shotgun', 'sm
 export const HANDLING = {
   /** Seconds a click waits for the gun to be ready. */
   fireBuffer: 0.12,
-  /** Seconds sprint stays refused after the last shot, so the gun stays up between shots while sprint is latched. */
-  sprintBlock: 0.6,
+  /**
+   * Seconds sprint stays refused after the last shot, so the gun stays up between shots while sprint is latched, and when
+   * the player pressed sprint after that shot.
+   */
+  sprintBlock: 0.36,
+  sprintAsked: 0.06,
   /** Seconds of sprinting until the gun is fully lowered. */
   sprintIn: 0.2,
   /** Seconds from interrupting a shell reload to the shot. */
@@ -242,6 +246,12 @@ export const HANDLING = {
   impactNoise: 11,
   /** Hits this close behind the first one still count as simultaneous, so a head wins over the shoulder in front of it. */
   headGrace: 0.05,
+  /**
+   * What the player shoots at is a picture some frames old. Seconds back in time at which moving bodies are tried, in this
+   * order, and metres by which a bullet may pass a body and still hit once none of them was hit exactly.
+   */
+  rewind: [0, 0.02, 0.04] as readonly number[],
+  graze: 0.035,
   /** Speed in m/s at which the movement spread is full. */
   moveSpreadSpeed: 6.5,
   /** Tracers shorter than this many metres aren't drawn. */

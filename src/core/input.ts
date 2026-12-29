@@ -43,6 +43,8 @@ export class BrowserInput {
   private readonly sprint = new SprintToggle(() => MOVEMENT.tac.doubleTap);
   /** Multiplies mouse movement, set by the game while aiming down sights. */
   aimScale = 1;
+  /** The player is sprinting, set by the game: only then does a press stop the latched sprint. */
+  running = false;
 
   constructor(private readonly el: HTMLElement) {
     addEventListener('keydown', (e) => {
@@ -88,7 +90,7 @@ export class BrowserInput {
     }
     if (b === 'jump' || b === 'sprint') this.toggled.delete('crouch');
     this.held.add(b);
-    if (b === 'sprint' && settings.toggleSprint) this.sprint.press();
+    if (b === 'sprint' && settings.toggleSprint) this.sprint.press(this.running);
     else this.tapped.add(b);
   }
 

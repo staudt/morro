@@ -126,6 +126,8 @@ export class Weapons {
   private gate = 0;
   private wantReload = false;
   private sinceShot = Infinity;
+  /** Sprint was pressed since the last shot. */
+  private runAsked = false;
   private sinceDry = Infinity;
   private burst = 0;
   private bloom = 0;
@@ -161,6 +163,8 @@ export class Weapons {
   private readonly dir = v3();
   private readonly ray = v3();
   private readonly to = v3();
+  private readonly from = v3();
+  private dt = 1;
   private readonly trace = newHit();
   private readonly wounds: Wound[] = [];
   private hitActor: Actor | null = null;
@@ -217,6 +221,7 @@ export class Weapons {
 
   update(dt: number, ctx: SimContext) {
     const { player, input } = ctx;
+    this.dt = dt;
     this.eye.x = player.pos.x;
     this.eye.y = player.pos.y + player.eye;
     this.eye.z = player.pos.z;
@@ -238,6 +243,7 @@ export class Weapons {
     // The buffer doesn't run out while the gun comes up from a sprint, a kick or an interrupted reload.
     else if (this.lowered <= 0 && this.gate <= 0) this.want = Math.max(0, this.want - dt);
     if (ctx.pressed('reload')) this.wantReload = true;
+    if (ctx.pressed('sprint')) this.runAsked = true;
     this.requestSwitch(ctx);
     if (ctx.pressed('melee') && !mantling) this.melee(ctx);
 
@@ -250,7 +256,7 @@ export class Weapons {
     // Sprint: shooting and aiming cancel it, reloading and melee don't.
     const using = blade
       ? this.phase === 'guard' || this.phase === 'charge'
-      : this.wasAiming || this.want > 0 || (this.def.auto && input.fire && this.mag > 0 && !this.busy) || this.sinceShot < HANDLING.sprintBlock;
+      : this.wasAiming || this.want > 0 || (this.def.auto && input.fire && this.mag > 0 && !this.busy) || this.sinceShot < (this.runAsked ? HANDLING.sprintAsked : HANDLING.sprintBlock);
     player.blockSprint = using;
     const out = this.def.sprintOut;
     const striking = this.phase === 'swing' || this.phase === 'melee' || this.phase === 'draw';
@@ -490,6 +496,7 @@ export class Weapons {
     this.spread = this.currentSpread(ctx);
     this.mags[id]--;
     this.shots++;
+    this.runAsked = false;
 
     if (chained) this.t = over;
     else this.enter('fire', 'Fire', over, 0.03);
@@ -549,7 +556,7 @@ export class Weapons {
     end.z = e.z + d.z * def.range;
     const w = ctx.world.ray(e, end, this.trace);
     const far = w.hit ? def.range * w.fraction : def.range;
-    this.nearestActor(ctx.actors, far);
+    this.findActor(ctx.actors, far);
     const actor = this.hitActor;
     const dist = actor ? this.hitDist : far;
     const pos = { x: e.x + d.x * dist, y: e.y + d.y * dist, z: e.z + d.z * dist };
@@ -569,13 +576,30 @@ export class Weapons {
     return true;
   }
 
-  /** Nearest live actor along this.ray within `far` metres, into hitActor, hitBox and hitDist. */
-  private nearestActor(actors: readonly Actor[], far: number) {
+  /**
+   * Who the bullet hits. An exact hit counts first. Failing that, the picture the player aimed at was a few frames old, so
+   * bodies are also tried where they were then, and grazes count.
+   */
+  private findActor(actors: readonly Actor[], far: number) {
+    for (const ago of HANDLING.rewind) if (this.nearestActor(actors, far, ago, 0)) return;
+    for (const ago of HANDLING.rewind) if (this.nearestActor(actors, far, ago, HANDLING.graze)) return;
+  }
+
+  /**
+   * Nearest live actor along this.ray within `far` metres, into hitActor, hitBox and hitDist, with bodies moved back `ago`
+   * seconds along their path and `pad` metres thicker.
+   */
+  private nearestActor(actors: readonly Actor[], far: number, ago: number, pad: number): boolean {
     this.hitActor = this.hitBox = null;
     this.hitDist = far;
-    const o = this.eye, d = this.ray;
+    const d = this.ray, o = this.from;
     for (const a of actors) {
       if (!a.alive) continue;
+      // Moving the start of the ray the other way is the same as moving the body.
+      const back = ago / this.dt;
+      o.x = this.eye.x + (a.pos.x - a.prevPos.x) * back;
+      o.y = this.eye.y + (a.pos.y - a.prevPos.y) * back;
+      o.z = this.eye.z + (a.pos.z - a.prevPos.z) * back;
       // Bounding sphere, with room for arms and lunges.
       const x = a.pos.x - o.x, y = a.pos.y + a.height / 2 - o.y, z = a.pos.z - o.z;
       const along = x * d.x + y * d.y + z * d.z;
@@ -584,7 +608,7 @@ export class Weapons {
       let best = Infinity;
       let box: Hitbox | null = null;
       for (const h of a.hitboxes()) {
-        const t = rayCapsule(o, d, h.a, h.b, h.r);
+        const t = rayCapsule(o, d, h.a, h.b, h.r + pad);
         if (t < 0) continue;
         const lead = box && h.zone === 'head' && box.zone !== 'head' ? HANDLING.headGrace
           : box && h.zone !== 'head' && box.zone === 'head' ? -HANDLING.headGrace : 0;
@@ -599,6 +623,7 @@ export class Weapons {
         this.hitBox = box;
       }
     }
+    return this.hitActor !== null;
   }
 
   private wound(actor: Actor, zone: HitZone, amount: number, force: number, share: number, pos: Vec3, dir: Vec3) {

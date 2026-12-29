@@ -25,7 +25,7 @@ export class Sprinter extends Enemy {
   private side = this.phase < Math.PI ? 1 : -1;
 
   protected get flying() {
-    return this.state === 'attack' && this.move === 'leap' && this.pose.time > B.takeoff && this.pose.time < B.land;
+    return this.state === 'attack' && this.move === 'leap' && this.anim.time > B.takeoff && this.anim.time < B.land;
   }
 
   protected plan(): number {
@@ -98,7 +98,7 @@ export class Sprinter extends Enemy {
 
   /** The bearing is fixed before she leaves the ground, so a sidestep makes her miss. */
   private updateLeap(dt: number) {
-    const t = this.pose.time;
+    const t = this.anim.time;
     if (t < B.commit) {
       const p = this.targetPos, v = this.targetVel;
       const lead = B.lead * FLIGHT;
@@ -113,7 +113,7 @@ export class Sprinter extends Enemy {
   }
 
   private updateSlash(dt: number) {
-    const t = this.pose.time;
+    const t = this.anim.time;
     if (t < B.slashCommit) {
       this.faceTarget(dt, 2);
       this.dash = Math.min(B.slashSpeed, Math.max(0, this.gap - B.slashStop) / (SLASH - B.slashCommit));
@@ -179,7 +179,7 @@ export class Sprinter extends Enemy {
   }
 
   private updateEvade() {
-    const t = this.pose.time;
+    const t = this.anim.time;
     const speed = t >= B.evadeFrom && t < B.evadeTo ? this.dash : 0;
     this.drive(this.way.x * speed, this.way.z * speed);
     if (t >= EVADE) this.enter('chase');

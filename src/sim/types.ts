@@ -17,6 +17,8 @@ export interface ActorAnim {
   seq: number;
   /** Playback rate. May change while the clip runs, so feet keep up with the ground. */
   speed: number;
+  /** Seconds into the clip, growing on in loops. The renderer shows exactly this moment, so hits land where the body is drawn. */
+  time: number;
 }
 
 /** A sound enemies can hear, radius in metres. */
@@ -71,6 +73,8 @@ export interface Actor {
   readonly kind: string;
   /** Feet. */
   readonly pos: Vector3;
+  /** Where it was a step ago, for drawing it smoothly and for judging shots at moving targets. */
+  readonly prevPos: Vector3;
   yaw: number;
   readonly radius: number;
   readonly height: number;

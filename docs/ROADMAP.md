@@ -37,7 +37,7 @@ Worth asking the owner:
 Asked for later: a dive.
 
 Known gaps:
-- Lamps don't cast shadows and shine through walls. Baked lighting in M2 fixes both. Only the moon casts shadows.
+- Only the nearest lamps cast shadows, the others shine through walls. Baked lighting in M2 fixes that.
 - Mantling fails on ledges that slope away, and on a crate behind a curb.
 - The Electrician and the Bruiser have no reaction and death clips yet (`art/enemy_clips.py`).
 - A player on a perch no enemy can climb is safe: they gather below it.

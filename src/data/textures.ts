@@ -22,6 +22,8 @@ export const TEXTURES: Record<string, Surface> = Object.fromEntries(
 );
 /** Drawn with alpha test and from both sides. */
 export const CUTOUT = new Set(['chainlink_fence', 'window_glass', 'window_broken']);
+/** Floors that shine where a lamp or the moon hits them, and how much. */
+export const GLOSSY: Record<string, number> = { favela_wet: 0.9, wet_asphalt: 0.9, favela_ceramic: 0.35, favela_patio: 0.2 };
 /** Parts of these glow at night. */
 export const GLOWING = new Set(['favela_window_lit', 'favela_ceiling_lamp', 'ceiling_light_panel', 'favela_lamp']);
 /** 2048x512 panoramas, wrapping horizontally. */

@@ -17,6 +17,7 @@ const EYE = 1.62;
 class Dummy implements Actor {
   readonly kind = 'dummy';
   readonly pos = new Vector3();
+  readonly prevPos = new Vector3();
   yaw = 0;
   readonly radius = 0.3;
   readonly height = 1.78;
@@ -26,6 +27,7 @@ class Dummy implements Actor {
   private readonly boxes: Hitbox[];
   constructor(readonly id: number, x: number, z: number, public hp = 1e9) {
     this.pos.set(x, 0, z);
+    this.prevPos.copy(this.pos);
     const box = (zone: HitZone, y0: number, y1: number, r: number): Hitbox => ({ zone, a: v3(x, y0, z), b: v3(x, y1, z), r });
     this.boxes = [box('head', 1.55, 1.62, 0.15), box('body', 0.95, 1.3, 0.25), box('leg', 0.12, 0.7, 0.2)];
   }
@@ -142,6 +144,37 @@ describe('fire timing', () => {
     dropped.tap('fire');
     dropped.run(0.5);
     expect(dropped.count('shot')).toBe(1);
+  });
+
+  test('sprint comes back soon after a shot, and at once when asked for', () => {
+    const blockedFor = (ask: boolean) => {
+      const g = rig('revolver');
+      g.tap('fire');
+      if (ask) g.tap('sprint');
+      let n = 0;
+      while (g.player.blockSprint && n++ < 200) g.step();
+      return n * DT;
+    };
+    expect(blockedFor(false)).toBeLessThan(0.5);
+    expect(blockedFor(true)).toBeLessThan(0.1);
+  });
+
+  test('a shot at where a runner was drawn a moment ago hits, one well behind misses', () => {
+    const shoot = (behind: number) => {
+      const g = rig('revolver');
+      const d = new Dummy(1, 0, -10);
+      // Running right at 6 m/s.
+      d.prevPos.x = -6 * DT;
+      g.actors.push(d);
+      g.input.ads = true;
+      g.run(0.5);
+      g.input.yaw = Math.atan2(behind, 10);
+      g.tap('fire');
+      return d.taken.length;
+    };
+    expect(shoot(0)).toBe(1);
+    expect(shoot(0.4)).toBe(1);
+    expect(shoot(0.8)).toBe(0);
   });
 
   test('firing out of a sprint waits for the gun to come up and stops the sprint', () => {

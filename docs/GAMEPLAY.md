@@ -25,8 +25,8 @@ edits them live and copies the changes as text.
 | Slide hop | Jump out of a slide keeps the speed, landing into another adds 0.6 m/s, up to 10.5 |
 | Mantle | Move at a ledge 0.6 to 2.1 m high and jump. Ledges up to 1.1 m are vaulted at speed |
 
-Tac sprint isn't available while reloading. Shooting and aiming interrupt sprint. It resumes 0.6 s after the last shot, so the gun
-stays up between shots.
+Tac sprint isn't available while reloading. Shooting and aiming interrupt sprint. It resumes 0.36 s after the last shot, so the
+gun mostly stays up between shots, or at once when Shift is pressed again. A press only stops a sprint that is running.
 
 ## Weapons
 
@@ -42,7 +42,11 @@ stays up between shots.
   magazine. The gun model rears up on springs. A camera punch (roll, push back, wider view) adds weight without moving
   the aim, and follows the motion setting.
 - Recoil comes back by itself. What the player pulled down stays as their aim.
-- Legs take 60% damage.
+- Legs take 60% damage. Arms count as the body.
+- **What looks like a hit is one.** Hitboxes follow the drawn body, arms and feet included. Shots at moving enemies are also
+  tried where the enemy was up to 0.04 s ago, since the picture is always a little old, and grazes within 3.5 cm count.
+- Every bullet blinks and lights up the spot it lands on, and the effects grow with distance. Tracers leave a line that
+  fades in 0.3 s. There is no smoke at the muzzle: beside the crosshair it read as a hit.
 - Guarding with the machete lets 20% of a blow from the front through and staggers the attacker.
 
 ## Health

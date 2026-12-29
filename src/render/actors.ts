@@ -5,14 +5,10 @@ import {
 import type { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { damp, smooth } from '../core/math';
-import { ENEMY_KINDS, type EnemyKind } from '../data/enemies';
+import { ANIM_FADE, ENEMY_KINDS, type EnemyKind } from '../data/enemies';
 import { TURRET } from '../data/targets';
 import type { Sim } from '../sim/sim';
 import type { Actor } from '../sim/types';
-
-/** Seconds to blend into a reaction or attack, and between loops such as standing and running. */
-const FADE = 0.07;
-const LOOP_FADE = 0.16;
 
 /** A rigged body that follows an ActorAnim. */
 class Body {
@@ -21,6 +17,7 @@ class Body {
   private readonly actions = new Map<string, AnimationAction>();
   private current?: AnimationAction;
   private seq = -1;
+  private pace = 1;
   private target!: Actor;
 
   constructor(readonly model: EnemyKind, gltf: GLTF) {
@@ -56,10 +53,16 @@ class Body {
       next.reset().setLoop(a.loop ? LoopRepeat : LoopOnce, Infinity);
       next.clampWhenFinished = true;
       next.play();
-      if (this.current && this.current !== next) next.crossFadeFrom(this.current, a.loop ? LOOP_FADE : FADE, false);
+      // Left behind, it runs on at its own pace while it fades.
+      if (this.current) this.current.timeScale = this.pace;
+      if (this.current && this.current !== next) next.crossFadeFrom(this.current, a.loop ? ANIM_FADE.loop : ANIM_FADE.reaction, false);
       this.current = next;
     }
-    this.current!.timeScale = a.speed;
+    // The sim keeps the time. A clock of our own would drift from the hitboxes with every freeze and dropped frame.
+    const now = this.current!, { duration } = now.getClip();
+    now.timeScale = 0;
+    now.time = a.loop ? a.time % duration : Math.min(a.time, duration);
+    this.pace = a.speed;
     this.mixer.update(dt);
   }
 }
@@ -134,7 +137,8 @@ export class ActorViews {
     if (p) p.flash = 1;
   }
 
-  update(dt: number, sim: Sim) {
+  /** `alpha`: how far this frame is from the previous sim step to the last one. */
+  update(dt: number, sim: Sim, alpha: number) {
     this.turrets.forEach(({ root, mat }, i) => {
       const t = sim.turrets[i];
       if (t.warmth > 0) root.lookAt(t.aim);
@@ -152,7 +156,7 @@ export class ActorViews {
       const p = this.plates.get(t.id);
       const root = b?.root ?? p?.root;
       if (!root) continue;
-      root.position.copy(t.pos);
+      root.position.lerpVectors(t.prevPos, t.pos, alpha);
       // Character models face +Z; yaw 0 looks along -Z.
       root.rotation.y = b ? t.yaw + Math.PI : t.yaw;
       if (b) {

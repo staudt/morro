@@ -2,29 +2,24 @@ import { Vector3 } from 'three';
 import { TARGETS } from '../data/targets';
 import type { Vec3 } from '../core/math';
 import type { TargetKind } from '../world/mapFormat';
+import { EnemyHitboxes } from './enemyHitboxes';
 import type { Actor, ActorAnim, Damage, Hitbox, SimContext } from './types';
 
 interface Zone { zone: Hitbox['zone']; y0: number; y1: number; r: number }
-const ZONES: Record<TargetKind, Zone[]> = {
-  plate: [
-    { zone: 'head', y0: 1.55, y1: 1.6, r: 0.13 },
-    { zone: 'body', y0: 0.95, y1: 1.2, r: 0.26 },
-    { zone: 'leg', y0: 0.2, y1: 0.6, r: 0.14 },
-  ],
-  dummy: [
-    { zone: 'head', y0: 1.55, y1: 1.62, r: 0.15 },
-    { zone: 'body', y0: 0.95, y1: 1.3, r: 0.25 },
-    { zone: 'leg', y0: 0.12, y1: 0.7, r: 0.2 },
-  ],
-};
+const PLATE: Zone[] = [
+  { zone: 'head', y0: 1.55, y1: 1.6, r: 0.13 },
+  { zone: 'body', y0: 0.95, y1: 1.2, r: 0.26 },
+  { zone: 'leg', y0: 0.2, y1: 0.6, r: 0.14 },
+];
 
 /** A range plate that drops and pops back, or a standing body that reacts, dies and comes back. */
 export class Target implements Actor {
   readonly pos = new Vector3();
+  readonly prevPos = new Vector3();
   readonly radius = 0.3;
   readonly height: number;
   readonly material: 'flesh' | 'metal';
-  readonly anim: ActorAnim = { clip: 'Idle', loop: true, seq: 0, speed: 1 };
+  readonly anim: ActorAnim = { clip: 'Idle', loop: true, seq: 0, speed: 1, time: 0 };
   alive = true;
   hp: number;
   /** Seconds since it died. */
@@ -34,6 +29,7 @@ export class Target implements Actor {
   private readonly home = new Vector3();
   private readonly axis = new Vector3();
   private readonly boxes: Hitbox[];
+  private readonly pose = new EnemyHitboxes('possessed');
   private animLeft = 0;
   private slide = 0;
   private wasHit = false;
@@ -48,13 +44,15 @@ export class Target implements Actor {
     this.material = kind === 'plate' ? 'metal' : 'flesh';
     this.home.set(at.x, at.y, at.z);
     this.pos.copy(this.home);
+    this.prevPos.copy(this.home);
     this.axis.set(Math.cos(yaw), 0, -Math.sin(yaw));
-    this.boxes = ZONES[kind].map((z) => ({ zone: z.zone, r: z.r, a: { x: 0, y: 0, z: 0 }, b: { x: 0, y: 0, z: 0 } }));
+    this.boxes = PLATE.map((z) => ({ zone: z.zone, r: z.r, a: { x: 0, y: 0, z: 0 }, b: { x: 0, y: 0, z: 0 } }));
     this.groan = 3 + (id * 2.7) % 9;
     this.place();
   }
 
-  hitboxes() { return this.boxes; }
+  /** Dummies wear the Possessed's body, so they are hit like one. */
+  hitboxes() { return this.kind === 'plate' ? this.boxes : this.pose.place(this.pos, this.yaw); }
 
   hurt(d: Damage) {
     if (!this.alive) return false;
@@ -76,6 +74,7 @@ export class Target implements Actor {
   }
 
   update(dt: number, ctx: SimContext) {
+    this.pose.advance(dt, this.anim);
     if (this.wasHit) {
       this.wasHit = false;
       const name = this.kind === 'plate' ? 'target_hit' : this.alive ? 'enemy_hurt' : 'enemy_death';
@@ -115,7 +114,7 @@ export class Target implements Actor {
   }
 
   private place() {
-    ZONES[this.kind].forEach((z, i) => {
+    PLATE.forEach((z, i) => {
       const b = this.boxes[i];
       b.a.x = b.b.x = this.pos.x;
       b.a.z = b.b.z = this.pos.z;

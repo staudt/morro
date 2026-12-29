@@ -1,6 +1,7 @@
 /**
  * Turns presses of the sprint key into a latch: a press runs until the player stops moving forward or presses again.
- * A quick second press reaches the sim as a new press instead, which starts tactical sprint.
+ * A quick second press reaches the sim as a new press instead, which starts tactical sprint. So does one made while the
+ * latch is on but something else, such as a shot, keeps the player from running: they are asking to run, not to stop.
  */
 export class SprintToggle {
   private on = false;
@@ -11,8 +12,9 @@ export class SprintToggle {
   /** doubleTap: longest gap in seconds between the two presses of a double tap. */
   constructor(private readonly doubleTap: () => number, private readonly wait = 0.5) {}
 
-  press() {
-    if (this.on && this.since >= this.doubleTap()) {
+  /** running: the player is sprinting right now. */
+  press(running: boolean) {
+    if (this.on && running && this.since >= this.doubleTap()) {
       this.on = false;
       return;
     }

@@ -61,7 +61,7 @@ export class Game {
       this.input.frame.yaw += yaw;
       this.input.frame.pitch += pitch;
     };
-    this.stage.setMap(laje);
+    this.stage.setMap(laje, world);
     this.stage.scene.add(buildMapMeshes(map.solids, this.loadTexture));
     this.sky = buildSky(laje.sky, this.loadTexture);
     this.stage.scene.add(this.sky);
@@ -76,7 +76,7 @@ export class Game {
       restart: () => { this.sim.restart(); this.faceStart(); this.fx.clear(); this.start(); },
     });
     this.faceStart();
-    this.loop = new FixedLoop(SIM_HZ, () => { if (this.playing && !this.driven) this.step(); }, (alpha, dt) => this.render(this.driven ? 1 : alpha, dt));
+    this.loop = new FixedLoop(SIM_HZ, () => { if (this.playing && !this.driven) this.step(); }, (alpha, dt) => this.render(this.driven || this.sim.frozen ? 1 : alpha, dt));
     onSettings((s) => {
       this.stage.apply(s);
       this.fx.setQuality(s.quality);
@@ -136,6 +136,7 @@ export class Game {
   }
 
   step() {
+    this.input.running = this.sim.player.sprinting;
     this.sim.step(this.driven ? this.input.frame : this.input.poll(1 / SIM_HZ));
   }
 
@@ -182,7 +183,7 @@ export class Game {
     this.viewmodels.muzzleWorld(cam, view.muzzle);
     this.viewmodels.ejectWorld(cam, view.eject);
     sim.drain(this.onEvent);
-    this.actors.update(this.playing ? dt : 0, sim);
+    this.actors.update(this.playing ? dt : 0, sim, alpha);
     this.pickups.update(this.playing ? dt : 0, sim.pickups.items);
     this.fx.update(dt, cam);
     // Danger starts at the regeneration cap and peaks near zero.

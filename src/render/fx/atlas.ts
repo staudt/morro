@@ -7,7 +7,7 @@ import * as THREE from 'three';
 export const GRID = 4;
 
 /** Particle cells. */
-export const P = { puffA: 0, puffB: 1, chip: 2, splinter: 3, shard: 4, drop: 5, spark: 6, mist: 7, smoke: 8 } as const;
+export const P = { puffA: 0, puffB: 1, chip: 2, splinter: 3, shard: 4, drop: 5, spark: 6, mist: 7 } as const;
 /** Decal cells. */
 export const D = { holeA: 0, holeB: 1, dent: 2, woodHole: 3, crack: 4, scratch: 5, splatA: 6, splatB: 7, poolA: 8, poolB: 9 } as const;
 
@@ -86,7 +86,6 @@ export function particleAtlas(): THREE.DataTexture {
         return clump.get(key)! < 0.95 - Math.hypot(x, y) ? 0.6 + rand() * 0.4 : -1;
       };
     })(),
-    puff(),
   ]);
 }
 
