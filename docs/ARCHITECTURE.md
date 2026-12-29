@@ -6,10 +6,10 @@ input -> Sim.step (120 Hz) -> events + state -> render, audio, ui (every frame, 
 
 | Folder | Holds |
 |---|---|
-| `src/core` | Loop, input, settings, RNG, maths, event types |
+| `src/core` | Loop, input, settings, the saved stash, RNG, maths, event types |
 | `src/data` | Tuning and registries: weapons, movement, health, textures, sounds, maps |
 | `src/world` | Convex solids, map format and compiler, collision traces, navigation |
-| `src/sim` | Player, weapons, health, targets, enemies |
+| `src/sim` | Player, weapons, health, targets, enemies, raids |
 | `src/render` | Scene, map meshes, viewmodel, actors, effects |
 | `src/ui`, `src/audio`, `src/debug` | HUD and menus, synthesized sound, test API and tuning panel |
 | `art` | Blender sources and build scripts. Output goes to `public/models` |
@@ -19,6 +19,10 @@ input -> Sim.step (120 Hz) -> events + state -> render, audio, ui (every frame, 
 Maps are JSON or TypeScript `MapDef`s made of blocks: box, ramp, stairs, wall with openings, cylinder, prism and prefab, on a
 0.25 m grid with any yaw. The compiler turns blocks into `ConvexSolid`s. Render meshes and collision planes both come from
 their faces, so what you see is what you hit. Overlapping floors and angled walls need nothing special.
+
+The maps are listed in `src/data/maps/index.ts` and share the block helpers in `kit.ts`. `Game.open` builds one: a new
+`Sim`, and one group in the scene holding everything that belongs to the map, so changing maps discards it all at once.
+`?map=laje` opens a map directly, and `/tools/map.html?map=sereno` shows it without the game.
 
 Collision sweeps an axis-aligned box against convex planes, as Quake does. Players, enemies, bullets and sight all use it.
 
@@ -38,6 +42,12 @@ projectiles that take time to arrive.
 The sim owns the animation clock (`ActorAnim.time`), and the renderer shows that moment, so hitboxes can't drift from the drawn
 body. They follow the animation: `enemyPoses.ts` holds bone positions sampled from the `.glb` files. After changing a model or
 clip run `MORRO_POSES=1 npx vitest run src/sim/enemyPoses.test.ts`, and match the times in `ENEMY_CLIPS`.
+
+## Raids
+
+A map with an `extraction` entity is played as a raid. `src/sim/raid.ts` holds the containers, the backpack, the alarm and the
+way out. The game moves the backpack into the stash when the raid reports `out`. The save has a version number, and
+`parseStash` drops whatever it doesn't know.
 
 ## Light
 

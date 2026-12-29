@@ -213,9 +213,9 @@ export const PATHING = {
 export const SENSES = {
   /** Half-angle and range of sight for a calm enemy, then for an alert one. */
   calmCone: 60 * DEG,
-  calmRange: 32,
+  calmRange: 24,
   alertCone: 80 * DEG,
-  alertRange: 43,
+  alertRange: 38,
   /** Looks this far up and down. */
   upDown: 55 * DEG,
   /** Once fighting, it keeps sight of the player in any direction within this range. */
@@ -223,9 +223,9 @@ export const SENSES = {
   /** Seconds between looks. */
   every: 0.2,
   /** Seconds to fill the detection meter with the player centred: within `near` metres, and at full range. */
-  near: 10.8,
-  spotNear: 0.15,
-  spotFar: 1,
+  near: 8,
+  spotNear: 0.2,
+  spotFar: 1.6,
   /** The meter at which it comes to look. At 1 it attacks. */
   suspicious: 0.5,
   /** The meter drains at this rate per second. */
@@ -263,6 +263,9 @@ export const SEARCH = {
   look: [1.5, 3] as readonly [number, number],
   scan: 70 * DEG,
   scanRate: 1.6,
+  /** Strolling with nothing going on: seconds between walks, and how much less they look around. */
+  rest: [3, 11] as readonly [number, number],
+  calmScan: 0.4,
   /** Wanders this far around the clue. */
   wander: [2.5, 8] as readonly [number, number],
   arrive: 1,

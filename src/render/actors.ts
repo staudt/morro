@@ -1,6 +1,6 @@
 import {
   AnimationMixer, BoxGeometry, CylinderGeometry, Group, LoopOnce, LoopRepeat, Mesh, MeshLambertMaterial, Sphere, Vector3,
-  type AnimationAction, type AnimationClip, type Object3D, type Scene, type SkinnedMesh, type Texture,
+  type AnimationAction, type AnimationClip, type Object3D, type SkinnedMesh, type Texture,
 } from 'three';
 import type { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
@@ -67,23 +67,20 @@ class Body {
   }
 }
 
+export type Models = Map<EnemyKind, GLTF>;
+
+export async function loadModels(loader: GLTFLoader, base: string): Promise<Models> {
+  return new Map(await Promise.all(ENEMY_KINDS.map(async (k) => [k, await loader.loadAsync(`${base}models/${k}.glb`)] as const)));
+}
+
 /** Draws every actor in the sim. */
 export class ActorViews {
   private readonly bodies = new Map<number, Body>();
   private readonly plates = new Map<number, { root: Group; hinge: Group; flash: number; drop: number; mat: MeshLambertMaterial }>();
   private readonly turrets: { root: Group; mat: MeshLambertMaterial }[] = [];
-  private readonly models = new Map<EnemyKind, GLTF>();
   private readonly spare: Body[] = [];
-  private steel!: Texture;
 
-  constructor(private readonly scene: Scene) {}
-
-  async load(loader: GLTFLoader, base: string) {
-    await Promise.all(ENEMY_KINDS.map(async (k) => this.models.set(k, await loader.loadAsync(`${base}models/${k}.glb`))));
-  }
-
-  build(sim: Sim, steel: Texture) {
-    this.steel = steel;
+  constructor(private readonly scene: Object3D, private readonly models: Models, sim: Sim, private readonly steel: Texture) {
     for (const t of sim.turrets) {
       const mat = new MeshLambertMaterial({ map: steel, emissive: 0xff5a1f, emissiveIntensity: 0 });
       const root = new Group();

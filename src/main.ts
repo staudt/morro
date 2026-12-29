@@ -1,4 +1,5 @@
 import './ui/ui.css';
+import { MAPS, type MapName } from './data/maps';
 import { Game } from './game';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -6,7 +7,10 @@ const ui = document.getElementById('ui')!;
 const params = new URLSearchParams(location.search);
 
 try {
-  const game = new Game(canvas, ui);
+  const map = params.get('map');
+  // Tests get the same raid every time.
+  const seed = params.has('test') ? 1 : (Math.random() * 2 ** 32) >>> 0;
+  const game = new Game(canvas, ui, map && map in MAPS ? map as MapName : 'sereno', seed);
   if (import.meta.env.DEV || params.has('test')) (await import('./debug/testApi')).installTestApi(game);
   (await import('./debug/tuning')).installTuning(() => document.exitPointerLock());
   await game.load();

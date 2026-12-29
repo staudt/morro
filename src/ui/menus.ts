@@ -1,13 +1,21 @@
 import './ui.css';
+import type { MapName } from '../data/maps';
 import { onSettings, resetSettings, setSetting, type Settings } from '../core/settings';
 import { TEXT } from './hud';
 
 export interface MenuCallbacks {
-  play(): void;
+  play(map: MapName): void;
   resume(): void;
   restart(): void;
+  /** Back to the title. */
+  quit(): void;
 }
-export type Screen = 'title' | 'pause' | 'dead' | null;
+/** What a screen says about how it went. */
+export interface Report {
+  note?: string;
+  items?: [name: string, value: string][];
+}
+export type Screen = 'title' | 'pause' | 'dead' | 'out' | null;
 
 type KeysOf<V> = { [K in keyof Settings]: Settings[K] extends V ? K : never }[keyof Settings];
 type Row =
@@ -42,6 +50,7 @@ const WORDMARK = (() => {
   return `<svg class="m-wordmark" viewBox="0 0 357 100" role="img" aria-label="${TEXT.title}">${letters}</svg>`;
 })();
 
+const REPORT = '<p class="m-note"></p><dl class="m-loot"></dl>';
 const button = (action: string, label: string, primary = false) =>
   `<button type="button" data-action="${action}"${primary ? ' class="primary"' : ''}>${label}</button>`;
 
@@ -61,10 +70,12 @@ function row(r: Row): string {
 
 const HTML: Record<Exclude<Screen, null> | 'settings', string> = {
   title: `<header>${WORDMARK}<p>${TEXT.subtitle}</p></header>
-    <nav>${button('play', TEXT.play, true)}${button('settings', TEXT.settings)}</nav>${controls}`,
-  pause: `<header><h2>${TEXT.paused}</h2></header>
-    <nav>${button('resume', TEXT.resume, true)}${button('restart', TEXT.restart)}${button('settings', TEXT.settings)}</nav>${controls}`,
-  dead: `<header><h2>${TEXT.dead}</h2><p>${TEXT.deadText}</p></header><nav>${button('restart', TEXT.restart, true)}</nav>`,
+    <div><p class="m-note"></p><p>${TEXT.briefing}</p></div>
+    <nav>${button('play:sereno', TEXT.raid, true)}${button('play:laje', TEXT.practice)}${button('settings', TEXT.settings)}</nav>${controls}`,
+  pause: `<header><h2>${TEXT.paused}</h2><p class="m-note"></p></header>
+    <nav>${button('resume', TEXT.resume, true)}${button('restart', TEXT.restart)}${button('settings', TEXT.settings)}${button('quit', TEXT.toTitle)}</nav>${controls}`,
+  dead: `<header><h2>${TEXT.dead}</h2></header><div>${REPORT}</div><nav>${button('restart', TEXT.again, true)}${button('quit', TEXT.toTitle)}</nav>`,
+  out: `<header><h2>${TEXT.out}</h2></header><div>${REPORT}</div><nav>${button('restart', TEXT.again, true)}${button('quit', TEXT.toTitle)}</nav>`,
   settings: `<header><h2>${TEXT.settings}</h2></header><form class="m-settings">${ROWS.map(row).join('')}</form>
     <nav>${button('back', TEXT.back, true)}${button('reset', TEXT.reset)}</nav>`,
 };
@@ -92,7 +103,8 @@ export class Menus {
 
     this.el.addEventListener('click', (e) => {
       const action = (e.target as HTMLElement).closest('button')?.dataset.action;
-      if (action === 'play' || action === 'resume' || action === 'restart') this.callbacks[action]();
+      if (action?.startsWith('play:')) this.callbacks.play(action.slice(5) as MapName);
+      else if (action === 'resume' || action === 'restart' || action === 'quit') this.callbacks[action]();
       else if (action === 'settings') this.openSettings(true);
       else if (action === 'back') this.openSettings(false);
       else if (action === 'reset') resetSettings();
@@ -122,8 +134,7 @@ export class Menus {
     });
   }
 
-  /** `note`: what the death screen says instead of its usual line. */
-  show(screen: Screen, note = '') {
+  show(screen: Screen, { note = '', items = [] }: Report = {}) {
     this.screen = screen;
     this.inSettings = false;
     this.el.hidden = screen === null;
@@ -133,7 +144,14 @@ export class Menus {
     }
     this.el.dataset.screen = screen;
     this.view(screen);
-    if (screen === 'dead') this.views.dead.querySelector('p')!.textContent = note || TEXT.deadText;
+    const line = this.views[screen].querySelector<HTMLElement>('.m-note')!;
+    line.textContent = note;
+    line.hidden = !note;
+    this.views[screen].querySelector('.m-loot')?.replaceChildren(...items.map(([name, value]) => {
+      const row = document.createElement('div');
+      row.append(Object.assign(document.createElement('dt'), { textContent: name }), Object.assign(document.createElement('dd'), { textContent: value }));
+      return row;
+    }));
   }
 
   private openSettings(open: boolean) {

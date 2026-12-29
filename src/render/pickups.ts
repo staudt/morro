@@ -1,5 +1,5 @@
 import {
-  BoxGeometry, CylinderGeometry, Group, Mesh, MeshLambertMaterial, type BufferGeometry, type Scene,
+  BoxGeometry, CylinderGeometry, Group, Mesh, MeshLambertMaterial, type BufferGeometry, type Object3D,
 } from 'three';
 import { smooth } from '../core/math';
 import { PICKUPS, type PickupKind } from '../data/pickups';
@@ -36,7 +36,7 @@ export class PickupViews {
   private readonly views = new Map<number, Group>();
   private time = 0;
 
-  constructor(private readonly scene: Scene) {}
+  constructor(private readonly scene: Object3D) {}
 
   update(dt: number, items: readonly Pickup[]) {
     this.time += dt;

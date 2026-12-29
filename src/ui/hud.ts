@@ -2,7 +2,11 @@ import './ui.css';
 import type { GameEvent } from '../core/events';
 import { clamp, damp, wrapAngle, type Vec3 } from '../core/math';
 import { settings } from '../core/settings';
+import { CONTAINERS, LOOT, type ContainerKind } from '../data/loot';
 import type { HudState } from './hudState';
+
+const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
+const money = (value: number) => `R$ ${value.toLocaleString('en-US')}`;
 
 /** Every UI string, menus included, so Portuguese can be added in one place. */
 export const TEXT = {
@@ -22,7 +26,30 @@ export const TEXT = {
   pickup: { smg_ammo: 'SMG ROUNDS', shells: 'SHELLS', plate: 'PLATE', medkit: 'HEALTH' },
   title: 'MORRO',
   subtitle: 'Night on the hill. Something got out.',
-  play: 'Play',
+  raid: 'Raid: Morro do Sereno',
+  practice: 'Practice arena',
+  money,
+  stash: (worth: number, raids: number, out: number, best: number) =>
+    `Stash ${money(worth)}. Out alive ${out} of ${raids} ${raids === 1 ? 'raid' : 'raids'}${best ? `, best haul ${money(best)}` : ''}.`,
+  briefing: 'Search the houses, then get out alive. Whatever is in your backpack when you die stays there. They hear you.',
+  bag: 'BACKPACK',
+  alarmBar: 'ALARM',
+  search: Object.fromEntries(Object.entries(CONTAINERS).map(([k, c]) => [k, `HOLD F: SEARCH ${c.name.toUpperCase()}`])) as Record<ContainerKind, string>,
+  call: 'F: SIGNAL FOR A WAY OUT',
+  holdOut: (left: number) => `HOLD OUT ${left}`,
+  goBack: 'GET BACK TO THE EXIT',
+  called: 'Signalled. They heard it too',
+  missed: 'Your way out is gone',
+  alarm: 'The hill is awake',
+  leftBehind: 'left',
+  out: 'You got out',
+  brought: (worth: number) => `Brought home ${money(worth)}.`,
+  lost: (worth: number) => `Lost ${money(worth)}.`,
+  lostNothing: 'Lost nothing but time.',
+  raidStats: (seconds: number, kills: number) => `${clock(seconds)} on the hill, ${kills} killed.`,
+  again: 'Go again',
+  toTitle: 'Main menu',
+  abandon: 'Leaving or restarting loses what is in your backpack.',
   paused: 'Paused',
   resume: 'Resume',
   restart: 'Restart',
@@ -37,9 +64,9 @@ export const TEXT = {
   controlList: [
     ['Move', 'W A S D'], ['Aim / Fire', 'Mouse / LMB'], ['Aim down sights', 'RMB'], ['Sprint', 'Shift'], ['Tactical sprint', 'Shift x2'],
     ['Jump / Mantle', 'Space'], ['Crouch / Slide', 'C / Ctrl'], ['Reload', 'R'], ['Machete', 'V'],
-    ['Kick', 'E'], ['Insert plate', 'X'], ['Use', 'F'], ['Inspect', 'I'],
+    ['Kick', 'E'], ['Insert plate', 'X'], ['Search / Signal', 'F'], ['Inspect', 'I'],
     ['Weapons', '1–4 / Wheel'], ['Pause', 'Esc'],
-    ['Start waves / Next wave', 'G'], ['Call a Possessed', '5'], ['Call a Sprinter', '6'], ['Call an Electrician', '7'], ['Call a Bruiser', '8'],
+    ['Practice: waves', 'G'], ['Call a Possessed', '5'], ['Call a Sprinter', '6'], ['Call an Electrician', '7'], ['Call a Bruiser', '8'],
     ['Call a mixed group', '9'], ['Send them away', '0'],
   ],
   sensitivity: 'Sensitivity',
@@ -123,6 +150,12 @@ const HTML = `
 <div class="m-toast"></div>
 <div class="m-wave"><b></b><span></span></div>
 <div class="m-loud"><i></i></div>
+<div class="m-raid">
+  <div class="m-alarm"><span>${TEXT.alarmBar}</span><div class="m-bar"><i></i></div></div>
+  <div class="m-bag"><span>${TEXT.bag}</span><b></b><div class="m-slots"></div></div>
+</div>
+<div class="m-exits"></div>
+<div class="m-use"><span></span><div class="m-bar"><i></i></div></div>
 <div class="m-fps"></div>
 <div class="m-speed"></div>
 <div class="m-vitals">
@@ -254,6 +287,7 @@ export class Hud {
   private readonly plates: HTMLElement[] = [];
   private gap = -1;
   private heard = 0;
+  private adding = false;
   private readonly hits: Record<'body' | 'head' | 'kill', Animation>;
   private readonly confirm: Animation;
   private readonly flash: Animation;
@@ -308,6 +342,7 @@ export class Hud {
     this.crosshair(s, dt);
     this.wave(s);
     this.loudness(s, dt);
+    this.raid(s);
     this.vitals(s);
     this.ammo(s);
     this.dying(s);
@@ -356,11 +391,15 @@ export class Hud {
       if (near <= 0) return;
       this.noises.follow(playerPos.x, playerPos.z, playerYaw);
       this.noises.add(e.pos, near);
+    } else if (e.type === 'loot') {
+      const { name, value } = LOOT[e.item];
+      this.say(e.left === e.item ? `${name} ${TEXT.leftBehind}` : `${name} ${money(value)}${e.left ? ` (${LOOT[e.left].name} ${TEXT.leftBehind})` : ''}`, true);
+    } else if (e.type === 'raid') {
+      if (e.state !== 'out') this.say(TEXT[e.state]);
     } else if (e.type === 'message' || e.type === 'pickup' || e.type === 'wave') {
-      this.q('.m-toast').textContent = e.type === 'message' ? e.text
+      this.say(e.type === 'message' ? e.text
         : e.type === 'pickup' ? `+${Math.round(e.amount)} ${TEXT.pickup[e.kind]}`
-          : e.state === 'coming' ? TEXT.waveComing : `${TEXT.wave} ${e.number}${e.state === 'cleared' ? ` ${TEXT.waveCleared}` : ''}`;
-      restart(this.toast);
+          : e.state === 'coming' ? TEXT.waveComing : `${TEXT.wave} ${e.number}${e.state === 'cleared' ? ` ${TEXT.waveCleared}` : ''}`);
     } else if (e.type === 'heard') {
       this.heard = HEARD_TIME;
     } else if (e.type === 'died') {
@@ -370,6 +409,40 @@ export class Hud {
       this.noises.clear();
       this.heart.cancel();
       this.death.forEach(restart);
+    }
+  }
+
+  /** `add`: joins what is still being shown, for several finds at once. */
+  private say(text: string, add = false) {
+    const el = this.q('.m-toast');
+    const joins = add && this.adding && this.toast.playState === 'running' && Number(this.toast.currentTime) < 300;
+    el.textContent = joins ? `${el.textContent}, ${text}` : text;
+    this.adding = add;
+    restart(this.toast);
+  }
+
+  /** Backpack, alarm, ways out, and what the use key does. */
+  private raid(s: HudState) {
+    if (this.changed('raid', s.raid ? 1 : 0)) for (const sel of ['.m-raid', '.m-exits', '.m-use']) this.q(sel).style.display = s.raid ? '' : 'none';
+    if (!s.raid) return;
+    if (this.changed('bag', s.bag) || this.changed('worth', s.worth)) {
+      this.q('.m-bag b').textContent = money(s.worth);
+      this.q('.m-slots').innerHTML = Array.from({ length: s.bagSize }, (_, i) => `<i${i < s.bag ? ' class="full"' : ''}></i>`).join('');
+    }
+    this.scale('alarm', '.m-alarm i', s.alarm);
+    if (this.changed('use', s.prompt)) {
+      this.q('.m-use').style.opacity = s.prompt ? '1' : '0';
+      if (s.prompt) this.q('.m-use span').textContent = s.prompt;
+    }
+    this.scale('doing', '.m-use i', s.doing);
+    const box = this.q('.m-exits');
+    while (box.children.length < s.exits.length) box.appendChild(document.createElement('div'));
+    for (let i = 0; i < s.exits.length; i++) {
+      const e = s.exits[i], el = box.children[i] as HTMLElement;
+      if (this.changed(EXIT_KEYS[i][0], e.shown ? 1 : 0)) el.style.display = e.shown ? '' : 'none';
+      if (!e.shown) continue;
+      if (this.changed(EXIT_KEYS[i][1], e.x * 10_000 + e.y)) el.style.transform = `translate(${e.x}px, ${e.y}px) translate(-50%, -50%)`;
+      if (this.changed(EXIT_KEYS[i][2], e.far)) el.textContent = `${e.name} ${e.far} m`;
     }
   }
 
@@ -536,5 +609,6 @@ export class Hud {
   }
 }
 
-/** Prebuilt so the per-frame plate loop builds no strings. */
+/** Prebuilt so the per-frame loops build no strings. */
+const EXIT_KEYS = Array.from({ length: 4 }, (_, i) => [`exit${i}`, `exitAt${i}`, `exitFar${i}`]);
 const PLATE_KEYS = Array.from({ length: 8 }, (_, i) => `plate${i}`);

@@ -82,7 +82,7 @@ plate in 1 s.
 - **No way to the player:** Electricians and Bruisers look for a place to shoot from, such as across from a window. Deep inside
   the house's upper floor nothing reaches the player but the ones who fit up the stairs.
 - **Bodies stop shots:** bullets and balls hit the first body in the way, friend or not. Whoever gets hit fights back.
-- **Senses:** calm enemies see in a cone and hear shots, steps and impacts, less through walls. They come to look, search
+- **Senses:** calm enemies see 24 m in a cone and hear shots, steps and impacts, less through walls. They come to look, search
   around the clue and calm down after 25 s. Crouching makes the player harder to spot. Shouts, deaths and bodies alert others.
 - **Infighting:** one that hits another starts a fight between them for up to 8 s.
 - **Reactions:** quick damage makes them flinch, but automatic fire can't hold them forever. Leg damage trips them. Kicks and
@@ -105,10 +105,29 @@ Every sound the player makes has a radius in which enemies who don't know about 
 - Shouts carry the player's position to others within 27 m, so one that notices brings its neighbours.
 - Sounds behind walls reach the player duller and quieter.
 
+## Raids
+
+The title screen starts a raid in Morro do Sereno, the first district. Rules are in `src/data/raid.ts`, finds in `loot.ts`.
+
+- **District:** 72 x 84 m, five levels climbing 12 m from the street to the football court, the boss's house and the water
+  tower. Flat roofs continue the lane behind them. A raid begins at either end of the street.
+- **Enemies:** 38, all calm. They stroll around where they were placed, so a quiet corner doesn't stay quiet.
+- **Searching:** hold F in front of a container with a lit strip. It makes noise. The three safes take 5 s, carry 26 m and
+  hold the best finds. Some containers also hold ammo, a plate or a medkit. Pickups in the map don't come back during a raid.
+- **Backpack:** 8 finds. When it is full a better find replaces the cheapest one, so there is no inventory screen.
+- **Alarm:** gunshots fill it, running doesn't. Full, it brings a group that knows where the player is, larger each time.
+- **Getting out:** the Kombi on the street or the water tower at the top. F signals, then hold out 25 s in the zone while a
+  horn calls everyone within 65 m and two groups arrive. Outside the zone the clock runs backwards.
+- **The end:** getting out moves the backpack into the stash, which is saved in the browser. Dying, restarting or leaving
+  loses it. Weapons and ammo are always given back in full.
+
+Measured with a bot that loots level 1 without fighting: 3 to 8 enemies end up in the fight when it walks, 6 to 16 when it
+sprints, 23 to 29 when it also fires a shotgun shell every 5 s.
+
 ## Drops
 
 Kills drop SMG rounds, shells, plates or medkits: 70% of the Possessed, every Sprinter and Electrician, three from a Bruiser, and always after two kills without
-one. What the player lacks is likelier. Drops vanish after 60 s. The ones placed in the map return after 20 s.
+one. What the player lacks is likelier. Drops vanish after 60 s. The ones placed in the arena return after 20 s.
 
 ## Waves
 

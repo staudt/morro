@@ -114,6 +114,7 @@ export abstract class Enemy implements Actor {
   private gaitWait = 0;
   private stepped = 0;
   private groanIn: number;
+  private roams = false;
   private rivalUntil = 0;
   /** Length of the current flinch or rest on the ground. */
   private hold = 0;
@@ -249,6 +250,7 @@ export abstract class Enemy implements Actor {
     if (this.standing && (this.groanIn -= dt) <= 0) this.groan();
 
     switch (this.state) {
+      case 'idle': if (this.roams) this.search.update(dt); break;
       case 'search': this.updateSearch(dt); break;
       case 'chase': this.updateChase(dt); break;
       case 'attack': this.attack(dt); break;
@@ -505,8 +507,10 @@ export abstract class Enemy implements Actor {
   }
 
   /** Stand where the map put it until something happens. */
-  stand() {
+  stand(roams = false) {
     this.hunting = false;
+    this.roams = roams;
+    this.search.follow(this.pos);
     this.senses.awareness = 'calm';
     this.enter('idle');
   }

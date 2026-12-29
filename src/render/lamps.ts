@@ -1,6 +1,6 @@
 import {
   AdditiveBlending, BoxGeometry, Color, IcosahedronGeometry, InstancedBufferAttribute, InstancedMesh, MeshBasicMaterial, MeshLambertMaterial,
-  Matrix4, PlaneGeometry, PointLight, Quaternion, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, type Scene,
+  Matrix4, PlaneGeometry, PointLight, Quaternion, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, type Object3D,
 } from 'three';
 import { clamp, damp } from '../core/math';
 import type { Settings } from '../core/settings';
@@ -32,7 +32,7 @@ export class Lamps {
   private time = 0;
   private turn = 0;
 
-  constructor(private readonly scene: Scene, defs: readonly LampDef[], private readonly world: CollisionWorld) {
+  constructor(private readonly scene: Object3D, defs: readonly LampDef[], private readonly world: CollisionWorld) {
     this.lamps = defs.map((def) => ({ def, pos: new Vector3(...def.at), color: new Color(def.color), dist: 0, flicker: 1, halo: 0 }));
     this.near = [...this.lamps];
     const n = this.lamps.length;

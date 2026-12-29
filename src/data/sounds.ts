@@ -6,6 +6,7 @@ export const SOUNDS = [
   'impact_flesh', 'impact_wall', 'impact_metal', 'impact_wood', 'glass_break', 'hitmarker', 'headshot', 'kill',
   'footstep', 'sprint_step', 'jump', 'land', 'slide', 'mantle',
   'plate_insert', 'plate_hit', 'plate_break', 'player_hurt', 'player_death', 'pickup_health', 'pickup_ammo', 'pickup_armor',
+  'search', 'loot', 'horn', 'alarm',
   'target_hit',
   'enemy_groan', 'enemy_attack', 'enemy_hurt', 'enemy_death', 'enemy_alert',
   'electric_charge', 'electric_release', 'electric_impact', 'minigun_spin', 'minigun_fire',

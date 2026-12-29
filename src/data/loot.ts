@@ -1,0 +1,69 @@
+/** What can be found in a raid, where, and what it is worth. Money in reais. */
+
+export interface LootDef {
+  name: string;
+  value: number;
+}
+
+export const LOOT = {
+  coffee: { name: 'Coffee', value: 15 },
+  canned_food: { name: 'Canned food', value: 20 },
+  batteries: { name: 'Batteries', value: 30 },
+  copper_wire: { name: 'Copper wire', value: 40 },
+  tools: { name: 'Tools', value: 55 },
+  medicine: { name: 'Medicine', value: 90 },
+  phone: { name: 'Phone', value: 80 },
+  radio: { name: 'Radio', value: 110 },
+  cash: { name: 'Roll of cash', value: 140 },
+  gold_chain: { name: 'Gold chain', value: 220 },
+  watch: { name: 'Watch', value: 260 },
+  saint: { name: 'Wooden saint', value: 340 },
+  police_file: { name: 'Police file', value: 450 },
+  ledger: { name: 'The boss\'s ledger', value: 700 },
+} satisfies Record<string, LootDef>;
+export type LootId = keyof typeof LOOT;
+
+export const CONTAINER_KINDS = ['drawer', 'fridge', 'toolbox', 'locker', 'safe'] as const;
+export type ContainerKind = (typeof CONTAINER_KINDS)[number];
+
+export interface ContainerDef {
+  name: string;
+  /** Seconds of holding the use key. */
+  time: number;
+  /** How far enemies hear the search, metres. */
+  noise: number;
+  /** Number of finds, at random in this range, and the relative odds of each. */
+  finds: readonly [number, number];
+  odds: Partial<Record<LootId, number>>;
+  /** Chance that supplies for the player lie in there as well. */
+  supplies: number;
+  /** Side of the front, a square, and depth, metres. The front shows this texture once. */
+  size: number;
+  depth: number;
+  front: string;
+  body: string;
+}
+
+export const CONTAINERS: Record<ContainerKind, ContainerDef> = {
+  drawer: {
+    name: 'drawers', time: 1.2, noise: 4, finds: [1, 2], supplies: 0.35, size: 1, depth: 0.5, front: 'favela_wood_door', body: 'favela_boards',
+    odds: { coffee: 2, batteries: 4, phone: 3, cash: 2, gold_chain: 1, watch: 0.6, medicine: 1.5 },
+  },
+  fridge: {
+    name: 'fridge', time: 1, noise: 4, finds: [1, 2], supplies: 0.2, size: 1, depth: 0.5, front: 'favela_cooler', body: 'favela_tin',
+    odds: { coffee: 3, canned_food: 6, medicine: 1 },
+  },
+  toolbox: {
+    name: 'tool cabinet', time: 1.4, noise: 7, finds: [1, 2], supplies: 0.6, size: 1, depth: 0.5, front: 'favela_tools', body: 'favela_boards',
+    odds: { batteries: 3, copper_wire: 4, tools: 4, radio: 1.5 },
+  },
+  locker: {
+    name: 'locker', time: 1.8, noise: 9, finds: [1, 2], supplies: 0.8, size: 1, depth: 0.5, front: 'door_metal', body: 'favela_tin',
+    odds: { radio: 3, medicine: 3, cash: 3, watch: 1.5, police_file: 0.7 },
+  },
+  // Worth a lot, takes long and is loud.
+  safe: {
+    name: 'safe', time: 5, noise: 26, finds: [2, 3], supplies: 0, size: 1, depth: 0.75, front: 'door_safe', body: 'favela_tin',
+    odds: { cash: 3, gold_chain: 3, watch: 2, saint: 2, police_file: 1.5, ledger: 1 },
+  },
+};

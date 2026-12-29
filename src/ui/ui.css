@@ -69,6 +69,9 @@
 /* Nothing left to aim or count. */
 .m-hud.dead .m-center,
 .m-hud.dead .m-loud,
+.m-hud.dead .m-raid,
+.m-hud.dead .m-exits,
+.m-hud.dead .m-use,
 .m-hud.dead .m-vitals,
 .m-hud.dead .m-ammo {
   display: none;
@@ -296,6 +299,69 @@
   transform: scaleX(0);
 }
 .m-loud.heard i { background: var(--amber); }
+.m-raid {
+  position: absolute;
+  top: 1.6vh;
+  left: var(--edge);
+  width: 15em;
+  letter-spacing: 0.12em;
+}
+.m-raid span { color: var(--dim); }
+.m-alarm {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+}
+.m-alarm .m-bar {
+  flex: 1;
+  height: 0.4em;
+}
+.m-alarm .m-bar i { background: var(--red); }
+.m-bag {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  margin-top: 0.7em;
+}
+.m-slots {
+  display: flex;
+  gap: 0.25em;
+  width: 100%;
+  margin-top: 0.3em;
+}
+.m-slots i {
+  flex: 1;
+  height: 0.8em;
+  background: rgb(10 9 8 / 0.75);
+  outline: 1px solid rgb(241 236 226 / 0.35);
+}
+.m-slots i.full { background: var(--amber); }
+.m-use {
+  position: absolute;
+  top: 63%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0.35em 0.9em 0.5em;
+  background: var(--panel);
+  font-size: 1.25em;
+  letter-spacing: 0.14em;
+  text-align: center;
+  white-space: nowrap;
+  opacity: 0;
+}
+.m-use .m-bar {
+  height: 0.25em;
+  margin-top: 0.35em;
+}
+.m-exits div {
+  position: absolute;
+  left: 0;
+  top: 0;
+  color: #9fe0ad;
+  letter-spacing: 0.08em;
+  text-shadow: 0 0 3px #000, 0 0 3px #000;
+  white-space: nowrap;
+}
 .m-fps,
 .m-speed {
   position: absolute;
@@ -575,12 +641,25 @@
 .m-settings :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
 .m-settings output { text-align: right; }
 
+.m-note { color: var(--amber); }
+.m-note[hidden] { display: none; }
+.m-loot { margin: 1em 0 0; }
+.m-loot div {
+  display: flex;
+  justify-content: space-between;
+  padding: 0.25em 0;
+  border-bottom: 1px solid rgb(241 236 226 / 0.12);
+}
+.m-loot dd { margin: 0; color: var(--amber); }
+
 /* Carries on from the HUD's death fade, and stands in for it if the HUD is hidden. */
 .m-menus[data-screen='dead'] {
   justify-content: center;
   align-items: center;
   background: radial-gradient(ellipse at center, rgb(70 0 0 / 0.45) 20%, rgb(20 0 0 / 0.82) 60%, #000 96%);
 }
+.m-menus[data-screen='out'] { justify-content: center; align-items: center; }
+.m-menus[data-screen='out'] .m-panel,
 .m-menus[data-screen='dead'] .m-panel {
   width: min(100%, 30em);
   height: auto;
@@ -589,5 +668,6 @@
   border-top: 0.2em solid var(--red);
   text-align: center;
 }
+.m-menus[data-screen='out'] .m-panel { border-top-color: var(--amber); }
 .m-menus[data-screen='dead'] h2 { color: var(--red); }
 .m-menus[data-screen='dead'] button { text-align: center; }

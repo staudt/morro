@@ -16,6 +16,8 @@ export interface SpawnOptions {
    * or hears something.
    */
   hunting: boolean;
+  /** Not hunting: strolls around the place instead of standing still. */
+  roams?: boolean;
 }
 
 const CLASSES = { possessed: Possessed, sprinter: Sprinter, electrician: Electrician, bruiser: Bruiser } satisfies Record<EnemyKind, unknown>;
@@ -53,7 +55,7 @@ export class Enemies implements Horde {
     if (!place) return null;
     const e = new CLASSES[kind](this.ctx, this, kind, this.nextId++, place, yaw);
     if (!e.body.fits(place) && !e.body.unstick()) return null;
-    if (!options.hunting) e.stand();
+    if (!options.hunting) e.stand(options.roams);
     else e.hunt();
     this.list.push(e);
     this.ctx.actors.push(e);

@@ -45,7 +45,7 @@ export class EnemySearch {
 
   lookAround() {
     this.enter('look');
-    this.wait = this.ctx.rng.range(...SEARCH.look);
+    this.wait = this.ctx.rng.range(...(this.me.senses.awareness === 'calm' ? SEARCH.rest : SEARCH.look));
     this.scanFrom = this.me.yaw;
     this.hurry = false;
   }
@@ -55,7 +55,8 @@ export class EnemySearch {
     this.time += dt;
     if (this.mode === 'look') {
       // Sweep the view from side to side around the bearing it arrived on.
-      me.turnTo(this.scanFrom + Math.sin(this.time * SEARCH.scanRate) * SEARCH.scan, dt, 0.5);
+      const calm = me.senses.awareness === 'calm' ? SEARCH.calmScan : 1;
+      me.turnTo(this.scanFrom + Math.sin(this.time * SEARCH.scanRate * calm) * SEARCH.scan * calm, dt, 0.5);
       if (this.time >= this.wait) this.pickSpot();
       return;
     }

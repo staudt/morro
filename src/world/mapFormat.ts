@@ -1,5 +1,6 @@
 import type { Surface } from '../core/events';
 import type { EnemyKind } from '../data/enemies';
+import type { ContainerKind } from '../data/loot';
 import type { PickupKind } from '../data/pickups';
 
 export type V3 = [number, number, number];
@@ -49,6 +50,7 @@ export type Block =
 export type TargetKind = 'plate' | 'dummy';
 
 export type MapEntity =
+  /** With several, each raid begins at a random one. */
   | { type: 'player_start'; at: V3; yaw?: number }
   /** 'plate': steel range target. 'dummy': standing Possessed body that takes damage and comes back. */
   | { type: 'target'; kind: TargetKind; at: V3; yaw?: number; /** Slides this far along its local X. */ travel?: number }
@@ -56,9 +58,14 @@ export type MapEntity =
   | { type: 'turret'; at: V3; yaw?: number; zone: { at: V3; size: V3 } }
   | { type: 'light'; at: V3; color: string; intensity: number; radius: number; flicker?: number }
   /** Stands there, looking along yaw, until it notices the player. */
-  | { type: 'enemy_spawn'; at: V3; yaw?: number; enemy: EnemyKind }
+  /** They stroll around the place while nothing is going on, or stand still with `still`. */
+  | { type: 'enemy_spawn'; at: V3; yaw?: number; still?: boolean; enemy: EnemyKind }
   /** Comes back a while after being collected. */
-  | { type: 'pickup'; at: V3; item: PickupKind };
+  | { type: 'pickup'; at: V3; item: PickupKind }
+  /** Something to search, standing on `at` with its front towards yaw. The map draws and collides it as an ordinary block. */
+  | { type: 'container'; at: V3; yaw?: number; kind: ContainerKind }
+  /** Where a raid can be left: a box centred on `at`, standing on it. */
+  | { type: 'extraction'; at: V3; size: V3; name: string };
 
 export interface MapDef {
   version: 1;

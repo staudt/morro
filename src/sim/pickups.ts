@@ -17,7 +17,7 @@ export interface Pickup {
   age: number;
   /** Placed in the map: comes back after a while. */
   readonly placed: boolean;
-  /** Seconds until a collected one is back. 0: it is there. */
+  /** Seconds until a collected one is back: never, in a raid. 0: it is there. */
   away: number;
 }
 
@@ -71,6 +71,11 @@ export class Pickups {
     }
   }
 
+  /** Something useful from a searched container. */
+  leave(at: Vec3) {
+    this.dropOne(DROPS.possessed.odds, at);
+  }
+
   private dropOne(chances: Record<PickupKind, number>, at: Vec3) {
     const { rng } = this.sim;
     const odds = PICKUP_KINDS.map((k) => chances[k] * lerp(DROP_NEED.full, DROP_NEED.most, this.need(k)));
@@ -99,7 +104,7 @@ export class Pickups {
       if (got <= 0) continue;
       this.sim.emit({ type: 'sound', name: SOUND[it.kind] });
       this.sim.emit({ type: 'pickup', kind: it.kind, amount: got });
-      if (it.placed) it.away = PICKUPS.respawn;
+      if (it.placed) it.away = this.sim.raid.state === 'off' ? PICKUPS.respawn : Infinity;
       else this.items.splice(i, 1);
     }
   }

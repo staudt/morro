@@ -12,6 +12,7 @@ import { Enemies } from './enemies';
 import { Health } from './health';
 import { Pickups } from './pickups';
 import { Player } from './player';
+import { Raid } from './raid';
 import { Target } from './targets';
 import { Turret } from './turret';
 import { Waves } from './waves';
@@ -35,6 +36,7 @@ export class Sim implements SimContext {
   readonly pickups: Pickups;
   readonly arena: Arena;
   readonly waves: Waves;
+  readonly raid: Raid;
   readonly turrets: Turret[] = [];
   readonly input: InputFrame = emptyInput();
   noises: Noise[] = [];
@@ -50,7 +52,8 @@ export class Sim implements SimContext {
   private readonly prev: InputFrame = emptyInput();
   private readonly latch: InputFrame = emptyInput();
   private readonly events: GameEvent[] = [];
-  private readonly start: Extract<MapEntity, { type: 'player_start' }>;
+  private readonly starts: Extract<MapEntity, { type: 'player_start' }>[];
+  private start: Extract<MapEntity, { type: 'player_start' }>;
 
   constructor(readonly world: CollisionWorld, readonly entities: readonly MapEntity[], seed = 1) {
     this.rng = new Rng(seed);
@@ -59,7 +62,9 @@ export class Sim implements SimContext {
     this.pickups = new Pickups(this);
     this.arena = new Arena(this);
     this.waves = new Waves(this);
-    this.start = entities.find((e) => e.type === 'player_start')!;
+    this.raid = new Raid(this, entities);
+    this.starts = entities.filter((e) => e.type === 'player_start');
+    this.start = this.starts[0];
     for (const e of entities) {
       if (e.type === 'target') this.targets.push(new Target(this.nextId++, e.kind, xyz(e.at), rad(e.yaw), e.travel));
       if (e.type === 'pickup') this.pickups.add(e.item, xyz(e.at), true);
@@ -71,14 +76,16 @@ export class Sim implements SimContext {
 
   /** Everything back to how the map starts. */
   restart() {
+    if (this.starts.length > 1) this.start = this.starts[this.rng.int(0, this.starts.length - 1)];
     this.respawn();
     this.waves.stop();
     this.enemies.clear();
     this.pickups.reset();
+    this.raid.restart();
     this.kills = this.loudness = 0;
     this.noises.length = this.pending.length = 0;
     for (const e of this.entities) {
-      if (e.type === 'enemy_spawn') this.enemies.spawn(e.enemy, xyz(e.at), rad(e.yaw), { hunting: false });
+      if (e.type === 'enemy_spawn') this.enemies.spawn(e.enemy, xyz(e.at), rad(e.yaw), { hunting: false, roams: !e.still });
     }
   }
 
@@ -130,6 +137,7 @@ export class Sim implements SimContext {
     this.enemies.update(dt);
     this.waves.update(dt);
     this.pickups.update(dt);
+    this.raid.update(dt);
     // The practice turret keeps out of real fights.
     if (this.waves.state === 'off') for (const t of this.turrets) t.update(dt, this);
     if (this.player.fellOut) this.player.spawn(xyz(this.start.at), rad(this.start.yaw));

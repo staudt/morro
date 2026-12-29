@@ -4,7 +4,7 @@ test('boots, moves, shoots a target down and logs no errors', async ({ page }) =
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.goto('/?test=1');
+  await page.goto('/?test=1&map=laje');
   await page.waitForSelector('body[data-ready=true]', { timeout: 45_000 });
 
   const r = await page.evaluate(() => {
@@ -38,7 +38,7 @@ test('enemies hunt, hurt, die and leave their bodies, without errors', async ({ 
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
-  await page.goto('/?test=1');
+  await page.goto('/?test=1&map=laje');
   await page.waitForSelector('body[data-ready=true]', { timeout: 45_000 });
 
   const r = await page.evaluate(async () => {
@@ -66,5 +66,41 @@ test('enemies hunt, hurt, die and leave their bodies, without errors', async ({ 
   });
   expect(r.plates).toBeLessThan(250);
   expect(r.enemies.map((e: any) => e.alive)).toEqual([false, false]);
+  expect(errors).toEqual([]);
+});
+
+test('a raid can be searched and left with what was found, without errors', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await page.goto('/?test=1');
+  await page.waitForSelector('body[data-ready=true]', { timeout: 45_000 });
+
+  const found = await page.evaluate(() => {
+    const m = (window as any).__morro;
+    m.drive();
+    const { raid, health } = m.game.sim;
+    health.godMode = true;
+    const [c] = raid.containers;
+    m.teleport({ x: c.pos.x - Math.sin(c.yaw) * 1.2, y: c.pos.y + 0.05, z: c.pos.z - Math.cos(c.yaw) * 1.2 });
+    m.aimAt({ x: c.pos.x, y: c.pos.y + 0.6, z: c.pos.z });
+    m.step(0.1);
+    m.setInput({ use: true });
+    m.step(3);
+    m.setInput({ use: false });
+    const [exit] = raid.exits;
+    const there = () => m.teleport({ x: exit.pos.x - 3, y: exit.pos.y + 0.05, z: exit.pos.z });
+    there();
+    m.step(0.1);
+    m.setInput({ use: true });
+    m.step(0.1);
+    m.setInput({ use: false });
+    for (let i = 0; i < 60 && raid.state === 'on'; i++) { there(); m.step(0.5); }
+    return raid.backpack.length;
+  });
+  expect(found).toBeGreaterThan(0);
+  await expect(page.locator('.m-menus[data-screen=out] .m-loot:visible > div')).toHaveCount(found);
+  await page.getByRole('button', { name: 'Main menu' }).click();
+  await expect(page.getByRole('button', { name: 'Practice arena' })).toBeVisible();
   expect(errors).toEqual([]);
 });

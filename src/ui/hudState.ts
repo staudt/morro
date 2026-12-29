@@ -38,4 +38,17 @@ export interface HudState {
   foes: number;
   rest: number;
   fps: number;
+  /** In a raid. The rest means nothing outside one. */
+  raid: boolean;
+  /** Things in the backpack, how many fit, and what they are worth. */
+  bag: number;
+  bagSize: number;
+  worth: number;
+  /** 0..1. Full brings a group. */
+  alarm: number;
+  /** What the use key does here, and how far that is, 0..1. */
+  prompt: string;
+  doing: number;
+  /** Ways out: place on screen in CSS pixels, distance in metres. */
+  exits: { name: string; x: number; y: number; far: number; shown: boolean }[];
 }

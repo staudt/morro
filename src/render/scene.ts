@@ -1,6 +1,6 @@
 import {
   Color, DirectionalLight, Fog, HemisphereLight, NearestFilter, Scene, SRGBColorSpace, TextureLoader, Vector3, WebGLRenderer,
-  type Camera, type Texture,
+  type Camera, type Object3D, type Texture,
 } from 'three';
 import type { Settings } from '../core/settings';
 import { installGrade } from './grade';
@@ -53,7 +53,8 @@ export class Stage {
     this.resize();
   }
 
-  setMap(def: MapDef, world: CollisionWorld) {
+  /** `root`: where the map's own things go. */
+  setMap(def: MapDef, world: CollisionWorld, root: Object3D = this.scene) {
     this.scene.fog = new Fog(def.fog.color, def.fog.near, def.fog.far);
     this.scene.background = new Color(def.fog.color);
     this.hemi.color.set(def.ambient.sky);
@@ -62,7 +63,7 @@ export class Stage {
     this.sun.color.set(def.sun.color);
     this.sun.intensity = def.sun.intensity;
     this.sunOffset.set(...def.sun.dir).normalize().multiplyScalar(-45);
-    this.lamps = new Lamps(this.scene, def.entities.filter((e): e is LampDef => e.type === 'light'), world);
+    this.lamps = new Lamps(root, def.entities.filter((e): e is LampDef => e.type === 'light'), world);
     this.lamps.setQuality(this.quality);
   }
 

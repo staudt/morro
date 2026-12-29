@@ -1,4 +1,5 @@
 import type { Vec3 } from './math';
+import type { LootId } from '../data/loot';
 import type { PickupKind } from '../data/pickups';
 import type { SoundName } from '../data/sounds';
 
@@ -35,6 +36,10 @@ export type GameEvent =
   | { type: 'died' }
   /** The player collected something. amount: how much of it they could use. */
   | { type: 'pickup'; kind: PickupKind; amount: number }
+  /** Something found in a container. left: what stayed behind because the backpack was full. */
+  | { type: 'loot'; item: LootId; left: LootId | null }
+  /** The way out was called, or given up. The alarm brought a group. The player got away. */
+  | { type: 'raid'; state: 'called' | 'missed' | 'alarm' | 'out' }
   /** An enemy who didn't know about the player heard them. */
   | { type: 'heard' }
   | { type: 'jump' }

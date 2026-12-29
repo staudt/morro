@@ -1,13 +1,13 @@
 /**
  * Map viewer with a fly camera. Click to look, WASD to move, Space/C up and down, Shift for speed.
- * Query: pos=x,y,z  look=yaw,pitch (degrees)  top=1 (plan view)  cut=height (plan view hides what is above)
+ * Query: map=name  pos=x,y,z  look=yaw,pitch (degrees)  top=1 (plan view)  cut=height (plan view hides what is above)
  * hud=0  marks=0 (hide entity markers).
  */
 import {
   BoxGeometry, DefaultLoadingManager, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, Vector3, type Object3D,
 } from 'three';
 import { settings } from '../src/core/settings';
-import { laje } from '../src/data/maps/laje';
+import { MAPS, type MapName } from '../src/data/maps';
 import { buildMapMeshes, buildSky } from '../src/render/mapMesh';
 import { Stage, textureLoader } from '../src/render/scene';
 import { compileMap } from '../src/world/compile';
@@ -20,15 +20,16 @@ const canvas = document.getElementById('view') as HTMLCanvasElement;
 const info = document.getElementById('info')!;
 const stage = new Stage(canvas);
 const load = textureLoader('/');
-const map = compileMap(laje);
-stage.setMap(laje, new CollisionWorld(map.solids));
+const def = MAPS[(query.get('map') ?? 'laje') as MapName];
+const map = compileMap(def);
+stage.setMap(def, new CollisionWorld(map.solids));
 stage.apply({ ...settings, quality: 'high', look: 'crisp' });
 
 const started = performance.now();
 const meshes = buildMapMeshes(map.solids, load);
 const buildMs = performance.now() - started;
 stage.scene.add(meshes);
-const sky = buildSky(laje.sky, load);
+const sky = buildSky(def.sky, load);
 stage.scene.add(sky);
 
 let triangles = 0;
@@ -36,7 +37,7 @@ meshes.traverse((o: Object3D) => { if (o instanceof Mesh) triangles += o.geometr
 
 const top = query.get('top') === '1';
 if (query.get('marks') !== '0') {
-  const colours: Record<string, number> = { turret: 0xff8800, player_start: 0x30ff60, target: 0xff3060 };
+  const colours: Record<string, number> = { turret: 0xff8800, player_start: 0x30ff60, target: 0xff3060, container: 0xffe040, extraction: 0x40ffff, enemy_spawn: 0xff2020 };
   for (const e of map.entities) {
     if (e.type === 'light') continue;
     const h = e.type === 'target' && e.kind === 'plate' ? 1.2 : 1.8;
@@ -57,7 +58,7 @@ const plan = new OrthographicCamera(-1, 1, 1, -1, 0.1, 200);
 if (top) {
   stage.scene.fog = null;
   sky.visible = false;
-  plan.position.set(-4, 80, 0);
+  plan.position.set(numbers('mid', [-4, 0])[0], 80, numbers('mid', [-4, 0])[1]);
   plan.rotation.set(-Math.PI / 2, 0, 0);
   plan.near = 80 - Number(query.get('cut') ?? 40);
 }
@@ -68,7 +69,7 @@ function frame() {
   // 100 degrees horizontal at 16:9, the game's default.
   persp.fov = (2 * Math.atan(Math.tan((100 * Math.PI) / 360) / (16 / 9)) * 180) / Math.PI;
   persp.updateProjectionMatrix();
-  const half = Math.max(27, 33 / aspect);
+  const half = Number(query.get('half') ?? Math.max(27, 33 / aspect));
   plan.left = -half * aspect;
   plan.right = half * aspect;
   plan.top = half;

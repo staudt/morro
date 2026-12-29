@@ -1,4 +1,4 @@
-import { Color, Vector3 } from 'three';
+import { Color, Group, Mesh, Vector3, type Object3D } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { GameAudio } from './audio/audio';
 import type { GameEvent } from './core/events';
@@ -6,28 +6,32 @@ import { BrowserInput } from './core/input';
 import { FixedLoop } from './core/loop';
 import { onSettings, settings } from './core/settings';
 import type { Vec3 } from './core/math';
+import { bringHome, loadStash, saveStash, stashWorth } from './core/stash';
 import { HEALTH } from './data/health';
-import { laje } from './data/maps/laje';
+import { LOOT } from './data/loot';
+import { MAPS, type MapName } from './data/maps';
+import { RAID } from './data/raid';
 import { WEAPONS } from './data/weapons';
 import { ARENA_KEYS } from './data/arena';
 import { WAVE_KEY } from './data/waves';
-import { ActorViews } from './render/actors';
+import { ActorViews, loadModels, type Models } from './render/actors';
 import { CameraRig } from './render/cameraRig';
 import { Effects } from './render/fx';
 import { buildMapMeshes, buildSky } from './render/mapMesh';
 import { PickupViews } from './render/pickups';
+import { RaidViews } from './render/raid';
 import { Stage, textureLoader } from './render/scene';
 import { Viewmodels } from './render/viewmodel';
 import { Sim, SIM_HZ } from './sim/sim';
 import { Hud, TEXT } from './ui/hud';
 import type { HudState } from './ui/hudState';
-import { Menus } from './ui/menus';
+import { Menus, type Report } from './ui/menus';
 import { compileMap } from './world/compile';
 import { CollisionWorld } from './world/trace';
 
 /** Wires input, sim, rendering, sound and UI together. Holds no gameplay rules. */
 export class Game {
-  readonly sim: Sim;
+  sim!: Sim;
   readonly input: BrowserInput;
   readonly stage: Stage;
   readonly rig = new CameraRig();
@@ -37,49 +41,43 @@ export class Game {
   /** Tests drive the sim by hand: no pointer lock, no automatic stepping. */
   driven = false;
   private playing = false;
-  private readonly world: CollisionWorld;
-  private readonly fx: Effects;
+  /** The map being played, and everything drawn that belongs to it. */
+  private map!: MapName;
+  private level = new Group();
+  private world!: CollisionWorld;
+  private models!: Models;
+  private readonly stash = loadStash();
+  private fx!: Effects;
   private readonly hud: Hud;
   private readonly menus: Menus;
-  private readonly actors: ActorViews;
-  private readonly pickups: PickupViews;
-  private readonly sky;
+  private actors!: ActorViews;
+  private pickups!: PickupViews;
+  private raid!: RaidViews;
+  private sky!: Object3D;
   private readonly loadTexture = textureLoader(import.meta.env.BASE_URL);
   private readonly view = { muzzle: new Vector3(), eject: new Vector3(), right: new Vector3(), up: new Vector3(), forward: new Vector3() };
-  private readonly hudState = {} as HudState;
+  private readonly hudState = { exits: [] } as unknown as HudState;
+  private readonly point = new Vector3();
   private lastYaw = 0;
   private lastPitch = 0;
   private fps = 60;
   private frameMs = 0;
 
-  constructor(canvas: HTMLCanvasElement, ui: HTMLElement) {
+  /** `seed`: for the finds and everything else left to chance. */
+  constructor(canvas: HTMLCanvasElement, ui: HTMLElement, private readonly first: MapName, private readonly seed: number) {
     this.input = new BrowserInput(canvas);
     this.stage = new Stage(canvas);
-    const map = compileMap(laje);
-    if (map.errors.length) throw new Error(`Map ${laje.name}: ${map.errors.join('; ')}`);
-    const world = this.world = new CollisionWorld(map.solids);
-    this.sim = new Sim(world, map.entities);
-    // Recoil the player pulled down becomes part of their aim.
-    this.sim.weapons.onFold = (yaw, pitch) => {
-      this.input.frame.yaw += yaw;
-      this.input.frame.pitch += pitch;
-    };
-    this.stage.setMap(laje, world);
-    this.stage.scene.add(buildMapMeshes(map.solids, this.loadTexture));
-    this.sky = buildSky(laje.sky, this.loadTexture);
-    this.stage.scene.add(this.sky);
-    this.actors = new ActorViews(this.stage.scene);
-    this.pickups = new PickupViews(this.stage.scene);
-    this.fx = new Effects(this.stage.scene, world);
-    this.fx.ambient.set(laje.ambient.sky).lerp(new Color(1, 1, 1), 0.35);
     this.hud = new Hud(ui);
     this.menus = new Menus(ui, {
-      play: () => this.start(),
+      play: (map) => { this.open(map); this.begin(); },
       resume: () => this.start(),
-      restart: () => { this.sim.restart(); this.faceStart(); this.fx.clear(); this.start(); },
+      restart: () => { this.reset(); this.begin(); },
+      quit: () => { this.reset(); this.title(); },
     });
-    this.faceStart();
     this.loop = new FixedLoop(SIM_HZ, () => { if (this.playing && !this.driven) this.step(); }, (alpha, dt) => this.render(this.driven || this.sim.frozen ? 1 : alpha, dt));
+  }
+
+  private listen() {
     onSettings((s) => {
       this.stage.apply(s);
       this.fx.setQuality(s.quality);
@@ -95,16 +93,88 @@ export class Game {
 
   async load() {
     const loader = new GLTFLoader();
-    await Promise.all([this.viewmodels.load(import.meta.env.BASE_URL), this.actors.load(loader, import.meta.env.BASE_URL)]);
-    this.actors.build(this.sim, this.loadTexture('lab_panel'));
+    [this.models] = await Promise.all([loadModels(loader, import.meta.env.BASE_URL), this.viewmodels.load(import.meta.env.BASE_URL)]);
+    this.open(this.first);
+    this.listen();
     this.resize();
-    this.hud.setVisible(false);
-    this.menus.show('title');
+    this.title();
     this.loop.start();
+  }
+
+  /** Builds a map from scratch, or puts the current one back to how it starts. */
+  open(name: MapName) {
+    if (name === this.map) return this.reset();
+    this.map = name;
+    const { scene } = this.stage;
+    const def = MAPS[name];
+    const map = compileMap(def);
+    if (map.errors.length) throw new Error(`Map ${name}: ${map.errors.join('; ')}`);
+    const world = this.world = new CollisionWorld(map.solids);
+    this.sim = new Sim(world, map.entities, this.seed);
+    // Recoil the player pulled down becomes part of their aim.
+    this.sim.weapons.onFold = (yaw, pitch) => {
+      this.input.frame.yaw += yaw;
+      this.input.frame.pitch += pitch;
+    };
+    scene.remove(this.level);
+    this.level.traverse((o) => {
+      // Models are shared between maps, the rest is not.
+      if ((o as Mesh).isMesh && !(o as Partial<{ isSkinnedMesh: boolean }>).isSkinnedMesh) (o as Mesh).geometry.dispose();
+    });
+    const level = this.level = new Group();
+    scene.add(level);
+    this.stage.setMap(def, world, level);
+    this.sky = buildSky(def.sky, this.loadTexture);
+    level.add(buildMapMeshes(map.solids, this.loadTexture), this.sky);
+    this.actors = new ActorViews(level, this.models, this.sim, this.loadTexture('lab_panel'));
+    this.pickups = new PickupViews(level);
+    this.raid = new RaidViews(level, this.sim.raid);
+    if (this.fx) this.fx.setWorld(world);
+    else this.fx = new Effects(scene, world);
+    this.fx.ambient.set(def.ambient.sky).lerp(new Color(1, 1, 1), 0.35);
+    this.hudState.exits = this.sim.raid.exits.map((e) => ({ name: e.name, x: 0, y: 0, far: 0, shown: false }));
+    this.faceStart();
+  }
+
+  private reset() {
+    this.sim.restart();
+    this.sim.drain(() => {});
+    this.fx.clear();
+    this.faceStart();
+  }
+
+  private begin() {
+    if (this.sim.raid.state === 'on') {
+      this.stash.raids++;
+      this.save();
+    }
+    this.start();
+  }
+
+  /** Tests must not touch the player's save. */
+  private save() {
+    if (!this.driven) saveStash(this.stash);
+  }
+
+  private title() {
+    this.playing = false;
+    this.hud.setVisible(false);
+    const { raids, out, best } = this.stash;
+    this.menus.show('title', { note: raids ? TEXT.stash(stashWorth(this.stash), raids, out, best) : '' });
+  }
+
+  /** What the end screens say. */
+  private report(): Report {
+    const { raid, waves, kills } = this.sim;
+    if (raid.state === 'off') return { note: waves.number ? TEXT.reached(waves.number, kills) : TEXT.deadText };
+    const items = [...raid.backpack].sort((a, b) => LOOT[b].value - LOOT[a].value).map((id): [string, string] => [LOOT[id].name, TEXT.money(LOOT[id].value)]);
+    const note = `${TEXT.raidStats(raid.time, kills)} ${raid.state === 'out' ? TEXT.brought(raid.worth) : raid.backpack.length ? TEXT.lost(raid.worth) : TEXT.lostNothing}`;
+    return { note, items };
   }
 
   /** Practice arena: a key starts the waves, number keys call enemies. */
   private callEnemies(key: string) {
+    if (this.sim.raid.state !== 'off') return;
     const call = ARENA_KEYS[key];
     if (key === WAVE_KEY) this.sim.waves.start();
     else if (call === 'clear') {
@@ -132,8 +202,10 @@ export class Game {
     if (!this.playing) return;
     this.playing = false;
     this.input.clear();
-    const { health, waves, kills } = this.sim;
-    this.menus.show(health.alive ? 'pause' : 'dead', waves.number ? TEXT.reached(waves.number, kills) : '');
+    const { health, raid } = this.sim;
+    if (raid.state === 'out') this.menus.show('out', this.report());
+    else if (health.alive) this.menus.show('pause', { note: raid.state === 'on' ? TEXT.abandon : '' });
+    else this.menus.show('dead', this.report());
   }
 
   private resize() {
@@ -163,6 +235,12 @@ export class Game {
         document.exitPointerLock();
         this.pause();
       }, 1200);
+    }
+    if (e.type === 'raid' && e.state === 'out') {
+      bringHome(this.stash, this.sim.raid.backpack);
+      this.save();
+      if (!this.driven) document.exitPointerLock();
+      this.pause();
     }
     this.rig.handle(e);
     this.hud.handle(e, p.pos, p.yaw);
@@ -199,6 +277,7 @@ export class Game {
     sim.drain(this.onEvent);
     this.actors.update(this.playing ? dt : 0, sim, alpha);
     this.pickups.update(this.playing ? dt : 0, sim.pickups.items);
+    this.raid.update(dt);
     this.fx.drawOrbs(this.playing ? dt : 0, sim.enemies.orbs.list, alpha);
     this.fx.update(dt, cam);
     // Danger starts at the regeneration cap and peaks near zero.
@@ -244,7 +323,38 @@ export class Game {
     s.foes = waves.left;
     s.rest = waves.state === 'rest' ? waves.timer : 0;
     s.fps = Math.round(this.fps);
+    this.raidHud(s);
     this.hud.update(s, dt);
+  }
+
+  private raidHud(s: HudState) {
+    const { raid, player } = this.sim;
+    s.raid = raid.state === 'on';
+    if (!s.raid) return;
+    s.bag = raid.backpack.length;
+    s.bagSize = RAID.slots;
+    s.worth = raid.worth;
+    s.alarm = raid.alarm;
+    s.doing = 0;
+    s.prompt = '';
+    if (raid.near) {
+      s.prompt = TEXT.search[raid.near.kind];
+      s.doing = raid.searching;
+    } else if (raid.called) {
+      const inside = raid.at === raid.called;
+      s.prompt = inside ? TEXT.holdOut(Math.ceil(raid.left)) : TEXT.goBack;
+      s.doing = 1 - raid.left / RAID.exit.time;
+    } else if (raid.at) s.prompt = TEXT.call;
+    const cam = this.rig.camera, p = this.point;
+    raid.exits.forEach((e, i) => {
+      const m = s.exits[i];
+      p.set(e.pos.x, e.pos.y + 1.8, e.pos.z);
+      m.far = Math.round(p.distanceTo(player.pos));
+      p.project(cam);
+      m.shown = raid.at !== e && p.z < 1 && Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.9;
+      m.x = Math.round((p.x * 0.5 + 0.5) * innerWidth);
+      m.y = Math.round((0.5 - p.y * 0.5) * innerHeight);
+    });
   }
 
   perf() {

@@ -568,6 +568,40 @@ const SPECS: Record<SoundName, Spec> = {
     ]),
   },
 
+  // --- Raids. ---
+  search: {
+    level: 0.22,
+    variants: 4,
+    make: (k, v) => k.mix(0.3, [
+      k.noise(0, 'bp', drop(1500 + v * 220, 700, 0.06), 1.1, 0.05, 0.8, 0.02), k.clack(0.08 + v * 0.02, 1900 + v * 260, 0.5, 0.004),
+      k.noise(0.13, 'bp', 2600 - v * 200, 1.4, 0.035, 0.5, 0.015), k.clack(0.2, 1300 + v * 150, 0.4, 0.006),
+    ]),
+  },
+  loot: {
+    level: 0.34,
+    make: (k) => k.mix(0.4, [k.clack(0, 3600, 0.4, 0.003), k.tone(0, 1174.7, 0.07, 0.4, 0.002), k.tone(0.07, 1760, 0.11, 0.45, 0.002)]),
+  },
+  // A tired car horn: two notes that don't quite agree.
+  horn: {
+    level: 0.6,
+    make: (k) => {
+      const a = k.tone(0, 349, 1e3, 0.6, 0.01, true), b = k.tone(0, 440, 1e3, 0.5, 0.01, true);
+      const gate = (t: number) => (t < 0.32 ? 1 : t < 0.42 ? 0 : t < 1.05 ? 1 : 0);
+      let g = 0;
+      return k.mix(1.15, [(t) => (a(t) + b(t)) * (g += (gate(t) - g) * 0.004)], 1.6);
+    },
+  },
+  // Hand-cranked siren, far up the hill.
+  alarm: {
+    level: 0.4,
+    make: (k) => {
+      const pitch = (t: number) => 210 + 330 * smooth(t / 1.1) - 300 * smooth((t - 1.6) / 1.1);
+      const a = k.tone(0, pitch, 1e3, 0.6, 0.05, true), b = k.tone(0, (t) => pitch(t) * 1.5, 1e3, 0.25, 0.05, true);
+      const lp = k.filtered('lp', 900, 0.7);
+      return k.mix(2.8, [(t) => (a(t) + b(t)) * smooth(t / 0.2) * (1 - smooth((t - 2) / 0.8)), (t) => lp(t) * 0.05 * smooth(t / 0.3) * (1 - smooth((t - 2) / 0.8))], 1.2);
+    },
+  },
+
   // --- Enemies (death-grid's zombie voices). ---
   enemy_groan: {
     level: 0.32,

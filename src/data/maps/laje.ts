@@ -1,6 +1,7 @@
 import type { EnemyKind } from '../enemies';
 import type { PickupKind } from '../pickups';
 import type { Block, MapDef, MapEntity, TexSet, V3 } from '../../world/mapFormat';
+import { box, crate, facades, ground, light, panel, prefabs, stairs, tank, wallEW, wallNS, woodCrate } from './kit';
 
 /**
  * Laje: the combat test arena. A night-time corner of the favela, x east and z south, about 52 x 45 m.
@@ -8,127 +9,6 @@ import type { Block, MapDef, MapEntity, TexSet, V3 } from '../../world/mapFormat
  * Middle: the alley and the two-storey house. East: the back court. All collision is on a 0.25 m grid; only the
  * decorative panels and floor markings are thinner.
  */
-
-type Extra = { texScale?: number; collide?: boolean; blocksShots?: boolean; note?: string };
-type Tex = string | TexSet;
-
-/** Box from its extents rather than centre and size. */
-function box(x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, tex: Tex, extra: Extra = {}): Block {
-  return { shape: 'box', at: [(x0 + x1) / 2, y0, (z0 + z1) / 2], size: [x1 - x0, y1 - y0, z1 - z0], tex, ...extra };
-}
-
-/** A ground slab, top at y=0. */
-const ground = (x0: number, x1: number, z0: number, z1: number, tex: string): Block =>
-  box(x0, x1, -0.5, 0, z0, z1, { all: 'favela_concrete', top: tex });
-
-/** The way a wall face looks: n is -Z, s is +Z, e is +X, w is -X. */
-type Dir = 'n' | 's' | 'e' | 'w';
-const PANEL_DEPTH = 0.05;
-
-/**
- * A picture (window, door, meter...) stuck on a wall. `line` is the wall face's coordinate, `along` the centre along
- * the wall. texScale equals the size, so the picture appears exactly once.
- */
-function panel(dir: Dir, line: number, along: number, y: number, size: number, tex: string, back = 'favela_concrete'): Block {
-  const front = { n: 'nz', s: 'pz', e: 'px', w: 'nx' }[dir];
-  const sign = dir === 's' || dir === 'e' ? 1 : -1;
-  const [lo, hi] = [Math.min(line, line + sign * PANEL_DEPTH), Math.max(line, line + sign * PANEL_DEPTH)];
-  const [a, b] = [along - size / 2, along + size / 2];
-  const set: TexSet = { all: back, [front]: tex };
-  const extra = { texScale: size, collide: false };
-  return dir === 'n' || dir === 's' ? box(a, b, y, y + size, lo, hi, set, extra) : box(lo, hi, y, y + size, a, b, set, extra);
-}
-
-/** [offset from the segment's middle, bottom y, size, texture] */
-type Deco = [number, number, number, string];
-interface House {
-  w: number;
-  h: number;
-  tex: string;
-  /** How far this house stands proud of the line. */
-  out?: number;
-  deco?: Deco[];
-}
-
-const painted = (tex: string) => !/brick|block/.test(tex);
-
-/**
- * A row of house fronts along a line, each its own height, colour and depth, with a tin eave. They face `dir` and
- * extend `depth` metres behind the line. `start` is the low x or z end.
- */
-function facades(dir: Dir, line: number, start: number, houses: House[], depth = 3): Block[] {
-  const sign = dir === 's' || dir === 'e' ? 1 : -1;
-  const across = dir === 'n' || dir === 's';
-  const slab = (a: number, b: number, y0: number, y1: number, p: number, q: number, tex: Tex, extra?: Extra) =>
-    across
-      ? box(a, b, y0, y1, Math.min(p, q), Math.max(p, q), tex, extra)
-      : box(Math.min(p, q), Math.max(p, q), y0, y1, a, b, tex, extra);
-  const blocks: Block[] = [];
-  let a = start;
-  for (const house of houses) {
-    const { w, h, tex, out = 0, deco = [] } = house;
-    const face = line + sign * out;
-    // Painted textures carry a dark skirting line, so repeat them once per storey.
-    blocks.push(slab(a, a + w, 0, h, line - sign * depth, face, tex, painted(tex) ? { texScale: 3 } : {}));
-    blocks.push(slab(a, a + w, h, h + 0.25, face - sign * 1, face + sign * 0.25, 'favela_tin'));
-    for (const [off, y, size, pic] of deco) blocks.push(panel(dir, face, a + w / 2 + off, y, size, pic, tex));
-    a += w;
-  }
-  return blocks;
-}
-
-/** A hole in a wall, in world coordinates along it: [from, to, bottom, top] with bottom and top above the floor. */
-type Hole = [number, number, number, number];
-
-/** Wall running east-west, occupying z0..z0+0.25. `north` and `south` are the textures of those faces. */
-function wallEW(x0: number, x1: number, z0: number, y: number, h: number, holes: Hole[], north: string, south: string): Block {
-  return {
-    shape: 'wall', at: [(x0 + x1) / 2, y, z0 + 0.125], size: [x1 - x0, h, 0.25], tex: { all: north, nz: north, pz: south },
-    texScale: 3, openings: holes.map(([a, b, lo, hi]) => ({ x: a - x0, y: lo, w: b - a, h: hi - lo })),
-  };
-}
-
-/** Wall running north-south, occupying x0..x0+0.25. Turned 90 degrees, so its local left end is the south one. */
-function wallNS(z0: number, z1: number, x0: number, y: number, h: number, holes: Hole[], west: string, east: string): Block {
-  return {
-    shape: 'wall', at: [x0 + 0.125, y, (z0 + z1) / 2], yaw: 90, size: [z1 - z0, h, 0.25], tex: { all: west, nz: west, pz: east },
-    texScale: 3, openings: holes.map(([a, b, lo, hi]) => ({ x: z1 - b, y: lo, w: b - a, h: hi - lo })),
-  };
-}
-
-const crate = (x: number, y: number, z: number, yaw = 0, size = 1): Block =>
-  ({ shape: 'box', at: [x, y, z], size: [size, size, size], yaw, tex: 'favela_crates', texScale: size });
-const woodCrate = (x: number, y: number, z: number, yaw = 0, size = 1): Block =>
-  ({ shape: 'box', at: [x, y, z], size: [size, size, size], yaw, tex: 'wood_crate', texScale: size });
-
-const tank = (x: number, y: number, z: number): Block[] => [
-  { shape: 'box', at: [x, y, z], size: [2.5, 0.25, 2.5], tex: 'favela_concrete' },
-  { shape: 'cylinder', at: [x, y + 0.25, z], size: [2, 1.75, 2], sides: 12, tex: { all: 'favela_blue', top: 'favela_tin' } },
-  { shape: 'cylinder', at: [x, y + 2, z], size: [2.25, 0.25, 2.25], sides: 12, tex: 'favela_blue' },
-];
-
-const stairTex: TexSet = { all: 'favela_brick', top: 'favela_cement', pz: 'favela_riser' };
-/** Stairs rising towards `up`, 0.25 m rise and run. (x, z) is the centre of the footprint. */
-function stairs(up: Dir, x: number, z: number, width: number, rise: number, tex: TexSet = stairTex): Block {
-  const yaw = { n: 0, w: 90, s: 180, e: -90 }[up];
-  return { shape: 'stairs', at: [x, 0, z], yaw, size: [width, rise, rise], steps: rise * 4, tex, texScale: 1 };
-}
-
-const prefabs: Record<string, Block[]> = {
-  kombi: [
-    box(-2, 2, 0, 0.5, -0.75, 0.75, 'favela_tin'),
-    box(-2.25, 2.25, 0.5, 1.25, -1, 1, 'favela_turquoise'),
-    box(-2.25, 2, 1.25, 1.75, -1, 1, { all: 'favela_tin', px: 'favela_window', nx: 'favela_window' }, { texScale: 0.5 }),
-    box(-2.25, 2, 1.75, 2, -1, 1, 'favela_cream'),
-    ...[-1.5, 1.5].flatMap((x) => [-1.125, 1.125].map((z) => box(x - 0.375, x + 0.375, 0, 0.625, z - 0.125, z + 0.125, 'favela_drain'))),
-  ],
-  /** A market stall: counter, four posts and a tin roof. */
-  stall: [
-    box(-1.5, 1.5, 0, 1, -0.25, 0.25, { all: 'favela_boards', top: 'favela_tin' }),
-    ...[-1.625, 1.625].flatMap((x) => [-1.125, 1.125].map((z) => box(x - 0.125, x + 0.125, 0, 2.5, z - 0.125, z + 0.125, 'favela_boards'))),
-    box(-2, 2, 2.5, 2.75, -1.5, 1.5, { all: 'favela_tin', bottom: 'favela_rafters' }),
-  ],
-};
 
 const groundBlocks: Block[] = [
   ground(-30, -25, -22.5, 22.5, 'favela_concrete'),
@@ -348,8 +228,6 @@ const backCourt: Block[] = [
   crate(20.5, 0, -7, 15),
 ];
 
-const light = (at: V3, intensity: number, radius: number, color = '#ffac55', flicker?: number): MapEntity =>
-  ({ type: 'light', at, color, intensity, radius, ...(flicker ? { flicker } : {}) });
 const dummy = (at: V3, yaw: number): MapEntity => ({ type: 'target', kind: 'dummy', at, yaw });
 const foe = (enemy: EnemyKind, at: V3, yaw: number): MapEntity => ({ type: 'enemy_spawn', enemy, at, yaw });
 const supply = (item: PickupKind, at: V3): MapEntity => ({ type: 'pickup', item, at });

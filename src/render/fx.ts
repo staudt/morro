@@ -69,7 +69,7 @@ export class Effects {
   private readonly end: Vec3 = { x: 0, y: 0, z: 0 };
   private readonly down: Vec3 = { x: 0, y: 0, z: 0 };
 
-  constructor(scene: THREE.Scene, private readonly world: RayWorld) {
+  constructor(scene: THREE.Scene, private world: RayWorld) {
     this.particles = new Particles(particleAtlas(), this.ambient, this.pixel);
     this.decals = new Decals(decalAtlas(), this.ambient);
     this.tracers = new Tracers(this.pixel);
@@ -181,6 +181,11 @@ export class Effects {
     this.decals.cap = q === 'low' ? 80 : q === 'medium' ? 150 : MAX_DECALS;
     this.casings.setScale(this.amount);
     this.flashes.resize(FLASHES[q]);
+  }
+
+  setWorld(world: RayWorld): void {
+    this.world = world;
+    this.clear();
   }
 
   clear(): void {
