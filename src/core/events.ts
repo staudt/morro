@@ -1,0 +1,39 @@
+import type { Vec3 } from './math';
+import type { SoundName } from '../data/sounds';
+
+/** What a surface is made of: chooses impact effects and sounds. */
+export type Surface = 'concrete' | 'brick' | 'metal' | 'wood' | 'tile' | 'dirt' | 'glass';
+export type HitZone = 'head' | 'body' | 'leg';
+export type WeaponId = 'machete' | 'revolver' | 'shotgun' | 'smg';
+export type DamageSource = WeaponId | 'kick' | 'enemy' | 'fall';
+
+/**
+ * Everything the sim tells the outside world. Rendering, audio and UI only react to these and read state.
+ * Positions are plain copies in world space, never live vectors.
+ */
+export type GameEvent =
+  /** Any one-shot sound. Without pos it plays on the player, centred. */
+  | { type: 'sound'; name: SoundName; pos?: Vec3; volume?: number; pitch?: number }
+  /** The player's gun went off: muzzle flash, light, camera kick. */
+  | { type: 'shot'; weapon: WeaponId; dir: Vec3 }
+  /** Bullet path. Player tracers start at the viewmodel muzzle, so `from` is only the eye for them. */
+  | { type: 'tracer'; from: Vec3; to: Vec3; owner: 'player' | 'enemy' }
+  | { type: 'impact'; pos: Vec3; normal: Vec3; surface: Surface; kind: 'bullet' | 'pellet' | 'blade' | 'boot' }
+  /** Eject a casing or shell from the viewmodel. */
+  | { type: 'casing'; weapon: WeaponId }
+  /** dir: the way the hit was travelling. */
+  | { type: 'blood'; pos: Vec3; dir: Vec3; zone: HitZone; amount: number; lethal: boolean }
+  /** The player damaged something: hitmarker and kill feedback. */
+  | { type: 'hit'; actorId: number; zone: HitZone; damage: number; killed: boolean; source: DamageSource }
+  | { type: 'hurt'; damage: number; from: Vec3 | null; plate: boolean; plateBroke: boolean; health: number }
+  | { type: 'died' }
+  | { type: 'jump' }
+  | { type: 'land'; speed: number }
+  | { type: 'footstep'; speed: number; pos: Vec3 }
+  | { type: 'slide'; on: boolean }
+  | { type: 'mantle'; height: number }
+  /** Freeze the sim for a few frames (seconds). */
+  | { type: 'hitstop'; time: number }
+  /** Camera shake, 0..1. */
+  | { type: 'shake'; amount: number }
+  | { type: 'message'; text: string };

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Fast gate: types plus the unit suite. Keep the whole thing under 10 seconds.
+npm run -s check

@@ -1,0 +1,32 @@
+import type { WeaponId } from '../core/events';
+
+/** Everything the HUD draws. The game fills one of these per frame; the HUD never touches the sim. */
+export interface HudState {
+  health: number;
+  healthMax: number;
+  regenCap: number;
+  plates: readonly number[];
+  platePoints: number;
+  spare: number;
+  /** 0 when idle. */
+  inserting: number;
+  weapon: WeaponId;
+  weaponName: string;
+  mag: number;
+  magSize: number;
+  /** -1 is unlimited. */
+  reserve: number;
+  /** 0..1 while reloading, else 0. */
+  reloading: number;
+  /** Cone radius in CSS pixels at the current FOV. */
+  spreadPx: number;
+  /** 0 hip, 1 fully aimed (crosshair fades out). */
+  aim: number;
+  /** 0..1 machete charge. */
+  charge: number;
+  tacCharge: number;
+  speed: number;
+  yaw: number;
+  kills: number;
+  fps: number;
+}

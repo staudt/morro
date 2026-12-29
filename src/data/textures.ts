@@ -1,0 +1,28 @@
+import type { Surface } from '../core/events';
+
+/**
+ * Every wall, floor and ceiling texture in public/textures, by what it is made of. The surface picks impact effects
+ * and sounds. To add one: drop the PNG in the folder and put its name here. A test keeps the two in step.
+ */
+const LIST: [Surface, string][] = [
+  ['brick', 'favela_block favela_brick brick_red brick_dark'],
+  ['concrete', `favela_blue favela_cement favela_coral favela_cream favela_concrete favela_drain favela_ochre favela_plaster
+    favela_turquoise favela_wet favela_riser favela_ceiling favela_ceiling_lamp favela_breakers favela_meter favela_fan favela_lamp
+    concrete concrete_stripe asphalt wet_asphalt sidewalk ceiling ceiling_light_panel`],
+  ['tile', `favela_basin favela_bath favela_ceramic favela_kitchen favela_mosaic favela_patio favela_red_cement favela_shower
+    favela_sink favela_star_tile favela_stove favela_terrazzo tile_white tile_subway tile_subway_floor floor_tile`],
+  ['metal', `favela_ac favela_cooler favela_door favela_gate favela_shutter favela_tin lab_panel metal_shutter hazard_stripe
+    chainlink_wall chainlink_fence door_metal door_safe door_key_red door_key_blue door_key_yellow`],
+  ['wood', `favela_boards favela_books favela_crates favela_curtains favela_flowers favela_groceries favela_laundry
+    favela_pictures favela_rafters favela_tools favela_wood_door wood_crate`],
+  ['glass', 'favela_window favela_window_lit window_glass window_broken'],
+];
+export const TEXTURES: Record<string, Surface> = Object.fromEntries(
+  LIST.flatMap(([surface, names]) => names.split(/\s+/).map((n) => [n, surface] as const)),
+);
+/** Drawn with alpha test and from both sides. */
+export const CUTOUT = new Set(['chainlink_fence', 'window_glass', 'window_broken']);
+/** Parts of these glow at night. */
+export const GLOWING = new Set(['favela_window_lit', 'favela_ceiling_lamp', 'ceiling_light_panel', 'favela_lamp']);
+/** 2048x512 panoramas, wrapping horizontally. */
+export const SKIES = ['favela_sky', 'sky_night'];
