@@ -68,7 +68,7 @@ export interface WeaponDef {
   move: number;
   /** Seconds from sprinting to being able to fire. */
   sprintOut: number;
-  /** Metres at which enemies hear a shot or swing. */
+  /** Metres at which enemies hear a shot or swing in the open. Walls take about half. */
   noise: number;
   magSize: number;
   /** Most spare rounds the player can carry. -1 is unlimited. */
@@ -140,7 +140,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     adsMove: 0.8,
     move: 1,
     sprintOut: 0.13,
-    noise: 54,
+    noise: 75,
     magSize: 6,
     reserveMax: -1,
     reserveStart: -1,
@@ -161,7 +161,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     pellets: 8,
     falloff: { near: 10, far: 40, min: 0.25 },
     range: 80,
-    spread: { hip: 2.8, ads: 1.7, move: 0.5, air: 0.8, slide: 0.3, crouch: 0.9, adsKeep: 0.3 },
+    spread: { hip: 5.5, ads: 3.6, move: 0.5, air: 0.8, slide: 0.3, crouch: 0.9, adsKeep: 0.3 },
     bloom: { perShot: 0, max: 0, recover: 1 },
     recoil: { pattern: [[8.5, -0.6]], jitter: 0.8, ads: 0.8, rise: 38, delay: 0.12, recover: 5, reset: 0.3 },
     interval: 0.85,
@@ -171,7 +171,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     adsMove: 0.72,
     move: 0.95,
     sprintOut: 0.18,
-    noise: 65,
+    noise: 100,
     magSize: 6,
     reserveMax: 48,
     reserveStart: 24,
@@ -189,8 +189,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     pellets: 1,
     falloff: { near: 20, far: 60, min: 0.45 },
     range: 110,
-    spread: { hip: 1, ads: 0.12, move: 0.9, air: 1.6, slide: 0.4, crouch: 0.75, adsKeep: 0.2 },
-    bloom: { perShot: 0.12, max: 1.3, recover: 5 },
+    spread: { hip: 1.7, ads: 0.4, move: 1.1, air: 1.6, slide: 0.4, crouch: 0.75, adsKeep: 0.2 },
+    bloom: { perShot: 0.16, max: 1.8, recover: 5 },
     recoil: {
       // Climbs, pulls right, sweeps left, then corrects to the right. About 30 degrees up over a magazine.
       pattern: [
@@ -209,7 +209,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     adsMove: 0.82,
     move: 1,
     sprintOut: 0.15,
-    noise: 43,
+    noise: 60,
     magSize: 30,
     reserveMax: 180,
     reserveStart: 120,
@@ -253,7 +253,7 @@ export const HANDLING = {
   rewind: [0, 0.02, 0.04] as readonly number[],
   graze: 0.035,
   /** Speed in m/s at which the movement spread is full. */
-  moveSpreadSpeed: 6.5,
+  moveSpreadSpeed: 8.6,
   /** Tracers shorter than this many metres aren't drawn. */
   tracerMin: 1.5,
   /** Seconds after which a dry trigger clicks again while held. */

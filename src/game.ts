@@ -5,6 +5,7 @@ import type { GameEvent } from './core/events';
 import { BrowserInput } from './core/input';
 import { FixedLoop } from './core/loop';
 import { onSettings, settings } from './core/settings';
+import type { Vec3 } from './core/math';
 import { HEALTH } from './data/health';
 import { laje } from './data/maps/laje';
 import { WEAPONS } from './data/weapons';
@@ -36,6 +37,7 @@ export class Game {
   /** Tests drive the sim by hand: no pointer lock, no automatic stepping. */
   driven = false;
   private playing = false;
+  private readonly world: CollisionWorld;
   private readonly fx: Effects;
   private readonly hud: Hud;
   private readonly menus: Menus;
@@ -55,7 +57,7 @@ export class Game {
     this.stage = new Stage(canvas);
     const map = compileMap(laje);
     if (map.errors.length) throw new Error(`Map ${laje.name}: ${map.errors.join('; ')}`);
-    const world = new CollisionWorld(map.solids);
+    const world = this.world = new CollisionWorld(map.solids);
     this.sim = new Sim(world, map.entities);
     // Recoil the player pulled down becomes part of their aim.
     this.sim.weapons.onFold = (yaw, pitch) => {
@@ -148,7 +150,7 @@ export class Game {
 
   private readonly onEvent = (e: GameEvent) => {
     const p = this.sim.player;
-    if (e.type === 'sound') this.audio.play(e.name, e);
+    if (e.type === 'sound') this.audio.play(e.name, e.pos ? { ...e, covered: this.covered(e.pos) } : e);
     if (e.type === 'hit') {
       this.actors.hit(e.actorId);
       this.audio.play(e.zone === 'head' ? 'headshot' : 'hitmarker');
@@ -166,6 +168,12 @@ export class Game {
     this.hud.handle(e, p.pos, p.yaw);
     this.fx.handle(e, this.view);
   };
+
+  /** Is there a wall between the camera and a sound? Those made on the ground are listened for a little above it. */
+  private covered(pos: Vec3) {
+    const { x, y, z } = this.rig.camera.position;
+    return !this.world.clear({ x, y, z }, { x: pos.x, y: pos.y + 0.6, z: pos.z });
+  }
 
   private render(alpha: number, dt: number) {
     const { sim, view } = this;
@@ -230,6 +238,7 @@ export class Game {
     s.yaw = p.yaw;
     s.x = p.pos.x;
     s.z = p.pos.z;
+    s.loudness = this.sim.loudness;
     s.kills = kills;
     s.wave = waves.number;
     s.foes = waves.left;

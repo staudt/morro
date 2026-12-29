@@ -1,8 +1,9 @@
 import { describe, expect, test, vi } from 'vitest';
 import type { GameEvent } from '../core/events';
-import { emptyInput } from '../core/input';
+import { emptyInput, type InputFrame } from '../core/input';
 import { v3, type Vec3 } from '../core/math';
 import { CROWD, ENEMIES, type EnemyKind } from '../data/enemies';
+import { WEAPONS } from '../data/weapons';
 import { laje } from '../data/maps/laje';
 import { compileMap } from '../world/compile';
 import { boxSolid, type ConvexSolid } from '../world/convex';
@@ -151,6 +152,27 @@ describe('awareness', () => {
     g.run(1.5);
     expect(e.unaware).toBe(false);
     expect(other.senses.awareness).not.toBe('calm');
+  });
+
+  test('running past a wall is heard, walking is not, and a shotgun brings them running from much farther', () => {
+    const wall = boxSolid(v3(-16, 0, -4), v3(14, 3, -3.5));
+    const pass = (z: number, act: Partial<InputFrame>) => {
+      const g = rig([wall]);
+      const e = g.add('possessed', 0, z, false, 0);
+      Object.assign(g.input, act);
+      g.run(0.8);
+      return e;
+    };
+    // Along the wall, 8 m from it.
+    const sideways = { yaw: -Math.PI / 2, moveY: 1 };
+    expect(pass(-9, sideways).senses.awareness).toBe('calm');
+    expect(pass(-9, { ...sideways, sprint: true }).senses.awareness).toBe('alert');
+    const g = rig([wall]);
+    const e = g.add('possessed', 0, -15.5, false, 0);
+    g.sim.noise(g.sim.player.pos, WEAPONS.shotgun.noise, true);
+    g.run(0.1);
+    expect(e.search.hurry).toBe(true);
+    expect(g.events.some((x) => x.type === 'heard')).toBe(true);
   });
 
   test('it gives up when it finds nobody', () => {

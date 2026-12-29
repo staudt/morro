@@ -21,7 +21,7 @@ export const NAV = {
   },
   climb: {
     /** Highest ledge they climb. */
-    max: 1.25,
+    max: 2.1,
     /** Metres of detour they accept rather than climbing. */
     cost: 3,
   },

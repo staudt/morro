@@ -19,6 +19,8 @@ import type { Actor, Noise, PlayerHit, SimContext } from './types';
 import { Weapons } from './weapons';
 
 export const SIM_HZ = 120;
+/** How fast `loudness` fades, per second. Slow enough to join footsteps into one level. */
+const HEARD_FADE = 2.2;
 
 /** Owns all gameplay state. Deterministic for a given seed and input sequence. */
 export class Sim implements SimContext {
@@ -40,6 +42,8 @@ export class Sim implements SimContext {
   time = 0;
   tick = 0;
   kills = 0;
+  /** How far the player can be heard right now, metres. Fades after each sound. */
+  loudness = 0;
   private freeze = 0;
   private attacks = 0;
   private nextId = 1;
@@ -71,7 +75,7 @@ export class Sim implements SimContext {
     this.waves.stop();
     this.enemies.clear();
     this.pickups.reset();
-    this.kills = 0;
+    this.kills = this.loudness = 0;
     this.noises.length = this.pending.length = 0;
     for (const e of this.entities) {
       if (e.type === 'enemy_spawn') this.enemies.spawn(e.enemy, xyz(e.at), rad(e.yaw), { hunting: false });
@@ -115,6 +119,7 @@ export class Sim implements SimContext {
     heard.length = 0;
     this.time += dt;
     this.tick++;
+    this.loudness *= Math.exp(-HEARD_FADE * dt);
     this.player.noTacSprint = this.weapons.noTacSprint;
     this.player.update(dt, this);
     this.weapons.update(dt, this);
@@ -143,6 +148,7 @@ export class Sim implements SimContext {
   get playerAlive() { return this.health.alive; }
 
   noise(pos: Vec3, radius: number, fromPlayer: boolean, known?: Vec3) {
+    if (fromPlayer) this.loudness = Math.max(this.loudness, radius);
     this.pending.push({ pos: copy3(pos), radius, fromPlayer, known: known && copy3(known) });
   }
 

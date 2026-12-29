@@ -9,16 +9,16 @@ export interface Wave {
   attackers?: number;
 }
 
-/** Each wave brings something new or more of it. After the last one it goes on with growing copies of it. */
+/** Every wave has every kind, so each can be tested from the start. After the last one it goes on with growing copies of it. */
 export const WAVE_LIST: readonly Wave[] = [
-  { foes: { possessed: 10 }, alive: 7 },
-  { foes: { possessed: 12, sprinter: 2 }, alive: 9 },
-  { foes: { possessed: 12, sprinter: 3, electrician: 1 }, alive: 10 },
-  { foes: { possessed: 11, sprinter: 5, electrician: 2 }, alive: 12, attackers: 3 },
-  { foes: { possessed: 12, sprinter: 3, electrician: 1, bruiser: 1 }, alive: 12, attackers: 3 },
-  { foes: { possessed: 16, sprinter: 6, electrician: 2 }, alive: 15, attackers: 3 },
-  { foes: { possessed: 12, sprinter: 4, electrician: 3, bruiser: 1 }, alive: 14, attackers: 3 },
-  { foes: { possessed: 16, sprinter: 6, electrician: 3, bruiser: 2 }, alive: 18, attackers: 3 },
+  { foes: { possessed: 6, sprinter: 1, electrician: 1, bruiser: 1 }, alive: 7 },
+  { foes: { possessed: 8, sprinter: 2, electrician: 1, bruiser: 1 }, alive: 9 },
+  { foes: { possessed: 10, sprinter: 3, electrician: 1, bruiser: 1 }, alive: 10 },
+  { foes: { possessed: 10, sprinter: 4, electrician: 2, bruiser: 1 }, alive: 12, attackers: 3 },
+  { foes: { possessed: 12, sprinter: 4, electrician: 2, bruiser: 1 }, alive: 13, attackers: 3 },
+  { foes: { possessed: 14, sprinter: 5, electrician: 2, bruiser: 2 }, alive: 15, attackers: 3 },
+  { foes: { possessed: 14, sprinter: 6, electrician: 3, bruiser: 2 }, alive: 16, attackers: 3 },
+  { foes: { possessed: 16, sprinter: 6, electrician: 4, bruiser: 2 }, alive: 18, attackers: 3 },
 ];
 
 export const WAVES = {

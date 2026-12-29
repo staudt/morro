@@ -26,7 +26,7 @@ export function wound(by: Enemy, enemy: Enemy, amount: number, pos: Vec3, dir: V
 }
 
 /** A blow straight ahead. The first body in the way takes it, whoever it is. 'other': somebody it wasn't meant for. */
-export function strike(e: Enemy, reach: number, width: number, push: number): 'hit' | 'guarded' | 'other' | 'none' {
+export function strike(e: Enemy, reach: number, width: number, push: number, amount = e.def.damage): 'hit' | 'guarded' | 'other' | 'none' {
   const { ctx, horde, rival } = e;
   const fx = -Math.sin(e.yaw), fz = -Math.cos(e.yaw);
   let best = reach;
@@ -57,11 +57,11 @@ export function strike(e: Enemy, reach: number, width: number, push: number): 'h
   if (enemy) {
     const dir = { x: fx, y: 0, z: fz };
     const pos = { x: enemy.pos.x - fx * 0.2, y: enemy.pos.y + 1.15, z: enemy.pos.z - fz * 0.2 };
-    wound(e, enemy, e.def.damage, pos, dir, push);
+    wound(e, enemy, amount, pos, dir, push);
     return enemy === rival ? 'hit' : 'other';
   }
   if (!player) return 'none';
-  const result = ctx.hurtPlayer({ amount: e.def.damage, from: { x: e.pos.x, y: e.pos.y + 1.3, z: e.pos.z }, kind: 'melee', push });
+  const result = ctx.hurtPlayer({ amount, from: { x: e.pos.x, y: e.pos.y + 1.3, z: e.pos.z }, kind: 'melee', push });
   if (rival) horde.slots.landed();
   return rival && result === 'hit' ? 'other' : result;
 }

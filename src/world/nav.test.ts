@@ -202,7 +202,7 @@ describe('Laje', () => {
     ['falling beside the house', v3(0.2, 2.4, 2.2), (p) => p.y < 0.1],
     ['halfway up the indoor stairs', v3(8.1, 1.5, 6.4), (p) => Math.abs(p.y - 1.5) < 0.6 && p.z > 5 && p.z < 7.5],
     ['on the edge of a mantle ledge', v3(-19.1, 1, -0.75), (p) => p.y > 0.7],
-    ['on the water tank, out of reach', v3(-6.5, 2.25, 12.5), (p) => p.y < 0.3 && Math.hypot(p.x + 6.5, p.z - 12.5) < 2],
+    ['on the kiosk, out of reach', v3(15.25, 2.75, -3.5), (p) => p.y < 0.1 && Math.hypot(p.x - 15.25, p.z + 3.5) < 3],
   ])('finds the node of a body %s', (_, feet, sensible) => {
     const node = nav.nodeAt(feet);
     expect(node).toBeGreaterThanOrEqual(0);

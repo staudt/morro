@@ -72,6 +72,9 @@ export function damageAngle(player: Vec3, yaw: number, from: Vec3): number {
 /** Health below which the screen starts to close in, and below which it beats and loses colour. */
 const HURT_FROM = 50;
 const CRITICAL = 30;
+/** Metres at which the loudness bar is full, and seconds it stays amber after an enemy heard the player. */
+const LOUDEST = 100;
+const HEARD_TIME = 1.6;
 /** Damage that draws the thickest arc. */
 const HEAVY_HIT = 35;
 
@@ -119,6 +122,7 @@ const HTML = `
 </div>
 <div class="m-toast"></div>
 <div class="m-wave"><b></b><span></span></div>
+<div class="m-loud"><i></i></div>
 <div class="m-fps"></div>
 <div class="m-speed"></div>
 <div class="m-vitals">
@@ -249,6 +253,7 @@ export class Hud {
   private dead = false;
   private readonly plates: HTMLElement[] = [];
   private gap = -1;
+  private heard = 0;
   private readonly hits: Record<'body' | 'head' | 'kill', Animation>;
   private readonly confirm: Animation;
   private readonly flash: Animation;
@@ -302,6 +307,7 @@ export class Hud {
     if (this.dead && s.health > 0) this.revive();
     this.crosshair(s, dt);
     this.wave(s);
+    this.loudness(s, dt);
     this.vitals(s);
     this.ammo(s);
     this.dying(s);
@@ -355,6 +361,8 @@ export class Hud {
         : e.type === 'pickup' ? `+${Math.round(e.amount)} ${TEXT.pickup[e.kind]}`
           : e.state === 'coming' ? TEXT.waveComing : `${TEXT.wave} ${e.number}${e.state === 'cleared' ? ` ${TEXT.waveCleared}` : ''}`;
       restart(this.toast);
+    } else if (e.type === 'heard') {
+      this.heard = HEARD_TIME;
     } else if (e.type === 'died') {
       this.dead = true;
       this.el.classList.add('dead');
@@ -439,6 +447,13 @@ export class Hud {
     if (this.changed('foes', rest > 0 ? -rest : s.foes)) {
       this.q('.m-wave span').textContent = rest > 0 ? `${TEXT.nextWave} ${rest} · ${TEXT.waveKey}` : `${s.foes} ${TEXT.foesLeft}`;
     }
+  }
+
+  /** Grows with how far the player is heard. The root brings steps and gunshots onto one scale. */
+  private loudness(s: HudState, dt: number) {
+    this.scale('loud', '.m-loud i', Math.sqrt(s.loudness / LOUDEST));
+    this.heard = Math.max(0, this.heard - dt);
+    if (this.changed('heard', this.heard > 0 ? 1 : 0)) this.q('.m-loud').classList.toggle('heard', this.heard > 0);
   }
 
   private vitals(s: HudState) {

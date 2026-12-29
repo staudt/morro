@@ -1,6 +1,6 @@
 /**
  * Player movement tuning, edited live by the debug panel. Metres, seconds and metres per second unless noted.
- * The feel to aim for: near-instant response on the ground, momentum that slides and hops keep, no speed for free.
+ * The feel to aim for: Quake's pace, near-instant response on the ground, momentum that slides and hops keep, no speed for free.
  */
 export const MOVEMENT = {
   hull: {
@@ -32,24 +32,24 @@ export const MOVEMENT = {
   },
 
   speed: {
-    walk: 4.8,
+    walk: 6.2,
     /** Walk and crouch multipliers when moving sideways and backwards. */
     strafeMul: 0.92,
     backMul: 0.85,
-    sprint: 6.6,
-    tacSprint: 8.2,
-    crouch: 2.6,
+    sprint: 8.6,
+    tacSprint: 10.4,
+    crouch: 3.2,
     /** Hard limit on the player's own speed, whatever the trick. Shoves aren't limited. */
-    cap: 10.5,
+    cap: 13.5,
   },
 
   ground: {
-    /** m/s gained per second: 40 reaches walking speed in 0.12 s. */
-    accel: 40,
+    /** m/s gained per second: 56 reaches walking speed in 0.11 s. */
+    accel: 56,
     /** Braking with no input. */
-    stop: 48,
+    stop: 60,
     /** Braking when faster than the current gait but still heading the same way, e.g. after a slide. */
-    overspeed: 14,
+    overspeed: 16,
     /** Braking of external shoves on the ground and in the air. */
     pushFriction: 22,
     pushAirFriction: 3,
@@ -67,25 +67,25 @@ export const MOVEMENT = {
 
   slide: {
     /** Starting speed, unless already faster. */
-    speed: 9,
+    speed: 11.6,
     /** Slowest ground speed that can start one without sprinting. */
-    minStart: 5.5,
+    minStart: 7,
     /** Sprinting starts one from this speed. */
-    minStartSprint: 3.8,
+    minStartSprint: 5,
     /** Below this it ends. */
-    endSpeed: 3,
-    /** Average braking on the flat over `wear` seconds: 9 to 3 m/s in 0.9 s. */
-    friction: 6.67,
+    endSpeed: 3.8,
+    /** Average braking on the flat over `wear` seconds: 11.6 to 3.8 m/s in 0.9 s. */
+    friction: 8.67,
     /** Friction grows from half to one and a half times the average over this long, so it glides, then bites. Downhill winds it back. */
     wear: 0.9,
-    /** Pull along slopes, as gravity. Slides gain speed on anything steeper than about 13 degrees. */
+    /** Pull along slopes, as gravity. Slides gain speed on anything steeper than about 17 degrees. */
     gravity: 30,
     /** Turning limit in radians per second. */
     steer: 1.1,
     /** Within this long after a slide a new one keeps the current speed instead of getting the starting speed. */
     cooldown: 0.5,
     /** Speed added when landing from a slide hop straight into the next slide. */
-    hopBoost: 0.6,
+    hopBoost: 0.8,
     /** After a slide-cancel tap, holding crouch this long crouches after all. */
     cancelHold: 0.25,
   },
@@ -106,13 +106,13 @@ export const MOVEMENT = {
 
   air: {
     /** Bends the path and brakes, m/s per second. Only adds speed up to walking speed. */
-    accel: 15,
+    accel: 20,
   },
 
   mantle: {
     /** Ledge height above the feet when starting from the ground. Also the limit above the last ground stood on. */
     min: 0.6,
-    max: 2.1,
+    max: 3.1,
     /** How far ahead a ledge is grabbed, plus the distance covered in `reachTime` at the current speed. */
     reach: 0.4,
     reachTime: 0.08,
@@ -122,15 +122,15 @@ export const MOVEMENT = {
     depth: 0.45,
     /** Duration at `min` and at `max` height. */
     timeLow: 0.22,
-    timeHigh: 0.45,
+    timeHigh: 0.75,
     /** Fraction of the time spent rising. The rest carries the body over the edge. */
     rise: 0.6,
     /** Ledges up to this height are vaulted at speed: always `timeLow`, keeping `vaultKeep` of the speed. */
     vaultMax: 1.1,
     vaultKeep: 0.95,
     /** Forward speed on top, normally and with sprint held. */
-    exitSpeed: 3,
-    exitSprint: 5,
+    exitSpeed: 4,
+    exitSprint: 6.5,
     /** Pause after one that got blocked. */
     retry: 0.3,
   },
@@ -138,18 +138,23 @@ export const MOVEMENT = {
   land: {
     /** Slowest impact that counts as a landing. */
     minSpeed: 3,
+    /** Impact of a jump on the spot. */
+    usual: 7,
   },
 
   steps: {
     /** Distance between footfalls. */
-    crouch: 1.1,
-    walk: 1.55,
-    sprint: 2.1,
-    tacSprint: 2.4,
+    crouch: 1.2,
+    walk: 1.9,
+    sprint: 2.6,
+    tacSprint: 2.9,
   },
 
-  /** How far enemies hear it. */
-  noise: { crouch: 2, walk: 8, sprint: 19, land: 11 },
+  /**
+   * How far enemies hear it, in the open. Walls take about half. Running is heard three times as far as walking, so speed
+   * is what gives the player away. `land` is for a jump on the spot and grows with the impact up to `landMost`.
+   */
+  noise: { crouch: 2, walk: 7, sprint: 22, tacSprint: 28, slide: 14, mantle: 6, land: 9, landMost: 24 },
 
   camera: {
     /** Roll in degrees at full strafe speed, and while sliding. */

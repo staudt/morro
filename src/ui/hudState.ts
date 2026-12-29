@@ -30,6 +30,8 @@ export interface HudState {
   /** Player position on the ground plane, to keep direction arcs on their world source. */
   x: number;
   z: number;
+  /** How far enemies hear the player right now, metres. */
+  loudness: number;
   kills: number;
   /** The current wave, 0 without waves, how many of it are left, and seconds until it starts while they rest. */
   wave: number;

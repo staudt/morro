@@ -1,4 +1,4 @@
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import type { GameEvent } from '../core/events';
 import { emptyInput } from '../core/input';
 import { v3 } from '../core/math';
@@ -17,16 +17,18 @@ test('a wave sends everybody in groups, ends when they are dead, and the next on
   sim.waves.start();
   const input = emptyInput();
   const total = Object.values(WAVE_LIST[0].foes).reduce((a, b) => a + b, 0);
-  let killed = 0, most = 0;
+  let most = 0;
+  // Counts those an exploding Electrician takes along, too.
+  const died = vi.spyOn(sim, 'enemyDied');
   for (let i = 0; i < 120 * 90 && sim.waves.number === 1; i++) {
     sim.step(input);
     sim.drain(note);
     most = Math.max(most, sim.enemies.alive);
     if (i % 240) continue;
     const e = sim.enemies.list.find((o) => o.alive);
-    if (e?.hurt({ amount: 999, zone: 'body', source: 'smg', pos: v3(), dir: v3(0, 0, -1), force: 0, attackId: i })) killed++;
+    e?.hurt({ amount: 999, zone: 'body', source: 'smg', pos: v3(), dir: v3(0, 0, -1), force: 0, attackId: i });
   }
-  expect(killed).toBe(total);
+  expect(died).toHaveBeenCalledTimes(total);
   expect(most).toBeLessThanOrEqual(WAVE_LIST[0].alive);
   expect(seen).toEqual(['1 coming', '1 start', '1 cleared']);
   sim.waves.start();

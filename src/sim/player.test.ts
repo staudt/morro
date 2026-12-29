@@ -82,23 +82,24 @@ class Rig {
   }
 }
 const RUN = { moveY: 1, sprint: true };
+const { walk, sprint, strafeMul, cap } = MOVEMENT.speed;
 /** Already sprinting at full speed. */
 const sprinter = (solids: ConvexSolid[] = [FLOOR], at = v3()) => {
   const r = new Rig(solids, at, RUN);
-  r.until((p) => p.speed > 6.59);
+  r.until((p) => p.speed > sprint - 0.01);
   return r;
 };
 
 describe('running', () => {
   test('reaches walking speed fast and stops crisply', () => {
     const r = new Rig([FLOOR], v3(), { moveY: 1 });
-    expect(r.until((p) => p.speed > 4.79)).toBeCloseTo(0.12, 1);
+    expect(r.until((p) => p.speed > walk - 0.01)).toBeCloseTo(0.12, 1);
     r.step(60);
-    expect(r.player.speed).toBeCloseTo(4.8, 3);
+    expect(r.player.speed).toBeCloseTo(walk, 3);
     r.input.moveY = 0;
     expect(r.until((p) => p.speed === 0)).toBeLessThan(0.15);
     r.step(30, { moveX: 1 });
-    expect(r.player.speed).toBeCloseTo(4.8 * MOVEMENT.speed.strafeMul, 3);
+    expect(r.player.speed).toBeCloseTo(walk * strafeMul, 3);
     expect(r.player.vel.x).toBeGreaterThan(4);
   });
 
@@ -112,7 +113,7 @@ describe('running', () => {
     expect(t).toBeCloseTo(2.5, 1);
     r.step(60);
     expect(r.player.sprinting).toBe(true);
-    expect(r.player.speed).toBeCloseTo(6.6, 2);
+    expect(r.player.speed).toBeCloseTo(sprint, 2);
     expect(r.until((p) => p.tacCharge === 1)).toBeCloseTo(3.5, 1);
     r.player.blockSprint = true;
     r.step();
@@ -175,7 +176,7 @@ describe('jumping', () => {
 
     const s = new Rig([FLOOR]);
     s.step(1, { jump: true }).step(60, { moveY: 1 });
-    expect(s.player.speed).toBeCloseTo(4.8, 2);
+    expect(s.player.speed).toBeCloseTo(walk, 2);
   });
 });
 
@@ -185,7 +186,7 @@ describe('sliding', () => {
     const from = r.ahead;
     r.step(1, { crouch: true });
     expect(r.player.state).toBe('slide');
-    expect(r.player.speed).toBeGreaterThan(8.8);
+    expect(r.player.speed).toBeGreaterThan(MOVEMENT.slide.speed - 0.2);
     r.step(1, { crouch: false });
     const time = r.until((p) => p.state !== 'slide');
     return { time, length: r.ahead - from };
@@ -202,8 +203,8 @@ describe('sliding', () => {
     const { time, length } = slide(r);
     expect(time).toBeGreaterThan(0.8);
     expect(time).toBeLessThan(1);
-    expect(length).toBeGreaterThan(5);
-    expect(length).toBeLessThan(7);
+    expect(length).toBeGreaterThan(6);
+    expect(length).toBeLessThan(9);
     r.step(60);
     expect(r.player.sprinting).toBe(true);
     expect(r.player.crouching).toBe(false);
@@ -229,8 +230,8 @@ describe('sliding', () => {
     const down = sprinter([slope(-20), LEDGE], v3(0, 0, 3));
     down.step(1, { crouch: true }).step(100);
     expect(down.player.state).toBe('slide');
-    expect(down.player.speed).toBeGreaterThan(9);
-    expect(down.player.speed).toBeLessThanOrEqual(10.5 + 1e-6);
+    expect(down.player.speed).toBeGreaterThan(MOVEMENT.slide.speed);
+    expect(down.player.speed).toBeLessThanOrEqual(cap + 1e-6);
     const up = sprinter([slope(20), LEDGE], v3(0, 0, 2.5));
     expect(slide(up).time).toBeLessThan(0.7);
   });
@@ -250,9 +251,9 @@ describe('sliding', () => {
     return best;
   };
   test('well timed slide hops reach the cap and never pass it, sloppy ones do not', () => {
-    expect(chain(0.05)).toBeCloseTo(10.5, 3);
-    expect(chain(0)).toBeLessThanOrEqual(10.5 + 1e-6);
-    expect(chain(0.25)).toBeLessThan(9.6);
+    expect(chain(0.05)).toBeCloseTo(cap, 3);
+    expect(chain(0)).toBeLessThanOrEqual(cap + 1e-6);
+    expect(chain(0.25)).toBeLessThan(cap - 0.9);
   });
 });
 
@@ -260,18 +261,18 @@ describe('ledges, steps and slopes', () => {
   const ledge = (h: number, ...more: ConvexSolid[]) => new Rig([FLOOR, box(-3, 0, -6, 3, h, -1), ...more], v3(), { moveY: 1 });
   /** Walks into the ledge and jumps. */
   const climb = (r: Rig) => {
-    r.step(40).step(1, { jump: true }).step(150, { jump: false });
+    r.step(40).step(1, { jump: true }).step(110, { jump: false });
     return r.player.pos.y;
   };
 
-  test('mantles 0.7 and 2.0, not 2.4', () => {
-    for (const h of [0.7, 1.2, 2]) {
+  test('mantles up to three metres, not 3.4', () => {
+    for (const h of [0.7, 1.2, 2, 3]) {
       const r = ledge(h);
       expect(climb(r)).toBeCloseTo(h, 1);
       expect(r.count('mantle')).toBe(1);
       expect(r.inside).toBe(false);
     }
-    expect(climb(ledge(2.4))).toBeCloseTo(0, 1);
+    expect(climb(ledge(3.4))).toBeCloseTo(0, 1);
   });
 
   test('needs room on top, but squeezes through a window crouched', () => {
@@ -287,7 +288,7 @@ describe('ledges, steps and slopes', () => {
     r.step(1, { jump: true }).step(1, { jump: false });
     expect(r.player.state).toBe('mantle');
     expect(r.until((p) => p.state !== 'mantle')).toBeLessThan(0.25);
-    expect(r.player.speed).toBeGreaterThan(6);
+    expect(r.player.speed).toBeGreaterThan(sprint * 0.9);
   });
 
   test('stairs cost no speed, the eye glides and walking down never leaves the ground', () => {
@@ -295,13 +296,13 @@ describe('ledges, steps and slopes', () => {
     const r = new Rig([FLOOR, ...stairs], v3(), { moveY: 1 });
     r.step(30);
     let worst = 0, slowest = 9;
-    const walk = () => {
+    const stride = () => {
       const { player: p } = r;
       slowest = Math.min(slowest, p.speed);
       worst = Math.max(worst, Math.abs(p.pos.y + p.eye - p.prevPos.y - p.prevEye));
     };
-    r.until((p) => (walk(), p.pos.y > 2.9));
-    expect(slowest).toBeGreaterThan(4.7);
+    r.until((p) => (stride(), p.pos.y > 2.9));
+    expect(slowest).toBeGreaterThan(walk - 0.1);
     // A bare step would move the camera 0.25 at once.
     expect(worst).toBeLessThan(0.08);
     r.step(30, { yaw: Math.PI, moveY: 0 }).step(1, { moveY: 1 });
@@ -312,7 +313,7 @@ describe('ledges, steps and slopes', () => {
   test('a 30 degree ramp is walkable, a 50 degree one is not', () => {
     const r = new Rig([FLOOR, extrude([[2, 0], [2 + 5.196, 3], [30, 3], [30, 0]])], v3(), { moveY: 1 });
     r.step(30);
-    r.until((p) => (expect(p.speed).toBeGreaterThan(4.6), p.pos.y > 2.9));
+    r.until((p) => (expect(p.speed).toBeGreaterThan(walk - 0.2), p.pos.y > 2.9));
     r.step(30, { yaw: Math.PI, moveY: 0 }).step(1, { moveY: 1 });
     r.until((p) => (expect(p.grounded).toBe(true), p.pos.y < 0.1));
 

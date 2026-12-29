@@ -518,10 +518,10 @@ export abstract class Enemy implements Actor {
     else this.investigate(found, Math.hypot(found.x - this.pos.x, found.z - this.pos.z));
   }
 
-  private investigate(at: Vec3, distance: number) {
+  private investigate(at: Vec3, distance: number, hurry = false) {
     const calm = this.senses.awareness === 'calm';
     this.senses.awareness = 'alert';
-    this.search.start(at, true, calm ? SEARCH.react + SEARCH.reactFar * Math.min(1, distance / SENSES.calmRange) : SEARCH.reactAgain);
+    this.search.start(at, true, calm ? SEARCH.react + SEARCH.reactFar * Math.min(1, distance / SENSES.calmRange) : SEARCH.reactAgain, hurry);
     if (this.state === 'idle') this.enter('search');
   }
 
@@ -532,13 +532,18 @@ export abstract class Enemy implements Actor {
     if (!this.senses.hears(n, this, this.ways.field)) return;
     const at = n.known ?? n.pos;
     const { search } = this;
+    const loud = n.radius >= SENSES.loud;
+    if (n.fromPlayer) this.ctx.emit({ type: 'heard' });
     if (this.senses.awareness !== 'calm') {
       // Under sustained fire, follow the first lead for a moment before switching.
       if (this.ctx.time - search.leadAt < 0.5) return;
       const same = Math.hypot(at.x - search.lead.x, at.z - search.lead.z) < SEARCH.same;
-      if (search.mode === 'go' || same) return search.follow(at);
+      if (search.mode === 'go' || same) {
+        search.hurry ||= loud;
+        return search.follow(at);
+      }
     }
-    this.investigate(at, Math.hypot(at.x - this.pos.x, at.z - this.pos.z));
+    this.investigate(at, Math.hypot(at.x - this.pos.x, at.z - this.pos.z), loud);
   }
 
   /** The player is spotted: scream, which tells the others, and attack. */
@@ -733,9 +738,9 @@ export abstract class Enemy implements Actor {
     if (charged) this.goOff(!d.attacker);
   }
 
-  /** A melee blow along the committed facing. True if it hit the target. */
-  protected strike(reach: number, width: number, push = this.def.push): boolean {
-    const result = strike(this, reach, width, push);
+  /** A melee blow along the committed facing, `power` multiplying its damage. True if it hit the target. */
+  protected strike(reach: number, width: number, push = this.def.push, power = 1): boolean {
+    const result = strike(this, reach, width, push, this.def.damage * power);
     if (result === 'guarded') this.reel();
     return result === 'guarded' || result === 'hit';
   }

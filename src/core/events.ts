@@ -35,6 +35,8 @@ export type GameEvent =
   | { type: 'died' }
   /** The player collected something. amount: how much of it they could use. */
   | { type: 'pickup'; kind: PickupKind; amount: number }
+  /** An enemy who didn't know about the player heard them. */
+  | { type: 'heard' }
   | { type: 'jump' }
   | { type: 'land'; speed: number }
   | { type: 'footstep'; speed: number; pos: Vec3 }

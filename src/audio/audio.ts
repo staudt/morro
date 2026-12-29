@@ -16,6 +16,8 @@ export interface PlayOptions {
   pos?: Vec3;
   volume?: number;
   pitch?: number;
+  /** Behind a wall: duller and quieter. */
+  covered?: boolean;
 }
 
 const MAX_VOICES = 32;
@@ -25,6 +27,9 @@ const MAX_DIST = 80;
 /** Metres where air absorption starts, and the lowpass cutoff it reaches at MAX_DIST. */
 const MUFFLE_FROM = 8;
 const MUFFLE_HZ = 1800;
+/** What a wall in between lets through: the highest frequency and the share of the level. */
+const COVERED_HZ = 1100;
+const COVERED_GAIN = 0.65;
 /** Trim after the limiter: the browser's compressor adds makeup gain of its own. */
 const OUTPUT_TRIM = 0.75;
 /** Footsteps are baked quiet for the player's own; others' need to be heard to be useful. */
@@ -202,7 +207,9 @@ export class GameAudio {
       muffle.type = 'lowpass';
       muffle.Q.value = 0.5;
       const far = clamp01((dist - MUFFLE_FROM) / (MAX_DIST - MUFFLE_FROM));
-      muffle.frequency.value = 20000 * (MUFFLE_HZ / 20000) ** far;
+      const open = 20000 * (MUFFLE_HZ / 20000) ** far;
+      muffle.frequency.value = opts.covered ? Math.min(open, COVERED_HZ) : open;
+      if (opts.covered) gain.gain.value *= COVERED_GAIN;
       const panner = ctx.createPanner();
       panner.panningModel = 'equalpower';
       panner.distanceModel = 'inverse';

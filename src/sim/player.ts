@@ -258,6 +258,7 @@ export class Player {
     this.setState('slide');
     ctx.emit({ type: 'slide', on: true });
     ctx.emit({ type: 'sound', name: 'slide' });
+    ctx.noise(this.pos, M.noise.slide, true);
   }
 
   private endSlide(ctx: SimContext) {
@@ -369,7 +370,7 @@ export class Player {
       this.dipSpeed += impact * M.eye.dipPerSpeed;
       ctx.emit({ type: 'land', speed: impact });
       ctx.emit({ type: 'sound', name: 'land', volume: clamp(impact / 12, 0.3, 1) });
-      ctx.noise(this.pos, M.noise.land, true);
+      ctx.noise(this.pos, clamp((M.noise.land * impact) / M.land.usual, M.noise.crouch, M.noise.landMost), true);
     }
     if (ctx.input.crouch && this.crouchMuted <= 0 && this.ownSpeed >= M.slide.minStart) this.startSlide(ctx, this.hopping, real);
     this.hopping = false;
@@ -748,6 +749,7 @@ export class Player {
     this.coyote = this.jumpBuffer = this.pushX = this.pushZ = 0;
     ctx.emit({ type: 'mantle', height });
     ctx.emit({ type: 'sound', name: 'mantle' });
+    ctx.noise(this.pos, M.noise.mantle, true);
     return true;
   }
 
@@ -806,7 +808,7 @@ export class Player {
       const { x, y, z } = this.pos;
       ctx.emit({ type: 'footstep', speed: own, pos: { x, y, z } });
       ctx.emit({ type: 'sound', name: fast ? 'sprint_step' : 'footstep', volume: this.crouching ? 0.25 : fast ? 1 : 0.6 });
-      ctx.noise(this.pos, this.crouching ? M.noise.crouch : fast ? M.noise.sprint : M.noise.walk, true);
+      ctx.noise(this.pos, this.crouching ? M.noise.crouch : !fast ? M.noise.walk : this.tacSprint ? M.noise.tacSprint : M.noise.sprint, true);
     }
     this.bobPhase = next % 1;
   }

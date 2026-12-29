@@ -108,7 +108,7 @@ export class Sprinter extends Enemy {
     }
     this.anim.speed = t < B.takeoff ? B.crouchRate : t < B.land ? B.flightRate : 1;
     this.dashOn(t >= B.takeoff && t < B.land ? this.dash : 0);
-    if (!this.struck && t >= LEAP) this.cut(B.leapPush);
+    if (!this.struck && t >= LEAP) this.cut(B.leapPush, B.leapDamage);
     else if (t >= B.leapEnd) this.next();
   }
 
@@ -124,10 +124,10 @@ export class Sprinter extends Enemy {
     else if (t >= B.slashEnd) this.next();
   }
 
-  private cut(push: number) {
+  private cut(push: number, power = 1) {
     this.struck = true;
     this.say('machete_swing', CROWD.bladeCue, 1.1);
-    const landed = this.strike(B.reach, B.width, push);
+    const landed = this.strike(B.reach, B.width, push, power);
     // Rolled once per attack, so dodging can't draw it out forever.
     if (this.chain < 0) this.chain = this.ctx.rng.int(...(landed ? B.chainHit : B.chainMiss));
   }

@@ -68,6 +68,7 @@
 }
 /* Nothing left to aim or count. */
 .m-hud.dead .m-center,
+.m-hud.dead .m-loud,
 .m-hud.dead .m-vitals,
 .m-hud.dead .m-ammo {
   display: none;
@@ -279,6 +280,22 @@
   font-size: 1.7em;
 }
 .m-wave span { color: var(--amber); }
+/* How far the player is heard: grows from the middle, amber once somebody did. */
+.m-loud {
+  position: absolute;
+  bottom: 3.4vh;
+  left: calc(50% - 7em);
+  width: 14em;
+  height: max(3px, 0.3em);
+  background: rgb(0 0 0 / 0.45);
+}
+.m-loud i {
+  display: block;
+  height: 100%;
+  background: var(--dim);
+  transform: scaleX(0);
+}
+.m-loud.heard i { background: var(--amber); }
 .m-fps,
 .m-speed {
   position: absolute;

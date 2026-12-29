@@ -137,26 +137,26 @@ export interface EnemyDef {
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   possessed: {
     size: 'man', girth: 1, topple: 1, kneels: false,
-    hp: 60, speed: [2.4, 3.5], searchSpeed: 0.55, wanderSpeed: 0.8, turn: 7, accel: 6,
+    hp: 60, speed: [3, 4.4], searchSpeed: 0.55, wanderSpeed: 0.8, turn: 7, accel: 6,
     damage: 12, push: 2.5, knock: 1, flinchAt: 24, tripAt: 38, hearing: 1, pitch: 1, groan: [3, 8],
     stepCue: 11, stride: 1, direct: 8, climb: 3, ring: 1.7,
   },
   sprinter: {
     size: 'man', girth: 1, topple: 1, kneels: false,
-    hp: 120, speed: [5.9, 6.5], searchSpeed: 0.5, wanderSpeed: 2.6, turn: 10, accel: 7,
-    damage: 8, push: 2, knock: 1.15, flinchAt: 20, tripAt: 38, hearing: 1.25, pitch: 1.25, groan: [4, 9],
+    hp: 120, speed: [7.6, 8.3], searchSpeed: 0.5, wanderSpeed: 2.6, turn: 10, accel: 7,
+    damage: 14, push: 3, knock: 1.15, flinchAt: 20, tripAt: 38, hearing: 1.25, pitch: 1.25, groan: [4, 9],
     stepCue: 14, stride: 1.4, direct: 14, climb: 4.5, ring: 4.5,
   },
   electrician: {
     size: 'man', girth: 1.05, topple: 1, kneels: false,
-    hp: 105, speed: [3, 3.4], searchSpeed: 0.55, wanderSpeed: 0.75, turn: 7, accel: 7,
+    hp: 105, speed: [3.7, 4.2], searchSpeed: 0.55, wanderSpeed: 0.75, turn: 7, accel: 7,
     damage: 14, push: 1.5, knock: 0.9, flinchAt: 26, tripAt: 38, hearing: 1.1, pitch: 0.9, groan: [5, 10],
     stepCue: 12, stride: 1, direct: 10, climb: 3, ring: 1.7, gun: 1.5,
   },
   // Damage and push are the kick's.
   bruiser: {
     size: 'giant', girth: 1.45, topple: 0.5, kneels: true,
-    hp: 260, speed: [2.1, 2.3], searchSpeed: 0.6, wanderSpeed: 0.8, turn: 5, accel: 5,
+    hp: 260, speed: [2.6, 2.9], searchSpeed: 0.6, wanderSpeed: 0.8, turn: 5, accel: 5,
     damage: 15, push: 11, knock: 0.25, flinchAt: 70, tripAt: 56, hearing: 0.9, pitch: 0.68, groan: [5, 11],
     stepCue: 18, stride: 0.95, direct: 12, climb: 0, ring: 6, gun: 1.05,
   },
@@ -235,6 +235,8 @@ export const SENSES = {
   /** Walls muffle sounds: the player's travel this share of their radius along the path, others in a straight line. */
   pathMuffle: 0.6,
   wallMuffle: 0.45,
+  /** Sounds that carry this far, such as gunshots, make them run there instead of walking. */
+  loud: 40,
   /** Keeps following around a corner this long after losing sight. */
   grace: 2.5,
   /** Calm again after this long without new evidence. */
@@ -394,7 +396,7 @@ export const CLAW = {
   lead: 0.65,
   /** Steps in between these times, up to this fast, to end this far from the target. */
   lungeFrom: 0.12,
-  lungeSpeed: 3,
+  lungeSpeed: 4,
   stop: 1.05,
   /** Reaches this far forward and to either side of its centre line. The arms reach 0.95 m, the player is 0.35 m thick. */
   reach: 1.5,
@@ -409,9 +411,9 @@ export const CLAW = {
 export const BLADE = {
   /** Leaps from between these distances. */
   leapFrom: 2.8,
-  leapTo: 5,
+  leapTo: 6,
   /** Playback rates: the crouch is slowed down as a warning, and so is the flight. */
-  crouchRate: 0.33,
+  crouchRate: 0.4,
   flightRate: 0.85,
   /** Clip times of leaving the ground, fixing the bearing, landing and being able to move on. */
   takeoff: 0.13,
@@ -426,33 +428,35 @@ export const BLADE = {
   /** Lands this far from where she expects the target. */
   stop: 1,
   /** Leap and slash reach forward and to either side. */
-  reach: 1.65,
-  width: 0.7,
-  leapPush: 4,
+  reach: 1.75,
+  width: 0.75,
+  /** The leap hits harder than a slash: damage multiplier and shove. */
+  leapDamage: 1.5,
+  leapPush: 5,
   /** Slashes from within this distance when it is too close to leap. */
   slashRange: 1.9,
   /** An opening slash winds up at this rate until `slashCommit` of the clip. Follow-ups run at full speed. */
-  slashRate: 0.45,
+  slashRate: 0.55,
   slashCommit: 0.12,
   slashStop: 1.1,
-  slashSpeed: 9,
+  slashSpeed: 11,
   slashEnd: 0.46,
   /** Further slashes after a hit and after a miss, at random in these ranges. */
-  chainHit: [0, 1] as readonly [number, number],
-  chainMiss: [1, 2] as readonly [number, number],
+  chainHit: [1, 2] as readonly [number, number],
+  chainMiss: [1, 3] as readonly [number, number],
   /** Follows up on targets within this distance. */
   chainReach: 3,
   /** Longest wait for a free moment before a follow-up. */
   chainWait: 0.35,
   /** The hop away: speed, share of it that goes backwards, and when it is in the air. */
-  evadeSpeed: 6.5,
+  evadeSpeed: 7.5,
   evadeBack: 0.55,
   /** Free ground the hop needs. */
   evadeRoom: 1.5,
   evadeFrom: 0.05,
   evadeTo: 0.37,
   /** Circles out of reach this long before the next attack, at this share of its speed. */
-  cooldown: [1.3, 2.4] as readonly [number, number],
+  cooldown: [0.9, 1.8] as readonly [number, number],
   circle: 0.62,
   /** Starts circling this far outside her ring. */
   ringEdge: 1.2,
@@ -486,7 +490,7 @@ export const VOLT = {
    */
   lead: [0, 0.8, 0.35] as readonly number[],
   /** The ball: m/s, radius, and how far it flies. */
-  speed: 15,
+  speed: 18,
   radius: 0.12,
   range: 70,
   /** Seconds a burst is visible, and how far it is heard by enemies. */
@@ -550,7 +554,7 @@ export const ROTARY = {
   core: 0.9 * DEG,
   wide: 4.2 * DEG,
   /** His aim follows sideways at this many m/s at the target. Strafing nearly keeps up with it, running leaves it behind. */
-  track: 4.1,
+  track: 5.2,
   /** Up and down. */
   trackUp: 5,
   /** Keeps firing at the last bearing this long after losing sight. */

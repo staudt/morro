@@ -41,6 +41,7 @@ const state = {
   healthMax: HEALTH.max,
   regenCap: HEALTH.regenCap,
   platePoints: HEALTH.platePoints,
+  loudness: num('loudness', 22),
   kills: 0,
   wave: 3,
   foes: 6,
@@ -114,7 +115,7 @@ function slider(name: string, max: number, step: number, get: () => number, set:
 }
 for (const [key, max, step] of [
   ['health', 100, 1], ['spare', 9, 1], ['inserting', 1, 0.01], ['mag', 30, 1], ['reserve', 240, 1], ['reloading', 1, 0.01],
-  ['spreadPx', 120, 1], ['aim', 1, 0.05], ['charge', 1, 0.01], ['tacCharge', 1, 0.01], ['yaw', 6.28, 0.01], ['x', 20, 0.1], ['z', 20, 0.1], ['speed', 20, 0.1],
+  ['spreadPx', 120, 1], ['aim', 1, 0.05], ['charge', 1, 0.01], ['tacCharge', 1, 0.01], ['yaw', 6.28, 0.01], ['x', 20, 0.1], ['z', 20, 0.1], ['speed', 20, 0.1], ['loudness', 100, 1],
 ] as const) {
   slider(key, max, step, () => state[key], (v) => (state[key] = v));
 }
