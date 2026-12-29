@@ -22,6 +22,12 @@ their faces, so what you see is what you hit. Overlapping floors and angled wall
 
 Collision sweeps an axis-aligned box against convex planes, as Quake does. Players, enemies, bullets and sight all use it.
 
+## Light
+
+The moon casts the only real-time shadows. Lamps are a pool of point lights given to the nearest ones. Corner darkness is
+baked into vertex colours by `mapMesh.ts`. The colour grade in `grade.ts` replaces three's tone-mapping function, so it
+runs inside every material without an extra pass.
+
 ## What came from death-grid
 
 | System | Decision |

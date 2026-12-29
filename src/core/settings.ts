@@ -6,6 +6,8 @@ const DEFAULTS = {
   /** Horizontal field of view in degrees at 16:9. */
   fov: 100,
   volume: 0.8,
+  /** Exposure of the picture. */
+  brightness: 1,
   /** Camera shake, bob, tilt and FOV kick: 0 off, 1 full. */
   motion: 1,
   /** Hold to aim and crouch, or toggle. */
@@ -15,6 +17,8 @@ const DEFAULTS = {
   look: 'crisp' as 'crisp' | 'pixel',
   quality: 'high' as 'low' | 'medium' | 'high',
   showFps: false,
+  /** Grey arcs pointing to sounds other people make. */
+  soundRing: true,
 };
 export type Settings = typeof DEFAULTS;
 

@@ -50,6 +50,8 @@ export type MapEntity =
   | { type: 'player_start'; at: V3; yaw?: number }
   /** 'plate': steel range target. 'dummy': standing Possessed body that takes damage and comes back. */
   | { type: 'target'; kind: TargetKind; at: V3; yaw?: number; /** Slides this far along its local X. */ travel?: number }
+  /** Practice gun: fires at the player while they stand inside its zone, a box centred on zone.at. */
+  | { type: 'turret'; at: V3; yaw?: number; zone: { at: V3; size: V3 } }
   | { type: 'light'; at: V3; color: string; intensity: number; radius: number; flicker?: number }
   | { type: 'enemy_spawn'; at: V3; yaw?: number; enemy?: string; group?: string }
   | { type: 'pickup'; at: V3; item: string };

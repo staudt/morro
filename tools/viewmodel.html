@@ -1,0 +1,14 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Morro viewmodels</title>
+<!-- npm run dev, then open /tools/viewmodel.html. Runs the real Weapons class in a corridor. See viewmodel.ts for the query parameters. -->
+<style>
+  html, body { margin: 0; height: 100%; background: #07080d; overflow: hidden; font: 13px/1.5 ui-monospace, Consolas, monospace; color: #c9c4ba }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100% }
+  #ui { position: fixed; left: 12px; top: 10px; text-shadow: 0 1px 2px #000; white-space: pre; pointer-events: none }
+  #x, #y { position: fixed; background: #0f08; pointer-events: none; display: none }
+  #x { left: 0; right: 0; top: 50%; height: 1px } #y { top: 0; bottom: 0; left: 50%; width: 1px }
+  .cross #x, .cross #y { display: block }
+</style>
+<div id="ui"></div><div id="x"></div><div id="y"></div>
+<script type="module" src="./viewmodel.ts"></script>

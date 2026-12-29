@@ -1,0 +1,368 @@
+/**
+ * WebAudio playback. Buffers come from synth.ts and already carry the mix, so this file only deals
+ * with space (panning, distance, reverb), voice limits and variation.
+ *
+ * voice: source -> gain -> [distance lowpass -> panner] -> bus -> danger lowpass -> limiter -> volume -> out
+ *                                                    send -> reverb -^
+ * Hit feedback, UI and the heartbeat go straight to the limiter, so they stay clear when near death.
+ */
+import type { Vec3 } from '../core/math';
+import type { SoundName } from '../data/sounds';
+import { SOUNDS } from '../data/sounds';
+import { renderAmbience, renderHeartbeat, renderImpulse, renderSound, variantCount } from './synth';
+
+export interface PlayOptions {
+  /** World position. Without it the sound plays centred on the player. */
+  pos?: Vec3;
+  volume?: number;
+  pitch?: number;
+}
+
+const MAX_VOICES = 32;
+/** Metres at which a positional sound plays at full level, and past which it stops fading. */
+const REF_DIST = 4;
+const MAX_DIST = 80;
+/** Metres where air absorption starts, and the lowpass cutoff it reaches at MAX_DIST. */
+const MUFFLE_FROM = 8;
+const MUFFLE_HZ = 1800;
+/** Trim after the limiter: the browser's compressor adds makeup gain of its own. */
+const OUTPUT_TRIM = 0.75;
+/** Footsteps are baked quiet for the player's own; others' need to be heard to be useful. */
+const POSITIONAL_STEP_BOOST = 1.8;
+const AMBIENCE_GAIN = 0.2;
+
+/** Below this the player counts as fine: no heartbeat. */
+const DANGER_SILENT = 0.05;
+/** World lowpass when open and at full danger. */
+const OPEN_HZ = 20000;
+const DYING_HZ = 900;
+/** Heart rate rises linearly from the first pair to the second. */
+const BEAT_LOW = { level: 0.2, bpm: 60 };
+const BEAT_HIGH = { level: 1, bpm: 130 };
+
+/** Reverb send per sound. Unlisted: a touch for positional sounds, none for the player's own. */
+const SEND: Partial<Record<SoundName, number>> = {
+  revolver_fire: 0.45, shotgun_fire: 0.5, smg_fire: 0.2, minigun_fire: 0.18, glass_break: 0.2,
+  target_hit: 0.25, plate_break: 0.12, electric_release: 0.2, electric_impact: 0.2,
+};
+const DEFAULT_SEND = 0.08;
+
+/** Minimum seconds between two starts of a sound; many events in one tick should not stack. */
+const DEFAULT_GAP = 0.025;
+const GAP: Partial<Record<SoundName, number>> = {
+  footstep: 0.08, sprint_step: 0.08, smg_fire: 0.04, minigun_fire: 0.03, impact_wall: 0.035, impact_flesh: 0.035,
+  hitmarker: 0.035, glass_break: 0.06, enemy_groan: 0.4, enemy_hurt: 0.08, ui_click: 0.04,
+};
+/** Most simultaneous copies of one sound. */
+const DEFAULT_COPIES = 6;
+const COPIES: Partial<Record<SoundName, number>> = { enemy_groan: 3, footstep: 8, sprint_step: 8 };
+
+const GUNS = new Set<SoundName>(['revolver_fire', 'shotgun_fire', 'smg_fire', 'minigun_fire']);
+/** Feedback the player must not miss. */
+const VITAL = new Set<SoundName>(['hitmarker', 'headshot', 'kill', 'plate_hit', 'plate_break', 'player_hurt', 'player_death']);
+/** Never muffled by danger. */
+const CLEAR = new Set<SoundName>(['hitmarker', 'headshot', 'kill', 'ui_click']);
+/** Played at exactly the requested pitch: tonal cues would sound out of tune. */
+const FIXED_PITCH = new Set<SoundName>(['hitmarker', 'headshot', 'kill', 'pickup_health', 'pickup_armor', 'ui_click']);
+
+interface Voice {
+  key: string;
+  priority: number;
+  source: AudioBufferSourceNode;
+  gain: GainNode;
+  nodes: AudioNode[];
+}
+
+const clamp01 = (x: number) => (x < 0 ? 0 : x > 1 ? 1 : x);
+
+export class GameAudio {
+  private ctx: AudioContext | null = null;
+  private bus!: GainNode;
+  private master!: GainNode;
+  private reverb!: ConvolverNode;
+  private muffler!: BiquadFilterNode;
+  private clear!: GainNode;
+  private danger = 0;
+  private nextBeat = 0;
+  private beat: AudioBufferSourceNode | null = null;
+  private beatBuffer: AudioBuffer | null = null;
+  private voices: Voice[] = [];
+  private readonly buffers = new Map<SoundName, AudioBuffer[]>();
+  private readonly lastStart = new Map<string, number>();
+  private readonly lastVariant = new Map<SoundName, number>();
+  private volume = 0.8;
+  private hidden = false;
+  private ambLevel = 0;
+  private ambGain: GainNode | null = null;
+  private readonly ear = { pos: { x: 0, y: 0, z: 0 }, forward: { x: 0, y: 0, z: -1 }, up: { x: 0, y: 1, z: 0 } };
+
+  /** Call from a user gesture. Safe to call on every click. */
+  unlock(): void {
+    if (this.ctx) {
+      if (this.ctx.state !== 'running' && !this.hidden) void this.ctx.resume();
+      return;
+    }
+    const ctx = new AudioContext({ latencyHint: 'interactive' });
+    this.ctx = ctx;
+
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -9;
+    limiter.knee.value = 6;
+    limiter.ratio.value = 12;
+    limiter.attack.value = 0.002;
+    limiter.release.value = 0.12;
+    this.master = ctx.createGain();
+    this.master.gain.value = this.volume * OUTPUT_TRIM;
+    this.bus = ctx.createGain();
+    this.muffler = ctx.createBiquadFilter();
+    this.muffler.type = 'lowpass';
+    this.muffler.Q.value = -3; // dB for lowpass: no resonant bump
+    this.muffler.frequency.value = OPEN_HZ * (DYING_HZ / OPEN_HZ) ** this.danger;
+    this.clear = ctx.createGain();
+    this.bus.connect(this.muffler).connect(limiter).connect(this.master).connect(ctx.destination);
+    this.clear.connect(limiter);
+
+    this.reverb = ctx.createConvolver();
+    const [left, right] = renderImpulse(ctx.sampleRate);
+    const impulse = ctx.createBuffer(2, left.length, ctx.sampleRate);
+    impulse.getChannelData(0).set(left);
+    impulse.getChannelData(1).set(right);
+    this.reverb.buffer = impulse;
+    this.reverb.connect(this.bus);
+
+    this.applyListener();
+    if (this.hidden) void ctx.suspend();
+    else void ctx.resume();
+    this.renderInBackground();
+  }
+
+  setVolume(v: number): void {
+    this.volume = clamp01(v);
+    if (this.ctx) this.master.gain.setTargetAtTime(this.volume * OUTPUT_TRIM, this.ctx.currentTime, 0.02);
+  }
+
+  setListener(pos: Vec3, forward: Vec3, up: Vec3): void {
+    Object.assign(this.ear.pos, pos);
+    Object.assign(this.ear.forward, forward);
+    Object.assign(this.ear.up, up);
+    this.applyListener();
+  }
+
+  play(name: SoundName, opts: PlayOptions = {}): void {
+    const ctx = this.ctx;
+    // A suspended context would queue everything and fire it at once on resume.
+    if (!ctx || this.hidden || ctx.state !== 'running') return;
+    const { pos } = opts;
+    let volume = opts.volume ?? 1;
+    if (volume <= 0) return;
+
+    let dist = 0;
+    if (pos) {
+      const e = this.ear.pos;
+      dist = Math.hypot(pos.x - e.x, pos.y - e.y, pos.z - e.z);
+      if (dist > MAX_DIST && !GUNS.has(name)) return;
+      if (name === 'footstep' || name === 'sprint_step') volume *= POSITIONAL_STEP_BOOST;
+    }
+
+    const now = ctx.currentTime;
+    // The player's own sounds and the world's are throttled apart, so enemy steps never swallow yours.
+    const key = pos ? `${name}@` : name;
+    if (now - (this.lastStart.get(key) ?? -1) < (GAP[name] ?? DEFAULT_GAP)) return;
+
+    const priority = !pos ? (GUNS.has(name) || VITAL.has(name) ? 4 : 3) : (GUNS.has(name) ? 2 : 1) - dist / (MAX_DIST * 2);
+    let copies = 0;
+    let oldest: Voice | undefined;
+    for (const v of this.voices) {
+      if (v.key !== key) continue;
+      copies++;
+      oldest ??= v;
+    }
+    if (copies >= (COPIES[name] ?? DEFAULT_COPIES)) this.stop(oldest!);
+    if (this.voices.length >= MAX_VOICES) {
+      // Lowest priority goes first; ties go to the oldest.
+      let victim = this.voices[0];
+      for (const v of this.voices) if (v.priority < victim.priority) victim = v;
+      if (victim.priority > priority) return;
+      this.stop(victim);
+    }
+    this.lastStart.set(key, now);
+
+    const source = ctx.createBufferSource();
+    source.buffer = this.pick(name);
+    const spread = FIXED_PITCH.has(name) ? 0 : GUNS.has(name) ? 0.025 : 0.06;
+    source.playbackRate.value = (opts.pitch ?? 1) * (1 + spread * (Math.random() * 2 - 1));
+    const gain = ctx.createGain();
+    gain.gain.value = volume;
+    source.connect(gain);
+    const nodes: AudioNode[] = [source, gain];
+
+    let out: AudioNode = gain;
+    if (pos) {
+      const muffle = ctx.createBiquadFilter();
+      muffle.type = 'lowpass';
+      muffle.Q.value = 0.5;
+      const far = clamp01((dist - MUFFLE_FROM) / (MAX_DIST - MUFFLE_FROM));
+      muffle.frequency.value = 20000 * (MUFFLE_HZ / 20000) ** far;
+      const panner = ctx.createPanner();
+      panner.panningModel = 'equalpower';
+      panner.distanceModel = 'inverse';
+      panner.refDistance = REF_DIST;
+      panner.maxDistance = MAX_DIST;
+      panner.rolloffFactor = 1;
+      if (panner.positionX) {
+        panner.positionX.value = pos.x;
+        panner.positionY.value = pos.y;
+        panner.positionZ.value = pos.z;
+      } else {
+        panner.setPosition(pos.x, pos.y, pos.z);
+      }
+      out = gain.connect(muffle).connect(panner);
+      nodes.push(muffle, panner);
+    }
+    out.connect(CLEAR.has(name) ? this.clear : this.bus);
+
+    const amount = SEND[name] ?? (pos ? DEFAULT_SEND : 0);
+    if (amount > 0) {
+      const send = ctx.createGain();
+      // The send bypasses the panner. It falls off slower than the direct sound, so far shots sound far.
+      const att = REF_DIST / Math.max(REF_DIST, Math.min(dist, MAX_DIST));
+      send.gain.value = amount * Math.sqrt(att);
+      gain.connect(send).connect(this.reverb);
+      nodes.push(send);
+    }
+
+    const voice: Voice = { key, priority, source, gain, nodes };
+    this.voices.push(voice);
+    source.onended = () => this.release(voice);
+    source.start();
+  }
+
+  setHidden(hidden: boolean): void {
+    this.hidden = hidden;
+    if (!this.ctx) return;
+    if (hidden) this.stopBeat();
+    if (hidden) void this.ctx.suspend();
+    else void this.ctx.resume();
+  }
+
+  /** How close to death, 0 fine to 1 nearly dead. Call every frame: it drives the heartbeat and muffles the world. */
+  setDanger(level: number): void {
+    const next = clamp01(level);
+    const ctx = this.ctx;
+    // Ignore tiny steps from regeneration, but always land exactly on the ends.
+    const changed = next !== this.danger && (Math.abs(next - this.danger) > 0.005 || next === 0 || next === 1);
+    if (changed) {
+      // Muffle quickly when hurt, clear slowly on recovery.
+      const ease = next > this.danger ? 0.1 : 0.4;
+      this.danger = next;
+      if (ctx) this.muffler.frequency.setTargetAtTime(OPEN_HZ * (DYING_HZ / OPEN_HZ) ** next, ctx.currentTime, ease);
+    }
+    if (!ctx || this.hidden || ctx.state !== 'running') return;
+    if (this.danger < DANGER_SILENT) {
+      if (this.nextBeat) this.stopBeat();
+      return;
+    }
+    const now = ctx.currentTime;
+    if (now < this.nextBeat) return;
+    const t = clamp01((this.danger - BEAT_LOW.level) / (BEAT_HIGH.level - BEAT_LOW.level));
+    this.nextBeat = now + 60 / (BEAT_LOW.bpm + (BEAT_HIGH.bpm - BEAT_LOW.bpm) * t);
+    this.beatBuffer ??= this.buffer(renderHeartbeat(ctx.sampleRate));
+    const source = ctx.createBufferSource();
+    source.buffer = this.beatBuffer;
+    const gain = ctx.createGain();
+    gain.gain.value = 0.25 + 0.75 * this.danger;
+    source.connect(gain).connect(this.clear);
+    source.onended = () => gain.disconnect();
+    source.start();
+    this.beat = source;
+  }
+
+  private stopBeat(): void {
+    this.beat?.stop();
+    this.beat = null;
+    this.nextBeat = 0;
+  }
+
+  /** Background city bed, 0..1. */
+  setAmbience(level: number): void {
+    this.ambLevel = clamp01(level);
+    const ctx = this.ctx;
+    if (!ctx) return;
+    if (!this.ambGain) {
+      if (this.ambLevel === 0) return;
+      this.ambGain = ctx.createGain();
+      this.ambGain.gain.value = 0;
+      const source = ctx.createBufferSource();
+      source.buffer = this.buffer(renderAmbience(ctx.sampleRate));
+      source.loop = true;
+      source.connect(this.ambGain).connect(this.bus);
+      source.start();
+    }
+    this.ambGain.gain.setTargetAtTime(this.ambLevel * AMBIENCE_GAIN, ctx.currentTime, 0.4);
+  }
+
+  private applyListener(): void {
+    if (!this.ctx) return;
+    const l = this.ctx.listener;
+    const { pos, forward, up } = this.ear;
+    if (l.positionX) {
+      l.positionX.value = pos.x; l.positionY.value = pos.y; l.positionZ.value = pos.z;
+      l.forwardX.value = forward.x; l.forwardY.value = forward.y; l.forwardZ.value = forward.z;
+      l.upX.value = up.x; l.upY.value = up.y; l.upZ.value = up.z;
+    } else {
+      // Firefox still has only the old setters.
+      l.setPosition(pos.x, pos.y, pos.z);
+      l.setOrientation(forward.x, forward.y, forward.z, up.x, up.y, up.z);
+    }
+  }
+
+  private buffer(data: Float32Array): AudioBuffer {
+    const buf = this.ctx!.createBuffer(1, data.length, this.ctx!.sampleRate);
+    buf.getChannelData(0).set(data);
+    return buf;
+  }
+
+  private renderVariant(name: SoundName, v: number): AudioBuffer {
+    let list = this.buffers.get(name);
+    if (!list) this.buffers.set(name, (list = []));
+    return (list[v] ??= this.buffer(renderSound(name, v, this.ctx!.sampleRate)));
+  }
+
+  /** A random variation, never the same one twice running. */
+  private pick(name: SoundName): AudioBuffer {
+    const n = variantCount(name);
+    const last = this.lastVariant.get(name) ?? -1;
+    let v = Math.floor(Math.random() * n);
+    if (n > 1 && v === last) v = (v + 1) % n;
+    this.lastVariant.set(name, v);
+    return this.renderVariant(name, v);
+  }
+
+  /** Render everything in short slices so start-up never stalls. Anything played sooner renders on demand. */
+  private renderInBackground(): void {
+    const names = [...SOUNDS].sort((a, b) => Number(GUNS.has(b)) - Number(GUNS.has(a)));
+    const jobs = names.flatMap((name) => Array.from({ length: variantCount(name) }, (_, v) => [name, v] as const));
+    let next = 0;
+    const slice = () => {
+      const until = performance.now() + 6;
+      while (next < jobs.length && performance.now() < until) this.renderVariant(...jobs[next++]);
+      if (next < jobs.length) setTimeout(slice, 16);
+    };
+    setTimeout(slice, 0);
+  }
+
+  private stop(voice: Voice): void {
+    const now = this.ctx!.currentTime;
+    voice.gain.gain.setTargetAtTime(0, now, 0.004);
+    voice.source.stop(now + 0.02);
+    // Free the slot now; the nodes disconnect when the source ends.
+    const i = this.voices.indexOf(voice);
+    if (i >= 0) this.voices.splice(i, 1);
+  }
+
+  private release(voice: Voice): void {
+    for (const n of voice.nodes) n.disconnect();
+    const i = this.voices.indexOf(voice);
+    if (i >= 0) this.voices.splice(i, 1);
+  }
+}

@@ -1,0 +1,399 @@
+import {
+  BufferGeometry, DoubleSide, Float32BufferAttribute, Group, LinearFilter, Mesh, MeshLambertMaterial, NearestFilter,
+  NearestMipmapLinearFilter, RepeatWrapping, ShaderMaterial, SphereGeometry, SRGBColorSpace, ClampToEdgeWrapping, BackSide,
+  type Texture,
+} from 'three';
+import type { Vec3 } from '../core/math';
+import { CUTOUT, GLOWING } from '../data/textures';
+import type { ConvexSolid, Face } from '../world/convex';
+
+/**
+ * Render meshes for a compiled map: faces merged by texture, world-aligned UVs and ambient occlusion baked into
+ * vertex colours.
+ */
+export interface MapMeshOptions {
+  /** Side of the square chunks that frustum culling works on, metres. */
+  chunkSize?: number;
+  /** Textures with fewer triangles than this stay in one mesh: a draw call costs more than the culling saves. */
+  minChunkTriangles?: number;
+  anisotropy?: number;
+}
+
+const DEFAULT_SCALE = 2;
+/** Faces are cut on this world grid, so lighting has vertices to work with and neighbours share their cuts. */
+const CUT = 1.5;
+/** Darkest baked vertex. */
+const AO_MIN = 0.22;
+/** How quickly blocked samples darken: 1 / this fraction blocked reaches AO_MIN. */
+const AO_GAIN = 1.9;
+const EPS = 1e-4;
+
+type Loader = (name: string) => Texture;
+
+interface Plane {
+  nx: number;
+  ny: number;
+  nz: number;
+  d: number;
+}
+
+interface Drawn extends Plane {
+  face: Face;
+  solid: number;
+}
+
+const dot = (p: Plane, v: Vec3) => p.nx * v.x + p.ny * v.y + p.nz * v.z;
+
+/** Newell's method: stable for any convex polygon. */
+function planeOf(points: Vec3[]): Plane {
+  let nx = 0;
+  let ny = 0;
+  let nz = 0;
+  for (let i = 0; i < points.length; i++) {
+    const a = points[i];
+    const b = points[(i + 1) % points.length];
+    nx += (a.y - b.y) * (a.z + b.z);
+    ny += (a.z - b.z) * (a.x + b.x);
+    nz += (a.x - b.x) * (a.y + b.y);
+  }
+  const l = Math.hypot(nx, ny, nz) || 1;
+  const p = { nx: nx / l, ny: ny / l, nz: nz / l, d: 0 };
+  p.d = dot(p, points[0]);
+  return p;
+}
+
+/** Is q (on the face's plane) inside the convex face? */
+function insideFace(f: Drawn, q: Vec3): boolean {
+  const pts = f.face.points;
+  for (let i = 0; i < pts.length; i++) {
+    const a = pts[i];
+    const b = pts[(i + 1) % pts.length];
+    const ex = b.x - a.x;
+    const ey = b.y - a.y;
+    const ez = b.z - a.z;
+    // normal x edge points into the polygon
+    const ix = f.ny * ez - f.nz * ey;
+    const iy = f.nz * ex - f.nx * ez;
+    const iz = f.nx * ey - f.ny * ex;
+    if (ix * (q.x - a.x) + iy * (q.y - a.y) + iz * (q.z - a.z) < -EPS * Math.hypot(ix, iy, iz)) return false;
+  }
+  return true;
+}
+
+const planeKey = (nx: number, ny: number, nz: number, d: number) =>
+  `${Math.round(nx * 100)},${Math.round(ny * 100)},${Math.round(nz * 100)},${Math.round(d * 100)}`;
+
+/** Removes faces pressed flat against another solid's face that covers them completely. */
+export function visibleFaces(solids: readonly ConvexSolid[]): { face: Face; solid: number }[] {
+  const all: Drawn[] = [];
+  solids.forEach((s, solid) => {
+    for (const face of s.faces) if (face.tex !== '') all.push({ ...planeOf(face.points), face, solid });
+  });
+  const byPlane = new Map<string, Drawn[]>();
+  for (const f of all) {
+    const k = planeKey(f.nx, f.ny, f.nz, f.d);
+    (byPlane.get(k) ?? byPlane.set(k, []).get(k)!).push(f);
+  }
+  return all.filter((f) => !byPlane.get(planeKey(-f.nx, -f.ny, -f.nz, -f.d))?.some((o) =>
+    o.solid !== f.solid && !CUTOUT.has(o.face.tex) && f.face.points.every((p) => insideFace(o, p))));
+}
+
+/** Point-in-solid lookup over a coarse hash, for the occlusion samples. */
+function occluder(solids: readonly ConvexSolid[]) {
+  const CELL = 2;
+  const cells = new Map<number, Plane[][]>();
+  const key = (x: number, y: number, z: number) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
+  for (const s of solids) {
+    if (s.collide === false || s.faces.some((f) => CUTOUT.has(f.tex))) continue;
+    const planes = s.faces.map((f) => planeOf(f.points));
+    const pts = s.faces.flatMap((f) => f.points);
+    const range = (get: (p: Vec3) => number) => {
+      const v = pts.map(get);
+      return [Math.floor(Math.min(...v) / CELL), Math.floor(Math.max(...v) / CELL)];
+    };
+    const [x0, x1] = range((p) => p.x);
+    const [y0, y1] = range((p) => p.y);
+    const [z0, z1] = range((p) => p.z);
+    for (let x = x0; x <= x1; x++) {
+      for (let y = y0; y <= y1; y++) {
+        for (let z = z0; z <= z1; z++) {
+          const k = key(x, y, z);
+          (cells.get(k) ?? cells.set(k, []).get(k)!).push(planes);
+        }
+      }
+    }
+  }
+  return (x: number, y: number, z: number) => {
+    const list = cells.get(key(Math.floor(x / CELL), Math.floor(y / CELL), Math.floor(z / CELL)));
+    return !!list?.some((planes) => planes.every((p) => p.nx * x + p.ny * y + p.nz * z - p.d < -EPS));
+  };
+}
+
+/** Sample offsets in a face's own space (two tangents, then the normal). */
+const SAMPLES: [number, number, number][] = (() => {
+  const out: [number, number, number][] = [];
+  const ring = (count: number, elevation: number, turn: number, distances: number[]) => {
+    for (let i = 0; i < count; i++) {
+      const a = ((i + turn) / count) * 2 * Math.PI;
+      const e = (elevation * Math.PI) / 180;
+      for (const r of distances) out.push([Math.cos(a) * Math.cos(e) * r, Math.sin(a) * Math.cos(e) * r, Math.sin(e) * r]);
+    }
+  };
+  ring(8, 20, 0.5, [0.25, 0.7]);
+  ring(6, 50, 0.25, [0.5, 1.2]);
+  ring(3, 80, 0.1, [0.8, 1.8]);
+  return out;
+})();
+
+/** Right and up directions of a face's texture. Vertical faces keep V upright; floors and ceilings are world x/z. */
+function uvAxes(n: Plane): [Vec3, Vec3] {
+  if (Math.abs(n.ny) > 0.999) return [{ x: 1, y: 0, z: 0 }, { x: 0, y: 0, z: n.ny > 0 ? -1 : 1 }];
+  const l = Math.hypot(n.nx, n.nz);
+  const u = { x: n.nz / l, y: 0, z: -n.nx / l };
+  const v = { x: n.ny * u.z - n.nz * u.y, y: n.nz * u.x - n.nx * u.z, z: n.nx * u.y - n.ny * u.x };
+  return [u, v];
+}
+
+const along = (a: Vec3, p: Vec3) => a.x * p.x + a.y * p.y + a.z * p.z;
+
+/** Cuts a convex polygon along the world grid. */
+function cut(points: Vec3[]): Vec3[][] {
+  let pieces = [points];
+  for (const axis of ['x', 'y', 'z'] as const) {
+    const values = points.map((p) => p[axis]);
+    const hi = Math.max(...values);
+    for (let at = (Math.floor(Math.min(...values) / CUT) + 1) * CUT; at < hi - 0.01; at += CUT) {
+      pieces = pieces.flatMap((poly) => {
+        const below: Vec3[] = [];
+        const above: Vec3[] = [];
+        for (let i = 0; i < poly.length; i++) {
+          const a = poly[i];
+          const b = poly[(i + 1) % poly.length];
+          const da = a[axis] - at;
+          const db = b[axis] - at;
+          if (da <= EPS) below.push(a);
+          if (da >= -EPS) above.push(a);
+          if ((da < -EPS && db > EPS) || (da > EPS && db < -EPS)) {
+            const t = da / (da - db);
+            const m = { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, z: a.z + (b.z - a.z) * t };
+            below.push(m);
+            above.push(m);
+          }
+        }
+        return [below, above].filter((p) => p.length >= 3);
+      });
+    }
+  }
+  return pieces;
+}
+
+interface Bucket {
+  position: number[];
+  normal: number[];
+  uv: number[];
+  color: number[];
+}
+
+interface Piece {
+  plane: Plane;
+  points: Vec3[];
+  uvs: number[];
+  ao: number[];
+}
+
+function pixelArt(t: Texture, anisotropy: number) {
+  t.magFilter = NearestFilter;
+  t.minFilter = NearestMipmapLinearFilter;
+  t.anisotropy = anisotropy;
+  t.colorSpace = SRGBColorSpace;
+  t.wrapS = t.wrapT = RepeatWrapping;
+  // A texture still loading is uploaded with these settings anyway.
+  if (t.image) t.needsUpdate = true;
+  return t;
+}
+
+function material(name: string, loadTexture: Loader, anisotropy: number) {
+  const map = pixelArt(loadTexture(name), anisotropy);
+  const m = new MeshLambertMaterial({ map, vertexColors: true });
+  if (CUTOUT.has(name)) {
+    m.alphaTest = 0.5;
+    m.side = DoubleSide;
+  }
+  if (GLOWING.has(name)) {
+    m.emissive.set(0xffffff);
+    m.emissiveMap = map;
+    m.emissiveIntensity = 0.9;
+    // Only the bright parts of the picture are lamps and lit glass; the wall around them must stay dark.
+    m.onBeforeCompile = (shader) => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+        vec3 glow = texture2D( emissiveMap, vEmissiveMapUv ).rgb;
+        totalEmissiveRadiance *= glow * smoothstep( 0.12, 0.55, dot( glow, vec3( 0.3, 0.6, 0.1 ) ) );`);
+    };
+    m.customProgramCacheKey = () => 'map-glow';
+  }
+  return m;
+}
+
+export function buildMapMeshes(solids: readonly ConvexSolid[], loadTexture: Loader, opts: MapMeshOptions = {}): Group {
+  const { chunkSize = 24, minChunkTriangles = 2000, anisotropy = 8 } = opts;
+  const solidAt = occluder(solids);
+  const aoCache = new Map<string, number>();
+
+  /** Openness at a vertex, looking out from the face. */
+  const occlusion = (p: Vec3, n: Plane, centre: Vec3) => {
+    // A vertex buried under another block (a floor running under a wall) samples from the nearest open point inwards.
+    let { x, y, z } = p;
+    for (const t of [0.02, 0.2, 0.4, 0.6, 0.8, 1]) {
+      x = p.x + (centre.x - p.x) * t + n.nx * 0.02;
+      y = p.y + (centre.y - p.y) * t + n.ny * 0.02;
+      z = p.z + (centre.z - p.z) * t + n.nz * 0.02;
+      if (!solidAt(x, y, z)) break;
+    }
+    const key = `${x.toFixed(2)},${y.toFixed(2)},${z.toFixed(2)},${n.nx.toFixed(1)},${n.ny.toFixed(1)},${n.nz.toFixed(1)}`;
+    let ao = aoCache.get(key);
+    if (ao === undefined) {
+      const [u, v] = uvAxes(n);
+      let blocked = 0;
+      for (const [a, b, c] of SAMPLES) {
+        if (solidAt(x + u.x * a + v.x * b + n.nx * c, y + u.y * a + v.y * b + n.ny * c, z + u.z * a + v.z * b + n.nz * c)) blocked++;
+      }
+      ao = 1 - (1 - AO_MIN) * Math.min(1, (blocked / SAMPLES.length) * AO_GAIN);
+      aoCache.set(key, ao);
+    }
+    return ao;
+  };
+
+  const byTexture = new Map<string, Piece[]>();
+  for (const { face } of visibleFaces(solids)) {
+    const plane = planeOf(face.points);
+    const scale = face.scale ?? DEFAULT_SCALE;
+    const [u, v] = uvAxes(plane);
+    // A square face exactly one repeat across is a picture (door, window, crate side): fit it instead of world-aligning.
+    const us = face.points.map((p) => along(u, p));
+    const vs = face.points.map((p) => along(v, p));
+    const u0 = Math.min(...us);
+    const v0 = Math.min(...vs);
+    const fit = Math.abs(Math.max(...us) - u0 - scale) < 1e-3 && Math.abs(Math.max(...vs) - v0 - scale) < 1e-3;
+    let list = byTexture.get(face.tex);
+    if (!list) byTexture.set(face.tex, (list = []));
+    for (const points of cut(face.points)) {
+      const centre = { x: 0, y: 0, z: 0 };
+      for (const p of points) {
+        centre.x += p.x / points.length;
+        centre.y += p.y / points.length;
+        centre.z += p.z / points.length;
+      }
+      list.push({
+        plane,
+        points,
+        uvs: points.flatMap((p) => [(along(u, p) - (fit ? u0 : 0)) / scale, (along(v, p) - (fit ? v0 : 0)) / scale]),
+        ao: points.map((p) => occlusion(p, plane, centre)),
+      });
+    }
+  }
+
+  const group = new Group();
+  group.name = 'map';
+  let minX = Infinity;
+  let minZ = Infinity;
+  for (const s of solids) {
+    for (const f of s.faces) {
+      for (const p of f.points) {
+        minX = Math.min(minX, p.x);
+        minZ = Math.min(minZ, p.z);
+      }
+    }
+  }
+  for (const [tex, pieces] of byTexture) {
+    const triangles = pieces.reduce((n, p) => n + p.points.length - 2, 0);
+    const buckets = new Map<string, Bucket>();
+    for (const piece of pieces) {
+      const chunk = triangles < minChunkTriangles ? 'all'
+        : `${Math.floor((piece.points[0].x + piece.points[1].x + piece.points[2].x - 3 * minX) / 3 / chunkSize)}:${
+          Math.floor((piece.points[0].z + piece.points[1].z + piece.points[2].z - 3 * minZ) / 3 / chunkSize)}`;
+      let b = buckets.get(chunk);
+      if (!b) buckets.set(chunk, (b = { position: [], normal: [], uv: [], color: [] }));
+      for (let i = 1; i + 1 < piece.points.length; i++) {
+        for (const k of [0, i, i + 1]) {
+          const p = piece.points[k];
+          b.position.push(p.x, p.y, p.z);
+          b.normal.push(piece.plane.nx, piece.plane.ny, piece.plane.nz);
+          b.uv.push(piece.uvs[k * 2], piece.uvs[k * 2 + 1]);
+          b.color.push(piece.ao[k], piece.ao[k], piece.ao[k]);
+        }
+      }
+    }
+    const m = material(tex, loadTexture, anisotropy);
+    for (const [chunk, b] of buckets) {
+      const g = new BufferGeometry();
+      g.setAttribute('position', new Float32BufferAttribute(b.position, 3));
+      g.setAttribute('normal', new Float32BufferAttribute(b.normal, 3));
+      g.setAttribute('uv', new Float32BufferAttribute(b.uv, 2));
+      g.setAttribute('color', new Float32BufferAttribute(b.color, 3));
+      g.computeBoundingSphere();
+      const mesh = new Mesh(g, m);
+      mesh.name = `map:${tex}:${chunk}`;
+      mesh.castShadow = mesh.receiveShadow = true;
+      mesh.matrixAutoUpdate = false;
+      group.add(mesh);
+    }
+  }
+  return group;
+}
+
+/**
+ * The night panorama on a dome that stays centred on the camera. The picture wraps once around the horizon;
+ * above and below it the sky fades into the average colour of its top and bottom rows.
+ */
+export function buildSky(name: string, loadTexture: Loader): Mesh {
+  const map = loadTexture(name);
+  map.colorSpace = SRGBColorSpace;
+  map.magFilter = NearestFilter;
+  // No mipmaps: they would draw a line where the angle wraps around.
+  map.minFilter = LinearFilter;
+  map.generateMipmaps = false;
+  map.wrapS = RepeatWrapping;
+  map.wrapT = ClampToEdgeWrapping;
+  if (map.image) map.needsUpdate = true;
+
+  const material = new ShaderMaterial({
+    uniforms: { map: { value: map } },
+    side: BackSide,
+    depthWrite: false,
+    vertexShader: `
+      varying vec3 dir;
+      void main() {
+        dir = position;
+        // Rotation only, so the sky never gets closer; z = w puts it behind everything.
+        gl_Position = (projectionMatrix * vec4(mat3(viewMatrix) * position, 1.0)).xyww;
+      }`,
+    fragmentShader: `
+      uniform sampler2D map;
+      varying vec3 dir;
+      // The panorama is 4:1, so once around it is a quarter turn tall (in units of the dome's radius).
+      const float HEIGHT = 1.5708;
+      const float BOTTOM = -0.22;
+      vec3 rowColour(float v) {
+        vec3 sum = vec3(0.0);
+        for (int i = 0; i < 16; i++) sum += texture2D(map, vec2((float(i) + 0.5) / 16.0, v)).rgb;
+        return sum / 16.0;
+      }
+      void main() {
+        float u = atan(dir.x, -dir.z) / 6.2831853;
+        float v = (dir.y / max(length(dir.xz), 1e-4) - BOTTOM) / HEIGHT;
+        vec3 c = texture2D(map, vec2(u, clamp(v, 0.002, 0.998))).rgb;
+        if (v > 0.85) c = mix(c, rowColour(0.998), smoothstep(0.85, 1.15, v));
+        if (v < 0.08) c = mix(c, rowColour(0.002), smoothstep(0.08, -0.12, v));
+        // The painted sky is far bluer than anything lit by it. Muted here, so the texture stays as drawn.
+        c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.6) * 0.75;
+        gl_FragColor = vec4(c, 1.0);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+  const sky = new Mesh(new SphereGeometry(100, 32, 16), material);
+  sky.name = 'sky';
+  sky.frustumCulled = false;
+  sky.renderOrder = -1;
+  return sky;
+}

@@ -12,8 +12,11 @@ export type DamageSource = WeaponId | 'kick' | 'enemy' | 'fall';
  * Positions are plain copies in world space, never live vectors.
  */
 export type GameEvent =
-  /** Any one-shot sound. Without pos it plays on the player, centred. */
-  | { type: 'sound'; name: SoundName; pos?: Vec3; volume?: number; pitch?: number }
+  /**
+   * Any one-shot sound. Without pos it plays on the player, centred. `cue`: somebody other than the player made it, so the HUD
+   * points to it on the awareness ring. The value is how far it carries, in metres.
+   */
+  | { type: 'sound'; name: SoundName; pos?: Vec3; volume?: number; pitch?: number; cue?: number }
   /** The player's gun went off: muzzle flash, light, camera kick. */
   | { type: 'shot'; weapon: WeaponId; dir: Vec3 }
   /** Bullet path. Player tracers start at the viewmodel muzzle, so `from` is only the eye for them. */

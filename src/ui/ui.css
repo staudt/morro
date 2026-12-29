@@ -1,0 +1,564 @@
+.m-hud,
+.m-menus {
+  --amber: #ffb347;
+  --red: #ff3b30;
+  --ink: #f1ece2;
+  --dim: #b4ada0;
+  --panel: rgb(10 9 8 / 0.62);
+  --display: 'Bahnschrift Condensed', 'Bahnschrift SemiBold Condensed', 'Arial Narrow', Impact, 'Roboto Condensed', sans-serif;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  color: var(--ink);
+  font-family: var(--display);
+  font-stretch: condensed;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.1;
+  user-select: none;
+}
+.m-hud *,
+.m-menus * {
+  box-sizing: border-box;
+}
+
+/* ---- HUD ---------------------------------------------------------------- */
+
+.m-hud {
+  /* The one size everything scales from: 13px at 720p, 35px at 4K. */
+  font-size: clamp(13px, 1.6vh, 40px);
+  /* Keeps the corners near the eye on ultrawide screens. */
+  --edge: max(2.6vh, calc((100% - 200vh) / 2));
+  z-index: 10;
+  pointer-events: none;
+  text-shadow: 0 0 0.3em #000, 0 0 0.12em #000, 0.06em 0.08em 0 #000;
+}
+.m-hud i,
+.m-hud em {
+  display: block;
+  font-style: normal;
+}
+.m-hud svg {
+  position: absolute;
+  overflow: visible;
+  fill: none;
+}
+
+.m-vignette {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+}
+.m-drain {
+  display: none;
+  opacity: 1;
+  /* The centre keeps its colour, to aim by. */
+  -webkit-mask-image: radial-gradient(ellipse at center, transparent 18%, #000 62%);
+  mask-image: radial-gradient(ellipse at center, transparent 18%, #000 62%);
+}
+.m-low {
+  background: radial-gradient(ellipse at center, transparent 46%, rgb(120 0 0 / 0.55) 78%, rgb(70 0 0 / 0.9) 100%);
+  transition: opacity 0.15s linear;
+}
+.m-critical {
+  background: radial-gradient(ellipse at center, transparent 34%, rgb(45 0 0 / 0.6) 66%, rgb(16 0 0 / 0.96) 100%);
+  transition: opacity 0.15s linear;
+}
+.m-heart > div {
+  background: radial-gradient(ellipse at center, transparent 36%, rgb(150 0 0 / 0.6) 72%, rgb(120 0 0 / 0.85) 100%);
+}
+/* Nothing left to aim or count. */
+.m-hud.dead .m-center,
+.m-hud.dead .m-vitals,
+.m-hud.dead .m-ammo {
+  display: none;
+}
+.m-death.red {
+  background: rgb(80 0 0 / 0.55);
+}
+.m-death.black {
+  background: radial-gradient(ellipse at center, transparent 18%, rgb(20 0 0 / 0.75) 55%, #000 92%);
+}
+.m-flash {
+  background: radial-gradient(ellipse at center, transparent 42%, rgb(220 10 0 / 0.68) 100%);
+}
+.m-flash.plate {
+  background: radial-gradient(ellipse at center, transparent 55%, rgb(120 180 255 / 0.5) 100%);
+}
+.m-flash.plate.broke {
+  background: radial-gradient(ellipse at center, transparent 38%, rgb(190 220 255 / 0.75) 100%);
+}
+
+.m-arcs,
+.m-noises,
+.m-center {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+}
+.m-arc,
+.m-noise {
+  position: absolute;
+  opacity: 0;
+}
+.m-arc {
+  width: 46vmin;
+  height: 46vmin;
+  margin: -23vmin;
+}
+/* Well outside the damage arcs, so the two read as separate things. */
+.m-noise {
+  width: 70vmin;
+  height: 70vmin;
+  margin: -35vmin;
+}
+.m-arc svg,
+.m-noise svg {
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.m-arc path {
+  stroke: var(--red);
+  stroke-width: var(--w);
+}
+.m-arc path.o {
+  stroke: rgb(0 0 0 / 0.7);
+  stroke-width: calc(var(--w) + 1.4px);
+}
+.m-arc path.halo {
+  stroke: rgb(255 30 20 / 0.28);
+  stroke-width: calc(var(--w) * 2.4);
+}
+.m-noise path {
+  stroke: #cfd4d9;
+  stroke-width: var(--w);
+}
+.m-noise path.o {
+  stroke: rgb(0 0 0 / 0.35);
+  stroke-width: calc(var(--w) + 0.7px);
+}
+.m-noise path.halo {
+  stroke: rgb(207 212 217 / 0.2);
+  stroke-width: calc(var(--w) * 3.5);
+}
+.m-cross i {
+  --len: 0.65em;
+  --thick: max(2px, 0.15em);
+  position: absolute;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.8);
+}
+.m-cross .t,
+.m-cross .b {
+  left: calc(var(--thick) / -2);
+  width: var(--thick);
+  height: var(--len);
+}
+.m-cross .l,
+.m-cross .r {
+  top: calc(var(--thick) / -2);
+  width: var(--len);
+  height: var(--thick);
+}
+.m-cross .t { bottom: 0; transform: translateY(calc(var(--gap, 0px) * -1)); }
+.m-cross .b { top: 0; transform: translateY(var(--gap, 0px)); }
+.m-cross .l { right: 0; transform: translateX(calc(var(--gap, 0px) * -1)); }
+.m-cross .r { left: 0; transform: translateX(var(--gap, 0px)); }
+.m-dot {
+  position: absolute;
+  left: -2px;
+  top: -2px;
+  width: 4px;
+  height: 4px;
+  background: var(--ink);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.8);
+}
+.m-ring {
+  left: -300px;
+  top: -300px;
+  width: 600px;
+  height: 600px;
+}
+.m-ring circle { stroke: var(--ink); stroke-width: 2; }
+.m-ring circle.o { stroke: rgb(0 0 0 / 0.65); stroke-width: 4; }
+.m-hud[data-weapon='shotgun'] .m-cross,
+.m-hud[data-weapon='machete'] .m-cross,
+.m-hud:not([data-weapon='shotgun']) .m-ring {
+  display: none;
+}
+.m-charge {
+  left: -2em;
+  top: -2em;
+  width: 4em;
+  height: 4em;
+  opacity: 0;
+}
+.m-charge circle {
+  stroke: var(--ink);
+  stroke-width: 3.5;
+  stroke-dasharray: 100;
+  stroke-dashoffset: inherit;
+  filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000);
+}
+.m-charge.full circle { stroke: var(--amber); }
+
+.m-hud .m-hit {
+  left: -2.2em;
+  top: -2.2em;
+  width: 4.4em;
+  height: 4.4em;
+  opacity: 0;
+}
+.m-hit path { stroke: #fff; stroke-width: 2.6; }
+.m-hit path.o { stroke: rgb(0 0 0 / 0.75); stroke-width: 4.4; stroke-linecap: square; }
+.m-hud .m-hit.head { left: -2.8em; top: -2.8em; width: 5.6em; height: 5.6em; }
+.m-hit.head .i { stroke: #ffd21f; stroke-width: 3.4; }
+.m-hit.head .o { stroke-width: 5.8; }
+.m-hud .m-hit.kill { left: -3.3em; top: -3.3em; width: 6.6em; height: 6.6em; }
+.m-hit.kill .i { stroke: var(--red); stroke-width: 4.6; }
+.m-hit.kill .o { stroke-width: 7.2; }
+
+.m-tac {
+  position: absolute;
+  left: -2.5em;
+  top: 3.4em;
+  width: 5em;
+  height: max(2px, 0.18em);
+  background: rgb(0 0 0 / 0.65);
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.m-tac i {
+  height: 100%;
+  background: var(--ink);
+  transform-origin: left;
+}
+.m-prompt {
+  position: absolute;
+  top: 4.4em;
+  transform: translateX(-50%);
+  color: var(--amber);
+  font-size: 1.35em;
+  letter-spacing: 0.16em;
+  white-space: nowrap;
+}
+.m-prompt.empty { color: var(--red); }
+.m-confirm {
+  position: absolute;
+  top: 7em;
+  font-size: 1.15em;
+  letter-spacing: 0.3em;
+  white-space: nowrap;
+  opacity: 0;
+}
+.m-confirm.head { color: var(--amber); }
+
+.m-toast {
+  position: absolute;
+  top: 9vh;
+  left: 50%;
+  max-width: 80%;
+  width: max-content;
+  padding: 0.35em 1em;
+  background: var(--panel);
+  border-left: 0.25em solid var(--amber);
+  font-size: 1.4em;
+  letter-spacing: 0.08em;
+  text-align: center;
+  opacity: 0;
+}
+.m-fps,
+.m-speed {
+  position: absolute;
+  top: 1.6vh;
+  right: var(--edge);
+  color: var(--dim);
+}
+.m-speed {
+  top: auto;
+  bottom: 22vh;
+  left: var(--edge);
+  right: auto;
+  font-size: 1.3em;
+}
+
+.m-vitals,
+.m-ammo {
+  position: absolute;
+  bottom: 3vh;
+}
+.m-vitals {
+  left: var(--edge);
+  width: 22em;
+}
+.m-bar {
+  position: relative;
+  background: rgb(10 9 8 / 0.75);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.8);
+}
+.m-bar i {
+  height: 100%;
+  background: var(--amber);
+  transform-origin: left;
+}
+.m-insert {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  margin: 0 0 0.45em 4.4em;
+  color: var(--amber);
+  letter-spacing: 0.2em;
+  opacity: 0;
+}
+.m-insert .m-bar {
+  flex: 1;
+  height: 0.35em;
+}
+.m-platerow {
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  margin-left: 4.4em;
+}
+.m-plates {
+  flex: 1;
+  display: flex;
+  gap: 0.3em;
+}
+.m-plates div {
+  flex: 1;
+  height: 0.7em;
+  background: rgb(10 9 8 / 0.75);
+  outline: 1px solid rgb(241 236 226 / 0.35);
+}
+.m-plates i {
+  height: 100%;
+  background: #cfe0f5;
+  transform-origin: left;
+}
+.m-spare {
+  display: flex;
+  align-items: center;
+  gap: 0.3em;
+  min-width: 2.6em;
+  font-size: 1.2em;
+}
+.m-spare i {
+  width: 0.7em;
+  height: 0.9em;
+  background: #cfe0f5;
+  clip-path: polygon(0 0, 30% 0, 50% 20%, 70% 0, 100% 0, 100% 75%, 75% 100%, 25% 100%, 0 75%);
+}
+.m-spare.none { opacity: 0.4; }
+.m-healthrow {
+  display: flex;
+  align-items: center;
+  gap: 0.4em;
+  margin-top: 0.35em;
+}
+.m-hp {
+  width: 1.6em;
+  font-size: 2.5em;
+  font-weight: 700;
+  line-height: 1;
+  text-align: right;
+  margin-right: 0.04em;
+}
+.m-health {
+  position: relative;
+  flex: 1;
+  margin-right: 3.4em;
+}
+.m-health .m-bar { height: 0.95em; }
+.m-health .m-bar i { background: var(--ink); }
+.m-health em {
+  position: absolute;
+  top: -0.2em;
+  bottom: -0.2em;
+  width: max(2px, 0.18em);
+  margin-left: -1px;
+  background: var(--amber);
+  box-shadow: 0 0 0 1px #000;
+}
+.m-vitals.low .m-hp { color: var(--red); }
+.m-vitals.low .m-health .m-bar i { background: var(--red); }
+
+.m-ammo {
+  right: var(--edge);
+  width: 14em;
+  text-align: right;
+}
+.m-weapon {
+  color: var(--ink);
+  font-size: 1.25em;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+}
+.m-count b {
+  font-size: 4.6em;
+  font-weight: 700;
+  line-height: 1;
+}
+.m-count span {
+  display: inline-block;
+  min-width: 2em;
+  margin-left: 0.3em;
+  color: #ddd6c8;
+  font-size: 1.8em;
+}
+.m-count.amber b { color: var(--amber); }
+.m-count.red b { color: var(--red); }
+.m-hud[data-weapon='machete'] .m-count { visibility: hidden; }
+.m-reload {
+  height: 0.35em;
+  margin-top: 0.3em;
+  opacity: 0;
+}
+
+/* ---- Menus -------------------------------------------------------------- */
+
+.m-menus {
+  font-size: clamp(14px, 1.9vh, 42px);
+  z-index: 20;
+  display: flex;
+  background: rgb(6 5 4 / 0.3);
+}
+.m-menus[hidden],
+.m-view[hidden] {
+  display: none;
+}
+.m-panel {
+  width: min(100%, 34em);
+  height: 100%;
+  margin-left: max(0px, calc((100% - 200vh) / 2));
+  overflow: auto;
+  padding: 3.5vh 2.4em;
+  background: rgb(11 10 9 / 0.86);
+  border-right: 0.2em solid var(--amber);
+}
+.m-view {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5em;
+  min-height: 100%;
+  justify-content: center;
+}
+.m-menus header p {
+  margin: 0.7em 0 0;
+  color: var(--dim);
+  font-size: 1.15em;
+  letter-spacing: 0.08em;
+}
+.m-wordmark {
+  display: block;
+  width: 100%;
+  fill: var(--ink);
+}
+.m-menus h2 {
+  margin: 0;
+  font-size: 3.2em;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+.m-menus nav {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4em;
+}
+.m-menus button {
+  padding: 0.4em 0.8em;
+  border: 1px solid rgb(241 236 226 / 0.28);
+  border-radius: 0;
+  background: transparent;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1.35em;
+  letter-spacing: 0.16em;
+  text-align: left;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+.m-menus button.primary {
+  border-color: var(--amber);
+  color: var(--amber);
+}
+.m-menus button:hover,
+.m-menus button:focus-visible {
+  border-color: var(--amber);
+  background: var(--amber);
+  color: #15100a;
+  outline: none;
+}
+.m-controls h3 {
+  margin: 0 0 0.5em;
+  color: var(--amber);
+  font-size: 1em;
+  letter-spacing: 0.24em;
+  text-transform: uppercase;
+}
+.m-controls dl {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  column-gap: 1.6em;
+  margin: 0;
+}
+.m-controls dl div {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.6em;
+  padding: 0.22em 0;
+  border-bottom: 1px solid rgb(241 236 226 / 0.12);
+}
+.m-controls dt { color: var(--dim); }
+.m-controls dd { margin: 0; white-space: nowrap; }
+
+.m-settings label {
+  display: grid;
+  grid-template-columns: 11em 1fr 3.4em;
+  align-items: center;
+  gap: 0.8em;
+  min-height: 2.15em;
+  padding: 0 0.3em;
+  border-bottom: 1px solid rgb(241 236 226 / 0.12);
+  font-size: 1.05em;
+}
+.m-settings label:focus-within { background: rgb(255 179 71 / 0.12); }
+.m-settings input,
+.m-settings select {
+  margin: 0;
+  accent-color: var(--amber);
+}
+.m-settings input[type='range'] { width: 100%; }
+.m-settings input[type='checkbox'] {
+  justify-self: start;
+  width: 1.15em;
+  height: 1.15em;
+}
+.m-settings select {
+  grid-column: 2 / 4;
+  padding: 0.15em 0.4em;
+  border: 1px solid rgb(241 236 226 / 0.3);
+  border-radius: 0;
+  background: #15120f;
+  color: var(--ink);
+  font: inherit;
+}
+.m-settings :focus-visible { outline: 2px solid var(--amber); outline-offset: 2px; }
+.m-settings output { text-align: right; }
+
+/* Carries on from the HUD's death fade, and stands in for it if the HUD is hidden. */
+.m-menus[data-screen='dead'] {
+  justify-content: center;
+  align-items: center;
+  background: radial-gradient(ellipse at center, rgb(70 0 0 / 0.45) 20%, rgb(20 0 0 / 0.82) 60%, #000 96%);
+}
+.m-menus[data-screen='dead'] .m-panel {
+  width: min(100%, 30em);
+  height: auto;
+  margin: 0;
+  border-right: 0;
+  border-top: 0.2em solid var(--red);
+  text-align: center;
+}
+.m-menus[data-screen='dead'] h2 { color: var(--red); }
+.m-menus[data-screen='dead'] button { text-align: center; }

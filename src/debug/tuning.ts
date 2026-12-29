@@ -1,0 +1,85 @@
+import { HEALTH } from '../data/health';
+import { MOVEMENT } from '../data/movement';
+import { TURRET } from '../data/targets';
+import { WEAPONS } from '../data/weapons';
+
+type Tree = Record<string, unknown>;
+const ROOTS: Record<string, Tree> = { movement: MOVEMENT as unknown as Tree, weapons: WEAPONS as unknown as Tree, health: HEALTH, turret: TURRET };
+
+/** F2 panel that edits the gameplay numbers live. Copy gives a list of the changes to paste into a message. */
+export function installTuning(release: () => void) {
+  let panel: HTMLElement | null = null;
+  const changed = new Map<string, [number, number]>();
+
+  const build = () => {
+    const box = document.createElement('div');
+    box.style.cssText = `position:fixed;z-index:50;top:0;right:0;bottom:0;width:340px;overflow:auto;box-sizing:border-box;padding:12px;
+      background:#0b0c12f2;color:#d8d2c4;font:12px/1.5 Consolas,monospace;border-left:2px solid #ffb347`;
+    const button = (label: string, act: (b: HTMLButtonElement) => void) => {
+      const b = document.createElement('button');
+      b.textContent = label;
+      b.style.cssText = 'font:inherit;margin:0 6px 8px 0;padding:3px 10px;background:#ffb347;border:0;cursor:pointer';
+      b.onclick = () => act(b);
+      box.append(b);
+    };
+    button('Copy changes', async (b) => {
+      const text = [...changed].map(([path, [was, now]]) => `${path}: ${was} -> ${now}`).join('\n') || 'No changes';
+      await navigator.clipboard.writeText(text);
+      b.textContent = 'Copied';
+    });
+    button('Close (F2)', toggle);
+    const note = document.createElement('div');
+    note.textContent = 'Changes apply at once and are lost on reload.';
+    box.append(note);
+    for (const [name, tree] of Object.entries(ROOTS)) walk(box, name, tree, name);
+    return box;
+  };
+
+  const walk = (into: HTMLElement, label: string, tree: Tree, path: string) => {
+    const group = document.createElement('details');
+    const title = document.createElement('summary');
+    title.textContent = label;
+    title.style.cssText = 'cursor:pointer;color:#ffb347;margin-top:4px';
+    group.style.paddingLeft = '8px';
+    group.append(title);
+    for (const [key, value] of Object.entries(tree)) {
+      const at = `${path}.${key}`;
+      if (typeof value === 'number' && Number.isFinite(value)) {
+        const row = document.createElement('label');
+        row.style.cssText = 'display:flex;justify-content:space-between;gap:8px;padding-left:12px';
+        const input = document.createElement('input');
+        input.type = 'number';
+        input.step = 'any';
+        input.value = String(value);
+        input.style.cssText = 'width:90px;font:inherit;background:#1b1d27;color:#fff;border:1px solid #444';
+        const was = changed.get(at)?.[0] ?? value;
+        input.oninput = () => {
+          const now = input.valueAsNumber;
+          if (!Number.isFinite(now)) return;
+          tree[key] = now;
+          if (now === was) changed.delete(at);
+          else changed.set(at, [was, now]);
+        };
+        row.append(key, input);
+        group.append(row);
+      } else if (value && typeof value === 'object') walk(group, key, value as Tree, at);
+    }
+    into.append(group);
+  };
+
+  const toggle = () => {
+    if (panel) {
+      panel.remove();
+      panel = null;
+      return;
+    }
+    release();
+    panel = build();
+    document.body.append(panel);
+  };
+  addEventListener('keydown', (e) => {
+    if (e.code !== 'F2') return;
+    e.preventDefault();
+    toggle();
+  });
+}

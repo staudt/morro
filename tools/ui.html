@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Morro UI bench</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0d0d12; }
+    canvas { position: fixed; inset: 0; width: 100%; height: 100%; }
+    #bench { position: fixed; z-index: 30; top: 8px; left: 8px; max-height: calc(100% - 16px); overflow: auto;
+      padding: 6px 8px; background: #000c; color: #ccc; font: 12px monospace; }
+    #bench label { display: flex; justify-content: space-between; gap: 8px; }
+    #bench button { margin: 2px 2px 0 0; font: inherit; }
+  </style>
+</head>
+<body>
+  <canvas></canvas>
+  <div id="ui"></div>
+  <details id="bench" open><summary>bench</summary></details>
+  <script type="module" src="./ui.ts"></script>
+</body>
+</html>

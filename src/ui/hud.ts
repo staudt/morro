@@ -1,0 +1,498 @@
+import './ui.css';
+import type { GameEvent } from '../core/events';
+import { clamp, damp, wrapAngle, type Vec3 } from '../core/math';
+import { settings } from '../core/settings';
+import type { HudState } from './hudState';
+
+/** Every UI string, menus included, so Portuguese can be added in one place. */
+export const TEXT = {
+  fps: 'FPS',
+  speedUnit: 'm/s',
+  plating: 'PLATE',
+  reload: 'RELOAD',
+  noAmmo: 'NO AMMO',
+  kill: 'KILL',
+  headshotKill: 'HEADSHOT',
+  title: 'MORRO',
+  subtitle: 'Night on the hill. Something got out.',
+  play: 'Play',
+  paused: 'Paused',
+  resume: 'Resume',
+  restart: 'Restart',
+  dead: 'You died',
+  deadText: 'The hill keeps what it takes.',
+  settings: 'Settings',
+  back: 'Back',
+  reset: 'Reset to defaults',
+  controls: 'Controls',
+  controlList: [
+    ['Move', 'W A S D'], ['Aim / Fire', 'Mouse / LMB'], ['Aim down sights', 'RMB'], ['Tactical sprint', 'Shift'],
+    ['Jump / Mantle', 'Space'], ['Crouch / Slide', 'C / Ctrl'], ['Reload', 'R'], ['Machete', 'V'],
+    ['Kick', 'E'], ['Insert plate', 'X'], ['Use', 'F'], ['Inspect', 'I'],
+    ['Weapons', '1–4 / Wheel'], ['Pause', 'Esc'],
+  ],
+  sensitivity: 'Sensitivity',
+  adsSensitivity: 'ADS sensitivity',
+  invertY: 'Invert Y',
+  fov: 'Field of view',
+  volume: 'Volume',
+  brightness: 'Brightness',
+  motion: 'Camera motion',
+  toggleAds: 'Toggle aim',
+  toggleCrouch: 'Toggle crouch',
+  look: 'Look',
+  lookOptions: { crisp: 'Crisp', pixel: 'Pixel' },
+  quality: 'Quality',
+  qualityOptions: { low: 'Low', medium: 'Medium', high: 'High' },
+  showFps: 'Show FPS',
+  soundRing: 'Sound direction ring',
+};
+
+/** Screen angle of a damage source: radians clockwise from straight ahead. */
+export function damageAngle(player: Vec3, yaw: number, from: Vec3): number {
+  const dx = from.x - player.x;
+  const dz = from.z - player.z;
+  const s = Math.sin(yaw);
+  const c = Math.cos(yaw);
+  return wrapAngle(Math.atan2(dx * c - dz * s, -dx * s - dz * c));
+}
+
+/** Health below which the screen starts to close in, and below which it beats and loses colour. */
+const HURT_FROM = 50;
+const CRITICAL = 30;
+/** Damage that draws the thickest arc. */
+const HEAVY_HIT = 35;
+
+/** One family of direction arcs: red for damage, grey for sounds. */
+interface ArcStyle {
+  className: string;
+  count: number;
+  /** Seconds on screen, and how many of them are spent fading. */
+  time: number;
+  fade: number;
+  /** A new source within this angle (radians) refreshes an arc instead of adding one. */
+  merge: number;
+  /** Half the arc's length, degrees. */
+  span: number;
+  /** Stroke width in viewBox units at strength 0 and 1, and opacity likewise. */
+  width: [number, number];
+  opacity: [number, number];
+}
+const DAMAGE: ArcStyle = { className: 'm-arc', count: 6, time: 1.3, fade: 0.6, merge: 0.4, span: 23, width: [3.4, 7], opacity: [0.95, 1] };
+const SOUND: ArcStyle = { className: 'm-noise', count: 8, time: 0.8, fade: 0.8, merge: 0.35, span: 13, width: [0.6, 2.4], opacity: [0.4, 0.85] };
+
+const HTML = `
+<div class="m-vignette m-drain"></div>
+<div class="m-vignette m-low"></div>
+<div class="m-vignette m-critical"></div>
+<div class="m-vignette m-heart"><div class="m-vignette"></div></div>
+<div class="m-vignette m-flash"></div>
+<div class="m-vignette m-death red"></div>
+<div class="m-vignette m-death black"></div>
+<div class="m-noises"></div>
+<div class="m-arcs"></div>
+<div class="m-center">
+  <div class="m-cross">
+    <i class="m-tick t"></i><i class="m-tick b"></i><i class="m-tick l"></i><i class="m-tick r"></i>
+  </div>
+  <svg class="m-ring" viewBox="-300 -300 600 600"><circle class="o"/><circle class="i"/></svg>
+  <svg class="m-charge" viewBox="-30 -30 60 60"><circle r="22" pathLength="100" transform="rotate(-90)"/></svg>
+  <i class="m-dot"></i>
+  ${['body', 'head', 'kill'].map((k) => `<svg class="m-hit ${k}" viewBox="-20 -20 40 40">
+    <path class="o" d="M-13-13-6-6M13-13 6-6M-13 13-6 6M13 13 6 6"/>
+    <path class="i" d="M-13-13-6-6M13-13 6-6M-13 13-6 6M13 13 6 6"/></svg>`).join('')}
+  <div class="m-tac"><i></i></div>
+  <div class="m-prompt"></div>
+  <div class="m-confirm"></div>
+</div>
+<div class="m-toast"></div>
+<div class="m-fps"></div>
+<div class="m-speed"></div>
+<div class="m-vitals">
+  <div class="m-insert"><span>${TEXT.plating}</span><div class="m-bar"><i></i></div></div>
+  <div class="m-platerow"><div class="m-plates"></div><div class="m-spare"><i></i><b></b></div></div>
+  <div class="m-healthrow">
+    <b class="m-hp"></b>
+    <div class="m-health"><div class="m-bar"><i></i></div><em></em></div>
+  </div>
+</div>
+<div class="m-ammo">
+  <div class="m-weapon"></div>
+  <div class="m-count"><b></b><span></span></div>
+  <div class="m-reload m-bar"><i></i></div>
+</div>`;
+
+/** A CSS animation that can be restarted at any rate without forcing a style recalculation. */
+function anim(el: Element, frames: Keyframe[], duration: number): Animation {
+  return new Animation(new KeyframeEffect(el, frames, { duration, easing: 'ease-out' }), document.timeline);
+}
+function restart(a: Animation) {
+  a.cancel();
+  a.play();
+}
+
+interface Arc {
+  el: HTMLElement;
+  /** World position of the source. */
+  x: number;
+  z: number;
+  time: number;
+  strength: number;
+  angle: number;
+  alpha: number;
+}
+
+/** A pool of arcs that stay pointed at world positions while the player turns and moves. */
+class ArcRing {
+  private readonly arcs: Arc[] = [];
+  private readonly player = { x: 0, y: 0, z: 0 };
+  private readonly source = { x: 0, y: 0, z: 0 };
+  private yaw = 0;
+
+  constructor(parent: HTMLElement, private readonly style: ArcStyle) {
+    const a = (style.span * Math.PI) / 180;
+    const x = (44 * Math.sin(a)).toFixed(2);
+    const y = (-44 * Math.cos(a)).toFixed(2);
+    const d = `M-${x} ${y}A44 44 0 0 1 ${x} ${y}`;
+    for (let i = 0; i < style.count; i++) {
+      const el = parent.appendChild(document.createElement('div'));
+      el.className = style.className;
+      el.innerHTML = `<svg viewBox="-50 -50 100 100"><path class="halo" d="${d}"/><path class="o" d="${d}"/><path class="i" d="${d}"/></svg>`;
+      this.arcs.push({ el, x: 0, z: 0, time: 0, strength: 0, angle: 0, alpha: 0 });
+    }
+  }
+
+  follow(x: number, z: number, yaw: number) {
+    this.player.x = x;
+    this.player.z = z;
+    this.yaw = yaw;
+  }
+
+  add(from: Vec3, strength: number) {
+    const angle = this.angleTo(from.x, from.z);
+    let arc = this.arcs.find((a) => a.time > 0 && Math.abs(wrapAngle(this.angleTo(a.x, a.z) - angle)) < this.style.merge);
+    if (arc) strength = Math.max(strength, arc.strength * this.remaining(arc));
+    // With the pool full, the faintest arc makes way.
+    else arc = this.arcs.reduce((a, b) => (this.weight(b) < this.weight(a) ? b : a));
+    arc.x = from.x;
+    arc.z = from.z;
+    arc.time = this.style.time;
+    arc.strength = strength;
+    const [lo, hi] = this.style.width;
+    arc.el.style.setProperty('--w', `${(lo + (hi - lo) * strength).toFixed(2)}px`);
+    arc.alpha = -1;
+    this.draw(arc);
+  }
+
+  update(dt: number) {
+    for (const a of this.arcs) {
+      if (a.time <= 0) continue;
+      a.time = Math.max(0, a.time - dt);
+      this.draw(a);
+    }
+  }
+
+  clear() {
+    for (const a of this.arcs) {
+      a.time = 0;
+      this.draw(a);
+    }
+  }
+
+  private angleTo(x: number, z: number) {
+    this.source.x = x;
+    this.source.z = z;
+    return damageAngle(this.player, this.yaw, this.source);
+  }
+
+  private remaining(a: Arc) {
+    return Math.min(1, a.time / this.style.fade);
+  }
+
+  private weight(a: Arc) {
+    return this.remaining(a) * (0.2 + a.strength);
+  }
+
+  private draw(a: Arc) {
+    const [lo, hi] = this.style.opacity;
+    const alpha = Math.round(this.remaining(a) * (lo + (hi - lo) * a.strength) * 50) / 50;
+    if (alpha !== a.alpha) a.el.style.opacity = String((a.alpha = alpha));
+    if (a.time <= 0) return;
+    const angle = Math.round(this.angleTo(a.x, a.z) * 100) / 100;
+    if (angle !== a.angle) a.el.style.transform = `rotate(${(a.angle = angle)}rad)`;
+  }
+}
+
+export class Hud {
+  showSpeed = false;
+  private readonly el = document.createElement('div');
+  /** Last value written per DOM property, so unchanged frames touch nothing. */
+  private readonly cache = new Map<string, number | string>();
+  private readonly damage: ArcRing;
+  private readonly noises: ArcRing;
+  private readonly kick: Animation[];
+  private readonly heart: Animation;
+  private readonly death: Animation[];
+  private dead = false;
+  private readonly plates: HTMLElement[] = [];
+  private gap = -1;
+  private readonly hits: Record<'body' | 'head' | 'kill', Animation>;
+  private readonly confirm: Animation;
+  private readonly flash: Animation;
+  private readonly toast: Animation;
+
+  constructor(root: HTMLElement) {
+    this.el.className = 'm-hud';
+    this.el.innerHTML = HTML;
+    root.appendChild(this.el);
+    this.damage = new ArcRing(this.q('.m-arcs'), DAMAGE);
+    this.noises = new ArcRing(this.q('.m-noises'), SOUND);
+    const hit = (kind: string, from: number, to: number, ms: number) => anim(this.q(`.m-hit.${kind}`), [
+      { opacity: 1, transform: `scale(${from})` },
+      { opacity: 1, transform: 'scale(1)', offset: 0.45 },
+      { opacity: 0, transform: `scale(${to})` },
+    ], ms);
+    this.hits = { body: hit('body', 1.25, 0.95, 180), head: hit('head', 1.6, 1, 260), kill: hit('kill', 2.2, 1.15, 450) };
+    this.confirm = anim(this.q('.m-confirm'), [
+      { opacity: 0, transform: 'translate(-50%, 0.5em)' },
+      { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.1 },
+      { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.75 },
+      { opacity: 0, transform: 'translate(-50%, 0)' },
+    ], 900);
+    this.flash = anim(this.q('.m-flash'), [{ opacity: 1 }, { opacity: 0.85, offset: 0.25 }, { opacity: 0 }], 380);
+    this.kick = ['.m-cross', '.m-ring'].map((sel) => anim(this.q(sel), [{ transform: 'scale(1.5)' }, { transform: 'scale(1)' }], 180));
+    // Two thumps and a rest.
+    this.heart = anim(this.q('.m-heart > div'), [
+      { opacity: 0 }, { opacity: 1, offset: 0.08 }, { opacity: 0.25, offset: 0.2 },
+      { opacity: 0.75, offset: 0.3 }, { opacity: 0, offset: 0.6 }, { opacity: 0 },
+    ], 1100);
+    this.heart.effect!.updateTiming({ iterations: Infinity, easing: 'linear' });
+    const fade = (sel: string, delay: number, duration: number) => {
+      const a = anim(this.q(sel), [{ opacity: 0 }, { opacity: 1 }], duration);
+      a.effect!.updateTiming({ delay, fill: 'both' });
+      return a;
+    };
+    this.death = [fade('.m-death.red', 0, 250), fade('.m-death.black', 150, 900)];
+    this.toast = anim(this.q('.m-toast'), [
+      { opacity: 0, transform: 'translate(-50%, -0.6em)' },
+      { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.07 },
+      { opacity: 1, transform: 'translate(-50%, 0)', offset: 0.85 },
+      { opacity: 0, transform: 'translate(-50%, 0)' },
+    ], 2600);
+  }
+
+  setVisible(v: boolean) {
+    this.el.style.display = v ? '' : 'none';
+  }
+
+  update(s: HudState, dt: number) {
+    if (this.dead && s.health > 0) this.revive();
+    this.crosshair(s, dt);
+    this.vitals(s);
+    this.ammo(s);
+    this.dying(s);
+
+    for (const ring of [this.damage, this.noises]) {
+      ring.follow(s.x, s.z, s.yaw);
+      ring.update(dt);
+    }
+    if (this.changed('soundRing', settings.soundRing ? 1 : 0)) this.q('.m-noises').hidden = !settings.soundRing;
+
+    const fps = settings.showFps ? Math.round(s.fps) : -1;
+    if (this.changed('fps', fps)) this.q('.m-fps').textContent = fps < 0 ? '' : `${fps} ${TEXT.fps}`;
+    const speed = this.showSpeed ? Math.round(s.speed * 10) : -1;
+    if (this.changed('speed', speed)) this.q('.m-speed').textContent = speed < 0 ? '' : `${(speed / 10).toFixed(1)} ${TEXT.speedUnit}`;
+  }
+
+  handle(e: GameEvent, playerPos: Vec3, playerYaw: number) {
+    if (e.type === 'hit') {
+      const kind = e.killed ? 'kill' : e.zone === 'head' ? 'head' : 'body';
+      const { body, head, kill } = this.hits;
+      // Trailing pellets must not wipe the kill marker of the same blast.
+      if (kind !== 'kill' && kill.playState === 'running' && Number(kill.currentTime) < 150) return;
+      body.cancel();
+      head.cancel();
+      kill.cancel();
+      this.hits[kind].play();
+      if (e.killed) {
+        const el = this.q('.m-confirm');
+        el.textContent = e.zone === 'head' ? TEXT.headshotKill : TEXT.kill;
+        el.classList.toggle('head', e.zone === 'head');
+        restart(this.confirm);
+      }
+    } else if (e.type === 'hurt') {
+      const el = this.q('.m-flash');
+      el.classList.toggle('plate', e.plate);
+      el.classList.toggle('broke', e.plateBroke);
+      restart(this.flash);
+      this.kick.forEach(restart);
+      if (e.from) {
+        this.damage.follow(playerPos.x, playerPos.z, playerYaw);
+        this.damage.add(e.from, clamp(e.damage / HEAVY_HIT, 0, 1));
+      }
+    } else if (e.type === 'sound') {
+      if (!settings.soundRing || !e.cue || !e.pos) return;
+      const near = 1 - Math.hypot(e.pos.x - playerPos.x, e.pos.z - playerPos.z) / e.cue;
+      if (near <= 0) return;
+      this.noises.follow(playerPos.x, playerPos.z, playerYaw);
+      this.noises.add(e.pos, near);
+    } else if (e.type === 'message') {
+      this.q('.m-toast').textContent = e.text;
+      restart(this.toast);
+    } else if (e.type === 'died') {
+      this.dead = true;
+      this.el.classList.add('dead');
+      this.damage.clear();
+      this.noises.clear();
+      this.heart.cancel();
+      this.death.forEach(restart);
+    }
+  }
+
+  private revive() {
+    this.dead = false;
+    this.el.classList.remove('dead');
+    for (const a of this.death) a.cancel();
+    this.cache.delete('beat');
+  }
+
+  /** The screen closes in as health drops, and opens again as it comes back. */
+  private dying(s: HudState) {
+    const hp = Math.round(clamp(s.health, 0, s.healthMax));
+    if (this.changed('wounds', hp)) {
+      const hurt = clamp((HURT_FROM - hp) / HURT_FROM, 0, 1);
+      const critical = clamp((CRITICAL - hp) / (CRITICAL - 5), 0, 1);
+      const under = hp < CRITICAL;
+      this.q('.m-low').style.opacity = String(Math.min(1, hurt * 1.8));
+      this.q('.m-critical').style.opacity = String(under ? 0.45 + 0.55 * critical : 0);
+      this.q('.m-heart').style.opacity = String(under ? 0.55 + 0.45 * critical : 0);
+      const drain = this.q('.m-drain');
+      // Removed entirely while healthy, so the filter costs nothing in normal play.
+      drain.style.display = under ? 'block' : 'none';
+      drain.style.backdropFilter = under ? `saturate(${(0.55 - 0.45 * critical).toFixed(2)})` : '';
+    }
+    const beating = hp < CRITICAL && !this.dead ? 1 : 0;
+    if (this.changed('beat', beating)) {
+      if (beating) this.heart.play();
+      else this.heart.cancel();
+    }
+    // 55 beats a minute at the threshold, about 130 near death. Stepped so the rate is not rewritten constantly.
+    const rate = Math.round((1 + 1.4 * clamp((CRITICAL - hp) / CRITICAL, 0, 1)) * 10) / 10;
+    if (beating && this.changed('rate', rate)) this.heart.updatePlaybackRate(rate);
+  }
+
+  private crosshair(s: HudState, dt: number) {
+    const melee = s.weapon === 'machete';
+    if (this.changed('weaponId', s.weapon)) this.el.dataset.weapon = s.weapon;
+
+    this.gap = this.gap < 0 ? s.spreadPx : damp(this.gap, s.spreadPx, 35, dt);
+    const gap = Math.round(this.gap * 2) / 2;
+    if (this.changed('gap', gap)) {
+      this.q('.m-cross').style.setProperty('--gap', `${gap}px`);
+      const r = String(Math.max(6, gap));
+      for (const c of this.q('.m-ring').children) c.setAttribute('r', r);
+    }
+
+    const alpha = melee ? 1 : Math.round(Math.max(0, 1 - s.aim * 1.6) * 20) / 20;
+    if (this.changed('crossAlpha', alpha)) {
+      for (const sel of ['.m-cross', '.m-ring', '.m-dot']) this.q(sel).style.opacity = String(alpha);
+    }
+
+    const charge = melee ? Math.round(s.charge * 100) : 0;
+    if (this.changed('charge', charge)) {
+      const el = this.q('.m-charge');
+      el.style.opacity = charge ? '1' : '0';
+      el.style.strokeDashoffset = String(100 - charge);
+      el.classList.toggle('full', charge >= 100);
+    }
+
+    const tac = Math.round(s.tacCharge * 100);
+    if (this.changed('tac', tac)) {
+      const el = this.q('.m-tac');
+      el.style.opacity = tac < 100 ? '1' : '0';
+      (el.firstElementChild as HTMLElement).style.transform = `scaleX(${tac / 100})`;
+    }
+  }
+
+  private vitals(s: HudState) {
+    const hp = Math.max(0, Math.ceil(s.health));
+    if (this.changed('hp', hp)) {
+      this.q('.m-hp').textContent = String(hp);
+      this.q('.m-vitals').classList.toggle('low', hp < CRITICAL);
+    }
+    this.scale('health', '.m-health .m-bar i', s.health / s.healthMax);
+    const cap = Math.round((s.regenCap / s.healthMax) * 1000) / 10;
+    if (this.changed('cap', cap)) this.q('.m-health em').style.left = `${cap}%`;
+
+    if (this.plates.length !== s.plates.length) {
+      const box = this.q('.m-plates');
+      box.textContent = '';
+      this.plates.length = 0;
+      for (let i = 0; i < s.plates.length; i++) {
+        const seg = box.appendChild(document.createElement('div'));
+        this.plates.push(seg.appendChild(document.createElement('i')));
+        this.cache.delete(PLATE_KEYS[i]);
+      }
+    }
+    for (let i = 0; i < s.plates.length; i++) {
+      const v = Math.round(Math.min(1, Math.max(0, s.plates[i] / s.platePoints)) * 100);
+      if (this.changed(PLATE_KEYS[i], v)) this.plates[i].style.transform = `scaleX(${v / 100})`;
+    }
+
+    if (this.changed('spare', s.spare)) {
+      this.q('.m-spare b').textContent = String(s.spare);
+      this.q('.m-spare').classList.toggle('none', s.spare === 0);
+    }
+    const inserting = s.inserting > 0 ? 1 : 0;
+    if (this.changed('inserting', inserting)) this.q('.m-insert').style.opacity = String(inserting);
+    this.scale('insert', '.m-insert .m-bar i', s.inserting);
+  }
+
+  private ammo(s: HudState) {
+    const melee = s.weapon === 'machete';
+    if (this.changed('weaponName', s.weaponName)) this.q('.m-weapon').textContent = s.weaponName;
+
+    const red = !melee && s.mag <= Math.max(1, Math.floor(s.magSize * 0.15));
+    const amber = !melee && !red && s.mag <= Math.ceil(s.magSize * 0.34);
+    const level = red ? 'red' : amber ? 'amber' : '';
+    if (this.changed('level', level)) this.q('.m-count').className = `m-count ${level}`;
+    if (this.changed('mag', s.mag)) this.q('.m-count b').textContent = String(s.mag);
+    if (this.changed('reserve', s.reserve)) this.q('.m-count span').textContent = s.reserve < 0 ? '∞' : String(s.reserve);
+
+    const reloading = s.reloading > 0 ? 1 : 0;
+    if (this.changed('reloading', reloading)) this.q('.m-reload').style.opacity = String(reloading);
+    this.scale('reload', '.m-reload i', s.reloading);
+
+    let prompt = '';
+    if (!melee && !reloading) {
+      if (s.mag === 0 && s.reserve === 0) prompt = TEXT.noAmmo;
+      else if (red && s.reserve !== 0 && s.mag < s.magSize) prompt = TEXT.reload;
+    }
+    if (this.changed('prompt', prompt)) {
+      const el = this.q('.m-prompt');
+      el.textContent = prompt;
+      el.classList.toggle('empty', s.mag === 0);
+    }
+  }
+
+  private scale(key: string, sel: string, v: number) {
+    const q = Math.round(Math.min(1, Math.max(0, v)) * 500) / 500;
+    if (this.changed(key, q)) this.q(sel).style.transform = `scaleX(${q})`;
+  }
+
+  private changed(key: string, v: number | string) {
+    if (this.cache.get(key) === v) return false;
+    this.cache.set(key, v);
+    return true;
+  }
+
+  private readonly found = new Map<string, HTMLElement>();
+  private q(sel: string): HTMLElement {
+    let el = this.found.get(sel);
+    if (!el) this.found.set(sel, (el = this.el.querySelector<HTMLElement>(sel)!));
+    return el;
+  }
+}
+
+/** Prebuilt so the per-frame plate loop builds no strings. */
+const PLATE_KEYS = Array.from({ length: 8 }, (_, i) => `plate${i}`);

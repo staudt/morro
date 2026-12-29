@@ -37,6 +37,7 @@ export class BrowserInput {
   private readonly down = new Set<string>();
   private readonly held = new Set<Button>();
   private readonly tapped = new Set<Button>();
+  private readonly toggled = new Set<Button>();
   /** Multiplies mouse movement, set by the game while aiming down sights. */
   aimScale = 1;
 
@@ -77,6 +78,12 @@ export class BrowserInput {
   }
 
   private press(b: Button) {
+    // Toggles: a second press releases. Jumping or sprinting stands you up.
+    if ((b === 'ads' && settings.toggleAds) || (b === 'crouch' && settings.toggleCrouch)) {
+      if (this.toggled.delete(b)) return;
+      this.toggled.add(b);
+    }
+    if (b === 'jump' || b === 'sprint') this.toggled.delete('crouch');
     this.held.add(b);
     this.tapped.add(b);
   }
@@ -85,6 +92,7 @@ export class BrowserInput {
     this.down.clear();
     this.held.clear();
     this.tapped.clear();
+    this.toggled.clear();
   }
 
   get locked() {
@@ -106,7 +114,7 @@ export class BrowserInput {
     const f = this.frame;
     f.moveY = (d.has('KeyW') || d.has('ArrowUp') ? 1 : 0) - (d.has('KeyS') || d.has('ArrowDown') ? 1 : 0);
     f.moveX = (d.has('KeyD') || d.has('ArrowRight') ? 1 : 0) - (d.has('KeyA') || d.has('ArrowLeft') ? 1 : 0);
-    for (const b of BUTTONS) f[b] = this.held.has(b) || this.tapped.has(b);
+    for (const b of BUTTONS) f[b] = this.held.has(b) || this.tapped.has(b) || this.toggled.has(b);
     this.tapped.clear();
     return f;
   }

@@ -27,6 +27,9 @@ export interface HudState {
   tacCharge: number;
   speed: number;
   yaw: number;
+  /** Player position on the ground plane, to keep direction arcs on their world source. */
+  x: number;
+  z: number;
   kills: number;
   fps: number;
 }

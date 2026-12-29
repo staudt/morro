@@ -4,7 +4,7 @@ Run inside Blender 5.x (Text Editor > Run, or --python). It rebuilds the scene
 "Possessed" and leaves every other scene alone. Units are metres, the character
 faces -Y in Blender (= +Z in glTF / three.js) with its origin between the feet.
 """
-import bpy, math, os
+import bpy, importlib, math, os, sys
 import numpy as np
 from bpy_extras import anim_utils
 from mathutils import Matrix, Vector
@@ -780,6 +780,15 @@ rig["walk_speed_mps"] = round(STRIDE / (STANCE * 40 / FPS), 3)
 rig["attack_hit_time_s"] = round(.45 * 32 / FPS, 3)
 scn.frame_start, scn.frame_end = 0, 1439       # a whole number of repeats of every clip (90, 40, 32)
 scn.frame_set(8)
+
+# reactions, falls, deaths and the run are shared by the enemies (art/enemy_clips.py)
+sys.path.insert(0, os.path.dirname(HERE))
+sys.dont_write_bytecode = True
+import enemy_clips
+importlib.reload(enemy_clips)              # pick up edits when rerun inside an open Blender
+kit = enemy_clips.Kit(rig, body, vl, rot=rot, arm=arm, leg=leg, hips=hips, idle=idle, ankle=AN, fps=FPS)
+enemy_clips.build(kit, "Possessed", existing={"Idle": dict(frames=90, loop=True), "Walk": dict(frames=40, loop=True),
+                                             "Attack": dict(frames=32, loop=False, hit_s=rig["attack_hit_time_s"])})
 
 # ------------------------------------------------------------------ preview stage
 wd = bpy.data.worlds.new("Possessed_World"); wd.use_nodes = True
