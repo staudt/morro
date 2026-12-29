@@ -19,9 +19,9 @@ Each round ends with a deployed build and the owner's playtest. The next one sta
 
 ## Where we left off
 
-The owner approved M1 and asked to go on with the roadmap. Built since, committed locally and **not pushed**: their playtest
+The owner approved M1 and asked to go on with the roadmap. Built since and deployed: their playtest
 notes (faster movement, higher climbs, wider spread, a stronger Sprinter, noise), then the first district and a raid loop on
-it. https://staudt.github.io/morro/ still shows round 4. Every push to `main` runs the tests and deploys.
+it, at https://staudt.github.io/morro/. Every push to `main` runs the tests and deploys.
 [GAMEPLAY.md](GAMEPLAY.md) describes how everything behaves.
 
 Choices made without the owner, all easy to change:
