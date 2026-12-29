@@ -185,6 +185,7 @@ export class Game {
     sim.drain(this.onEvent);
     this.actors.update(this.playing ? dt : 0, sim, alpha);
     this.pickups.update(this.playing ? dt : 0, sim.pickups.items);
+    this.fx.drawOrbs(this.playing ? dt : 0, sim.enemies.orbs.list, alpha);
     this.fx.update(dt, cam);
     // Danger starts at the regeneration cap and peaks near zero.
     this.audio.setDanger(sim.health.alive ? Math.max(0, 1 - sim.health.health / HEALTH.regenCap) : 0);

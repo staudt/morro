@@ -5,13 +5,15 @@
 import * as THREE from 'three';
 import type { GameEvent, Surface } from '../core/events';
 import { clamp, type Vec3 } from '../core/math';
-import { FX } from '../data/fx';
+import { FX, ORB } from '../data/fx';
+import type { Orb } from '../sim/orbs';
 import { newHit } from '../world/trace';
 import { D, P, decalAtlas, particleAtlas } from './fx/atlas';
 import { Casings, type RayWorld } from './fx/casings';
 import { Decals, MAX_DECALS } from './fx/decals';
 import { Flashes } from './fx/flashes';
 import { MAX_PARTICLES, Particles, spec } from './fx/particles';
+import { OrbViews } from './fx/orbs';
 import { Tracers } from './fx/tracers';
 
 export interface FxView {
@@ -45,6 +47,8 @@ const QUALITY: Record<FxQuality, number> = { low: 0.4, medium: 0.7, high: 1 };
 /** Lights for flashes, the muzzle's included. */
 const FLASHES: Record<FxQuality, number> = { low: 1, medium: 2, high: 4 };
 
+const NOWHERE: Vec3 = { x: 0, y: 0, z: 0 };
+
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
 
 export class Effects {
@@ -56,6 +60,8 @@ export class Effects {
   private readonly decals: Decals;
   private readonly tracers: Tracers;
   private readonly casings: Casings;
+  private readonly orbs: OrbViews;
+  private orbSparks = 0;
   private readonly flashes: Flashes;
   private readonly eye = new THREE.Vector3();
   private amount = 1;
@@ -69,6 +75,7 @@ export class Effects {
     this.tracers = new Tracers(this.pixel);
     this.casings = new Casings(scene);
     this.flashes = new Flashes(scene);
+    this.orbs = new OrbViews(scene);
     this.flashes.resize(FLASHES.high);
     scene.add(this.particles.mesh, this.decals.mesh, this.tracers.mesh);
 
@@ -85,9 +92,13 @@ export class Effects {
     switch (e.type) {
       case 'tracer':
         this.tracers.add(e.owner === 'player' ? view.muzzle : e.from, e.to);
+        if (e.owner === 'enemy') this.flashes.add('gunfire', e.from.x, e.from.y, e.from.z);
         break;
       case 'impact':
         this.impact(e);
+        break;
+      case 'spark':
+        this.spark(e.pos, e.power);
         break;
       case 'blood':
         this.blood(e);
@@ -112,6 +123,55 @@ export class Effects {
     this.tracers.update(dt);
     this.casings.update(dt, this.world);
     this.flashes.update(dt);
+  }
+
+  /** Lightning balls in flight. `alpha`: how far this frame is from the previous sim step to the last one. */
+  drawOrbs(dt: number, orbs: readonly Orb[], alpha: number): void {
+    this.orbs.update(orbs, alpha);
+    this.orbSparks += dt * ORB.sparks * this.amount;
+    const shed = Math.floor(this.orbSparks);
+    this.orbSparks -= shed;
+    for (const o of orbs) {
+      this.flashes.add('orb', o.pos.x, o.pos.y, o.pos.z, o.id);
+      if (shed) this.lightning(o.pos, shed, 1.2, 0.2);
+    }
+  }
+
+  private spark(p: Vec3, power: number): void {
+    this.flashes.add(power > 1 ? 'blast' : power < 1 ? 'jolt' : 'spark', p.x, p.y, p.z);
+    this.lightning(p, this.n(26 * power), 5 * Math.sqrt(power), 0.35);
+    if (power < 1) return;
+    // Two puffs of light in the middle, so a burst has a body.
+    for (const size of [0.5, 0.24]) {
+      this.at(p, null, 0, -1e9);
+      spec.vx = spec.vy = spec.vz = spec.gravity = 0;
+      spec.cell = P.drop;
+      spec.glow = 1;
+      spec.size = size * power;
+      spec.life = 0.12;
+      spec.r = size > 0.3 ? 0.25 : 1;
+      spec.g = size > 0.3 ? 0.65 : 1;
+      spec.b = 1;
+      this.particles.spawn();
+    }
+  }
+
+  private lightning(p: Vec3, count: number, speed: number, life: number): void {
+    for (let i = 0; i < count; i++) {
+      this.at(p, null, 0, -1e9);
+      this.velocity(NOWHERE, 0, speed);
+      spec.cell = P.spark;
+      spec.glow = 1;
+      spec.size = 0.016;
+      spec.stretch = 0.03;
+      spec.life = rnd(0.3, 1) * life;
+      spec.gravity = 3;
+      spec.drag = 3;
+      spec.r = rnd(0.25, 0.9);
+      spec.g = rnd(0.7, 1);
+      spec.b = 1;
+      this.particles.spawn();
+    }
   }
 
   setQuality(q: FxQuality): void {

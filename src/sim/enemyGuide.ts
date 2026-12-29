@@ -1,6 +1,6 @@
 import { v3, type Vec3 } from '../core/math';
 import { BODY, PATHING, type EnemyDef } from '../data/enemies';
-import type { FlowField, NavStep } from '../world/nav';
+import type { FlowField, NavGrid, NavStep } from '../world/nav';
 import { newHit } from '../world/trace';
 import type { EnemyBody } from './enemyBody';
 import type { SimContext } from './types';
@@ -39,10 +39,12 @@ export class EnemyGuide {
 
   private readonly a = v3();
   private readonly b = v3();
-  private readonly half = v3(BODY.halfWidth - 0.02, (BODY.height - 0.65) / 2, BODY.halfWidth - 0.02);
+  private readonly half: Vec3;
   private readonly hit = newHit();
 
-  constructor(private readonly ctx: SimContext, private readonly body: EnemyBody, private readonly def: EnemyDef) {
+  constructor(private readonly ctx: SimContext, private readonly body: EnemyBody, private readonly def: EnemyDef, private readonly nav: NavGrid) {
+    const { halfWidth, height } = body.size;
+    this.half = v3(halfWidth - 0.02, (height - 0.65) / 2, halfWidth - 0.02);
     // Spreads the checks of a crowd over time.
     this.lookIn = ctx.rng.range(0, PATHING.directEvery);
   }
@@ -60,7 +62,7 @@ export class EnemyGuide {
     this.lookIn += PATHING.directEvery;
     const { a, b, body: { pos } } = this;
     a.x = pos.x;
-    a.y = pos.y + BODY.height * 0.9;
+    a.y = pos.y + this.body.size.height * 0.9;
     a.z = pos.z;
     b.x = target.x;
     b.y = target.y + eye;
@@ -174,7 +176,7 @@ export class EnemyGuide {
     a.x = pos.x;
     a.z = pos.z;
     a.y = b.y = pos.y + 0.6;
-    const far = reach + BODY.halfWidth;
+    const far = reach + this.body.size.halfWidth;
     b.x = pos.x + x * far;
     b.z = pos.z + z * far;
     if (!world.clear(a, b)) return false;
@@ -218,7 +220,7 @@ export class EnemyGuide {
 
   /** Last resort: step onto the nearest place that is known to be good. */
   private rescue(): boolean {
-    const { a, b, ctx: { nav }, body } = this;
+    const { a, b, nav, body } = this;
     for (let i = 0; i < 9; i++) {
       const r = i === 0 ? 0 : 0.6;
       a.x = body.pos.x + Math.cos((i * Math.PI) / 4) * r;

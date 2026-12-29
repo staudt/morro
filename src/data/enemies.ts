@@ -3,8 +3,7 @@
  * Senses, crowd and body are shared by every kind; ENEMIES holds what makes each one different.
  */
 
-/** Enemy kinds that exist in the game. The Electrician and the Bruiser join in round 3. */
-export const ENEMY_KINDS = ['possessed', 'sprinter'] as const;
+export const ENEMY_KINDS = ['possessed', 'sprinter', 'electrician', 'bruiser'] as const;
 export type EnemyKind = (typeof ENEMY_KINDS)[number];
 
 const DEG = Math.PI / 180;
@@ -51,12 +50,48 @@ export const ENEMY_CLIPS: Record<EnemyKind, Record<string, EnemyClip>> = {
     EvadeL: { seconds: 0.5 },
     EvadeR: { seconds: 0.5 },
   },
+  electrician: {
+    ...SHARED_CLIPS,
+    Idle: { seconds: 2.4, loop: true },
+    Walk: { seconds: 1.2, loop: true, pace: 0.78 },
+    Run: { seconds: 0.633, loop: true, pace: 3.2 },
+    Throw: { seconds: 1.067, hit: 0.533 },
+    Shock: { seconds: 0.8, loop: true },
+  },
+  bruiser: {
+    Idle: { seconds: 2.4, loop: true },
+    Walk: { seconds: 1.333, loop: true, pace: 0.85 },
+    Run: { seconds: 0.8, loop: true, pace: 2.19 },
+    SpinUp: { seconds: 0.6 },
+    Fire: { seconds: 1, loop: true },
+    Lower: { seconds: 0.4 },
+    Kick: { seconds: 0.5, hit: 0.2 },
+    FlinchL: { seconds: 0.367 },
+    FlinchR: { seconds: 0.367 },
+    FlinchHead: { seconds: 0.4 },
+    LegHit: { seconds: 0.467 },
+    Kneel: { seconds: 1.4 },
+    DeathBack: { seconds: 0.9 },
+    DeathFront: { seconds: 1.1 },
+    DeathHead: { seconds: 0.9 },
+    Alert: { seconds: 0.9 },
+  },
 };
 
 /** Seconds to blend into a reaction or attack, and between loops such as standing and running. */
 export const ANIM_FADE = { reaction: 0.07, loop: 0.16 };
 
+/** Bodies the map has to have room for. Each one gets its own navigation grid. */
+export const SIZES = {
+  man: { halfWidth: 0.3, height: 1.8, climbs: true },
+  giant: { halfWidth: 0.42, height: 2.1, climbs: false },
+};
+export type BodySize = keyof typeof SIZES;
+
 export interface EnemyDef {
+  size: BodySize;
+  /** Thickness of the hitboxes, compared to the Possessed. */
+  girth: number;
   hp: number;
   /** Slowest and fastest chase speed. Each enemy rolls its own, so a pack strings out. */
   speed: readonly [number, number];
@@ -76,6 +111,10 @@ export interface EnemyDef {
   flinchAt: number;
   /** Leg damage that trips it. */
   tripAt: number;
+  /** Share of a weapon's knockdown chance that works on it. */
+  topple: number;
+  /** Goes down on one knee where others are thrown on their backs. */
+  kneels: boolean;
   /** Hearing range multiplier. */
   hearing: number;
   /** Voice pitch multiplier. */
@@ -95,21 +134,34 @@ export interface EnemyDef {
 
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   possessed: {
+    size: 'man', girth: 1, topple: 1, kneels: false,
     hp: 60, speed: [2.4, 3.5], searchSpeed: 0.55, wanderSpeed: 0.8, turn: 7, accel: 6,
     damage: 12, push: 2.5, knock: 1, flinchAt: 24, tripAt: 38, hearing: 1, pitch: 1, groan: [3, 8],
     stepCue: 11, stride: 1, direct: 8, climb: 3, ring: 1.7,
   },
   sprinter: {
+    size: 'man', girth: 1, topple: 1, kneels: false,
     hp: 120, speed: [5.9, 6.5], searchSpeed: 0.5, wanderSpeed: 2.6, turn: 10, accel: 7,
     damage: 8, push: 2, knock: 1.15, flinchAt: 20, tripAt: 38, hearing: 1.25, pitch: 1.25, groan: [4, 9],
     stepCue: 14, stride: 1.4, direct: 14, climb: 4.5, ring: 4.5,
   },
+  electrician: {
+    size: 'man', girth: 1.05, topple: 1, kneels: false,
+    hp: 105, speed: [3, 3.4], searchSpeed: 0.55, wanderSpeed: 0.75, turn: 7, accel: 7,
+    damage: 14, push: 1.5, knock: 0.9, flinchAt: 26, tripAt: 38, hearing: 1.1, pitch: 0.9, groan: [5, 10],
+    stepCue: 12, stride: 1, direct: 10, climb: 3, ring: 1.7,
+  },
+  // Damage and push are the kick's.
+  bruiser: {
+    size: 'giant', girth: 1.45, topple: 0.5, kneels: true,
+    hp: 260, speed: [2.1, 2.3], searchSpeed: 0.6, wanderSpeed: 0.8, turn: 5, accel: 5,
+    damage: 15, push: 11, knock: 0.25, flinchAt: 70, tripAt: 56, hearing: 0.9, pitch: 0.68, groan: [5, 11],
+    stepCue: 18, stride: 0.95, direct: 12, climb: 0, ring: 6,
+  },
 };
 
-/** Collision and movement of every human-sized body. */
+/** Collision and movement of every body. Their sizes are in SIZES. */
 export const BODY = {
-  halfWidth: 0.3,
-  height: 1.8,
   /** Highest ledge walked over without climbing. */
   step: 0.45,
   /** Steepest walkable slope, degrees. */
@@ -120,11 +172,11 @@ export const BODY = {
   knockDrag: 7,
   knockAirDrag: 2.5,
   knockMax: 15,
-  /** Bodies closer than this (centre to centre) are pushed apart, at most this fast. */
-  apart: 0.62,
+  /** Bodies are pushed apart when their centres are closer than both half widths and this, at most this fast. */
+  apart: 0.02,
   apartSpeed: 2.5,
-  /** Closest an enemy gets to the player, and how fast the player shoulders it aside. */
-  playerGap: 0.75,
+  /** Closest an enemy gets to the player, on top of its half width, and how fast the player shoulders it aside. */
+  playerGap: 0.45,
   playerShove: 6,
   /** Below this it has fallen out of the map and goes back to where it last stood. */
   killY: -30,
@@ -244,6 +296,8 @@ export const REACTION = {
   headShare: 0.5,
   /** Dying with this much shove throws it on its back. */
   thrown: 8,
+  /** Seconds after getting up from one knee before it can be brought down again. */
+  kneelRest: 3.5,
   /** Getting up, it can be knocked down again after this share of the clip. */
   upAgain: 0.65,
   /** Shot out of the air it starts falling from this high. */
@@ -275,6 +329,9 @@ export const CROWD = {
   /** Enemies attacking the player at once, and the least time between two blows. */
   attackers: 2,
   gap: 0.4,
+  /** Enemies shooting at the player at once, on top of those, and the least time between two of them starting. */
+  shooters: 2,
+  shooterGap: 0.9,
   /** Half-angle of what counts as in front of the player. */
   front: 50 * DEG,
   /** Attackers behind the player queue as if they were this many metres further away. */
@@ -406,4 +463,101 @@ export const BLADE = {
   flank: 32 * DEG,
   /** Speed multiplier once it has a clear run. */
   rush: 1.05,
+};
+
+/** Who gets in the way of the enemies' bullets and lightning: the player's radius, and height above the eyes. */
+export const ENEMY_SHOTS = { playerRadius: 0.32, overEye: 0.12 };
+
+/** The Electrician's lightning balls. */
+export const VOLT = {
+  /** Throws from within `near` as soon as he has a line of sight, and from up to `far` after having had one for `patience`. */
+  near: 15,
+  far: 40,
+  patience: 1.25,
+  /** Balls per volley, at random in this range. */
+  volley: [2, 3] as readonly [number, number],
+  /** Seconds after a release at which the next throw starts. */
+  next: 0.3,
+  /**
+   * Share of the target's movement each ball of a volley allows for. The first goes where the player is, the second where they
+   * are running to, so a volley is dodged by changing direction rather than by running on.
+   */
+  lead: [0, 0.8, 0.35] as readonly number[],
+  /** The ball: m/s, radius, and how far it flies. */
+  speed: 15,
+  radius: 0.12,
+  range: 70,
+  /** Seconds a burst is visible, and how far it is heard by enemies. */
+  burst: 0.16,
+  noise: 9,
+  /** Where it leaves the hand: up and ahead of his feet. */
+  up: 1.5,
+  ahead: 0.7,
+  /** Pause after a volley, at random in this range. He runs to another spot for `move` of it. */
+  cooldown: [1.7, 2.6] as readonly [number, number],
+  move: [0.7, 1.4] as readonly [number, number],
+  /** The charge is heard this far. */
+  cue: 26,
+  /** Killed or knocked over while the ball grows in his hand, from this time on, it goes off and hurts everybody around. */
+  volatileFrom: 0.15,
+  blastRadius: 3.2,
+  blastDamage: 45,
+  blastPlayer: 12,
+  blastPush: 6,
+};
+
+/** His touch: holds on and hurts in quick ticks until the target gets away. */
+export const SHOCK = {
+  range: 2.1,
+  /** Lets go beyond this distance. */
+  reach: 2.7,
+  windup: 0.3,
+  every: 0.15,
+  damage: 4,
+  /** Lets go by himself after this long, and waits before the next one. */
+  longest: 1.2,
+  cooldown: 1.1,
+  cue: 18,
+};
+
+/** The Bruiser's minigun. */
+export const ROTARY = {
+  /** Opens fire from within `near` on sight, and from up to `far` after having had a line of sight for `patience`. */
+  near: 14,
+  far: 60,
+  patience: 0.7,
+  /** Rounds per burst and seconds between them. */
+  shots: 48,
+  every: 1 / 14,
+  damage: 4,
+  /** Spread in radians: every third round flies wide. */
+  core: 0.9 * DEG,
+  wide: 4.2 * DEG,
+  /** His aim follows sideways at this many m/s at the target. Strafing nearly keeps up with it, running leaves it behind. */
+  track: 4.1,
+  /** Up and down. */
+  trackUp: 5,
+  /** Keeps firing at the last bearing this long after losing sight. */
+  suppress: 0.8,
+  /** Where the bullets start, from his feet: right, up and ahead. */
+  right: 0.29,
+  up: 1.05,
+  ahead: 0.95,
+  range: 80,
+  /** Seconds until he can fire again, after a whole burst and after being interrupted. */
+  rest: [1.6, 2.4] as readonly [number, number],
+  interrupted: 0.8,
+  /** How far it is heard, on the awareness ring and by other enemies. */
+  cue: 50,
+  noise: 40,
+};
+
+/** His kick, for anybody who comes too close. Uses his `damage` and `push`. */
+export const BOOT = {
+  range: 2.1,
+  reach: 2.3,
+  width: 0.75,
+  /** Turns after the target until this time. */
+  commit: 0.12,
+  cooldown: 1.9,
 };

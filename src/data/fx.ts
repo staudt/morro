@@ -25,8 +25,27 @@ export const FX = {
     muzzle: { color: 0xffa850, power: 11, radius: 13, time: 0.07 },
     impact: { color: 0xffb870, power: 4, radius: 5, time: 0.14 },
     metal: { color: 0xffc070, power: 6, radius: 6, time: 0.16 },
+    /** An enemy's muzzle, a flying lightning ball (renewed every frame), a jolt of his touch, a ball bursting, and one going off in his hand. */
+    gunfire: { color: 0xffa040, power: 9, radius: 10, time: 0.07 },
+    orb: { color: 0x58b8ff, power: 7, radius: 8, time: 0.08 },
+    jolt: { color: 0x78c8ff, power: 3, radius: 5, time: 0.12 },
+    spark: { color: 0x78c8ff, power: 14, radius: 9, time: 0.2 },
+    blast: { color: 0x9ad8ff, power: 40, radius: 16, time: 0.35 },
   },
 };
+
+/** The Electrician's lightning balls. */
+export const ORB = {
+  /** Metres across: the white core and the glow, which flickers by up to `flicker` of its size. */
+  core: 0.17,
+  glow: 0.95,
+  flicker: 0.35,
+  /** Sparks shed per second. */
+  sparks: 45,
+  /** Most drawn at once. */
+  max: 12,
+};
+
 export type LightKind = keyof typeof FX.light;
 
 export const LAMPS = {

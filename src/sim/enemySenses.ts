@@ -1,5 +1,5 @@
 import { clamp, copy3, v3, wrapAngle, type Vec3 } from '../core/math';
-import { BODY, SENSES as S, type EnemyDef } from '../data/enemies';
+import { SENSES as S, type EnemyDef } from '../data/enemies';
 import type { FlowField } from '../world/nav';
 import type { Enemy } from './enemy';
 import type { Noise, SimContext } from './types';
@@ -40,7 +40,7 @@ export class EnemySenses {
     if (!playerAlive) return null;
     const { eye, at } = this;
     eye.x = me.pos.x;
-    eye.y = me.pos.y + BODY.height * 0.9;
+    eye.y = me.pos.y + me.height * 0.9;
     eye.z = me.pos.z;
     at.x = player.pos.x;
     at.y = player.pos.y + player.eye;
@@ -97,7 +97,7 @@ export class EnemySenses {
     if (dist > reach) return false;
     if (dist <= reach * S.wallMuffle) return true;
     eye.x = me.pos.x;
-    eye.y = me.pos.y + BODY.height * 0.9;
+    eye.y = me.pos.y + me.height * 0.9;
     eye.z = me.pos.z;
     // Steps are reported at the feet, on the ground.
     this.at.x = n.pos.x;

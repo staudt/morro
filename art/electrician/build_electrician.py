@@ -4,7 +4,7 @@ Run inside Blender 5.x (Text Editor > Run, or --python). It rebuilds the scene
 "Electrician" and leaves every other scene alone. Units are metres, the character
 faces -Y in Blender (= +Z in glTF / three.js) with its origin between the feet.
 """
-import bpy, math, os
+import bpy, importlib, math, os, sys
 import numpy as np
 from bpy_extras import anim_utils
 from mathutils import Matrix, Vector
@@ -978,6 +978,18 @@ rig["walk_speed_mps"] = round(STRIDE / (STANCE * 36 / FPS), 3)
 rig["throw_release_time_s"] = round(16 / FPS, 3)              # CAST_WINDUP in zombie.ts
 rig["shock_blend_in_s"] = .15                                 # SHOCK_WINDUP: crossfade into the loop over this
 rig["shock_tick_s"] = round(SH_PULSE / FPS, 3)                # SHOCK_INTERVAL
+
+# alert, run, reactions, falls and deaths are shared by the enemies (art/enemy_clips.py)
+sys.path.insert(0, os.path.dirname(HERE))
+sys.dont_write_bytecode = True
+import enemy_clips
+importlib.reload(enemy_clips)              # pick up edits when rerun inside an open Blender
+kit = enemy_clips.Kit(rig, body, vl, rot=rot, arm=arm, leg=leg, hips=hips, idle=idle, ankle=AN, fps=FPS,
+                      stance={"L": (.095, -.11, 0, 0, 16), "R": (-.095, .11, 0, 0, -24)},      # the feet in idle()
+                      hang=("coil",), hidden=tuple(FX), nimble=True)
+enemy_clips.build(kit, "Electrician", existing={"Idle": dict(frames=72, loop=True), "Walk": dict(frames=36, loop=True),
+                                               "Shock": dict(frames=SH_FRAMES, loop=True),
+                                               "Throw": dict(frames=32, loop=False, hit_s=rig["throw_release_time_s"])})
 scn.frame_start, scn.frame_end = 0, 1439       # a whole number of repeats of every clip (72, 32, 24, 36)
 scn.frame_set(4)
 

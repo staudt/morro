@@ -1,10 +1,13 @@
 import { v3, wrapAngle, type Vec3 } from '../core/math';
-import { BODY, CROWD, type EnemyKind } from '../data/enemies';
-import { FlowField, PointFields } from '../world/nav';
-import type { Enemy, Horde } from './enemy';
+import { BODY, CROWD, ENEMIES, SIZES, type BodySize, type EnemyKind } from '../data/enemies';
+import { FlowField, NavGrid, PointFields } from '../world/nav';
+import type { Enemy, Horde, Ways } from './enemy';
+import { Bruiser } from './enemyBruiser';
+import { Electrician } from './enemyElectrician';
 import { Possessed } from './enemyPossessed';
 import { AttackSlots } from './enemySlots';
 import { Sprinter } from './enemySprinter';
+import { Orbs } from './orbs';
 import type { SimContext } from './types';
 
 export interface SpawnOptions {
@@ -15,16 +18,16 @@ export interface SpawnOptions {
   hunting: boolean;
 }
 
-const CLASSES = { possessed: Possessed, sprinter: Sprinter } satisfies Record<EnemyKind, unknown>;
+const CLASSES = { possessed: Possessed, sprinter: Sprinter, electrician: Electrician, bruiser: Bruiser } satisfies Record<EnemyKind, unknown>;
 /** Enemy ids start here, clear of the map's own actors. */
 const FIRST_ID = 1000;
 
 /** Owns every enemy: spawning, updating, shared path fields, attack slots and removing old bodies. */
 export class Enemies implements Horde {
   readonly list: Enemy[] = [];
-  readonly field: FlowField;
-  readonly points: PointFields;
+  readonly ways: Record<BodySize, Ways>;
   readonly slots: AttackSlots;
+  readonly orbs: Orbs;
   private nextId = FIRST_ID;
   private groanAt = 0;
   private stepAt = 0;
@@ -32,9 +35,10 @@ export class Enemies implements Horde {
   private readonly goal = v3(Infinity);
 
   constructor(private readonly ctx: SimContext) {
-    this.field = new FlowField(ctx.nav);
-    this.points = new PointFields(ctx.nav);
+    const ways = (nav: NavGrid): Ways => ({ nav, field: new FlowField(nav), points: new PointFields(nav) });
+    this.ways = { man: ways(ctx.nav), giant: ways(new NavGrid(ctx.world, SIZES.giant, SIZES.giant.climbs)) };
     this.slots = new AttackSlots(ctx);
+    this.orbs = new Orbs(ctx, this.list);
   }
 
   get alive() {
@@ -45,7 +49,7 @@ export class Enemies implements Horde {
 
   /** Null when there is no room for it. */
   spawn(kind: EnemyKind, at: Vec3, yaw: number, options: SpawnOptions): Enemy | null {
-    const place = this.freeSpot(at);
+    const place = this.freeSpot(at, ENEMIES[kind].size);
     if (!place) return null;
     const e = new CLASSES[kind](this.ctx, this, kind, this.nextId++, place, yaw);
     if (!e.body.fits(place) && !e.body.unstick()) return null;
@@ -57,20 +61,21 @@ export class Enemies implements Horde {
   }
 
   /** The place itself, or one close by if another enemy stands there. */
-  private freeSpot(at: Vec3): Vec3 | null {
-    const { nav } = this.ctx;
+  private freeSpot(at: Vec3, size: BodySize): Vec3 | null {
+    const { nav } = this.ways[size];
+    const { halfWidth, height } = SIZES[size];
     const p = v3();
     for (let i = 0; i < 9; i++) {
       p.x = at.x;
       p.y = at.y;
       p.z = at.z;
       if (i > 0) {
-        p.x += Math.cos((i * Math.PI) / 4) * BODY.apart * 1.5;
-        p.z += Math.sin((i * Math.PI) / 4) * BODY.apart * 1.5;
+        p.x += Math.cos((i * Math.PI) / 4) * halfWidth * 3;
+        p.z += Math.sin((i * Math.PI) / 4) * halfWidth * 3;
         const node = nav.nodeAt(p);
         if (node >= 0) nav.position(node, p);
       }
-      if (!this.list.some((o) => o.alive && Math.abs(o.pos.y - p.y) < BODY.height && Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < BODY.apart)) return p;
+      if (!this.list.some((o) => o.alive && Math.abs(o.pos.y - p.y) < height && Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < halfWidth + o.radius)) return p;
     }
     return null;
   }
@@ -78,7 +83,8 @@ export class Enemies implements Horde {
   update(dt: number) {
     const { list, ctx } = this;
     this.followPlayer();
-    this.points.update();
+    this.ways.man.points.update();
+    this.ways.giant.points.update();
     for (const n of ctx.noises) for (const e of list) e.hear(n);
     this.crowd(dt);
     let dead = 0;
@@ -87,6 +93,7 @@ export class Enemies implements Horde {
       if (!e.alive) dead++;
     }
     this.slots.grant();
+    this.orbs.update(dt);
     while (dead-- > CROWD.corpses) this.removeOldest();
   }
 
@@ -99,9 +106,12 @@ export class Enemies implements Horde {
       this.goal.x = player.pos.x;
       this.goal.y = player.pos.y;
       this.goal.z = player.pos.z;
-      this.field.setGoal(player.pos);
+      this.ways.man.field.setGoal(player.pos);
+      this.ways.giant.field.setGoal(player.pos);
     }
-    this.field.update();
+    this.ways.man.field.update();
+    // Its work waits until somebody needs it.
+    if (this.list.some((e) => e.alive && e.def.size === 'giant')) this.ways.giant.field.update();
   }
 
   /** Neighbours keep apart, and those behind walk around those in front. */
@@ -110,7 +120,7 @@ export class Enemies implements Horde {
     for (const e of list) {
       e.spreadX = e.spreadZ = e.pressX = e.pressZ = e.detour = e.around = 0;
       const x = e.pos.x - player.pos.x, z = e.pos.z - player.pos.z;
-      const close = e.standing && !e.rival && x * x + z * z < CROWD.close * CROWD.close && Math.abs(e.pos.y - player.pos.y) < BODY.height;
+      const close = e.standing && !e.rival && x * x + z * z < CROWD.close * CROWD.close && Math.abs(e.pos.y - player.pos.y) < e.height;
       e.bearing = close ? Math.atan2(x, z) : NaN;
     }
     for (let i = 0; i < list.length; i++) {
@@ -128,7 +138,7 @@ export class Enemies implements Horde {
         }
         let x = a.pos.x - b.pos.x, z = a.pos.z - b.pos.z;
         const d2 = x * x + z * z;
-        if (d2 > CROWD.queue * CROWD.queue || Math.abs(a.pos.y - b.pos.y) > BODY.height) continue;
+        if (d2 > CROWD.queue * CROWD.queue || Math.abs(a.pos.y - b.pos.y) > Math.max(a.height, b.height)) continue;
         let d = Math.sqrt(d2);
         if (d < 1e-3) {
           // In the same spot: any direction will do, as long as it is always the same.
@@ -145,8 +155,9 @@ export class Enemies implements Horde {
           b.spreadX -= x * w;
           b.spreadZ -= z * w;
         }
-        if (d2 < BODY.apart * BODY.apart) {
-          const push = Math.min(BODY.apartSpeed, (BODY.apart - Math.sqrt(d2)) / dt / 2);
+        const room = a.radius + b.radius + BODY.apart;
+        if (d2 < room * room) {
+          const push = Math.min(BODY.apartSpeed, (room - Math.sqrt(d2)) / dt / 2);
           a.pressX += x * push;
           a.pressZ += z * push;
           b.pressX -= x * push;
@@ -187,6 +198,7 @@ export class Enemies implements Horde {
   clear() {
     while (this.list.length) this.remove(this.list[this.list.length - 1]);
     this.slots.clear();
+    this.orbs.clear();
     this.groanAt = this.stepAt = this.goalAt = 0;
     this.goal.x = Infinity;
   }

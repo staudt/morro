@@ -14,6 +14,9 @@ Kit options for bodies that differ from the Possessed:
             without them, then they are laid on the floor. The arm that carries one moves later and
             swings wider, see armed().
     nimble  gets up straight over both feet instead of rolling onto one hand
+    light   other bones that never touch the floor or carry weight: lightning, a muzzle flash, an ammunition belt
+    hidden  those of them that every clip made here shrinks to nothing
+    settle  called on every frame once the body is posed, to put back what depends on it: a second hand on a gun
 
 Units are metres, Z up, the character faces -Y, left is +X. For rot(): +x leans the torso
 forward and swings limbs back, +z turns the left side backwards.
@@ -51,11 +54,12 @@ class Kit:
     STANCE = {"L": (.035, -.05, 0, 0, 8), "R": (-.035, .06, 0, 0, -14)}
 
     def __init__(self, rig, body, view_layer, *, rot, arm, leg, hips, idle, ankle, fps, stance=STANCE, hang=(), held=(),
-                 nimble=False):
+                 nimble=False, light=(), hidden=(), settle=None):
         self.rig, self.vl, self.fps = rig, view_layer, fps
         self.rot, self.arm, self.leg, self.hips, self.idle = rot, arm, leg, hips, idle
         self.ankle = Vector(ankle)
         self.stance, self.hang, self.held, self.loose, self.nimble = stance, hang, held, (*hang, *held), nimble
+        self.light, self.hidden, self.settle = (*light, *hidden), hidden, settle
         # seconds the weapon arm trails the body, so a heavy blade does not jump on the first frame of a hit
         self.heavy = {"upper_arm.R": .035, "forearm.R": .05, "hand.R": .06, "weapon.R": .07} if held else {}
         self.pb = rig.pose.bones
@@ -72,7 +76,7 @@ class Kit:
         total = sum(self.weights.values())
         for n in names:
             self.weights[n] /= total
-        self.solid = sum(self.weights[n] for n in names if n not in self.loose) > .5      # what can carry the body
+        self.solid = sum(self.weights[n] for n in names if n not in self.loose and n not in self.light) > .5      # what can carry the body
         self.info = {}
         self.idle(0)
         self.vl.update()
@@ -200,7 +204,7 @@ class Kit:
 
     def chain(self, name):
         b = self.rig.data.bones[name]
-        return [name] + [c.name for c in b.children_recursive if c.name not in self.loose]
+        return [name] + [c.name for c in b.children_recursive if c.name not in self.loose and c.name not in self.light]
 
     def swing(self, name, axis, deg):
         """Rotate a posed bone (and its children) about an armature axis through its head."""
@@ -285,6 +289,7 @@ class Kit:
         for f in range(frames + 1):
             t = f / self.fps
             fn(0 if loop and f == frames else t)
+            if self.settle: self.settle()
             poses.append(self.snap())
         act = bpy.data.actions.new(f"{prefix}_{name}")
         act.use_fake_user = True
@@ -297,6 +302,9 @@ class Kit:
                 prev[n] = q
                 self.pb[n].rotation_quaternion = q
                 self.pb[n].keyframe_insert("rotation_quaternion", frame=f, group=n)
+            for n in self.hidden:
+                self.pb[n].scale = (.001,) * 3
+                self.pb[n].keyframe_insert("scale", frame=f, group=n)
             self.pb["hips"].location = loc
             self.pb["hips"].keyframe_insert("location", frame=f, group="hips")
         act.use_frame_range = True

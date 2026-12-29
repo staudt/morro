@@ -81,7 +81,7 @@ export class EnemySearch {
       return;
     }
     guide.look(dt, goal, 1, 0.5);
-    guide.steer(dt, goal, me.horde.points.get(goal, this.ctx.time));
+    guide.steer(dt, goal, me.ways.points.get(goal, this.ctx.time));
     if (guide.lost || guide.arrived) this.lookAround();
     else me.walk(guide.dirX, guide.dirZ, me.speed * (this.hurry ? 1 : def.searchSpeed));
   }

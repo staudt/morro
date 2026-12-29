@@ -15,7 +15,8 @@ export const ARENA = {
 export const ARENA_KEYS: Record<string, { kind: EnemyKind; count: number }[] | 'clear'> = {
   Digit5: [{ kind: 'possessed', count: 1 }],
   Digit6: [{ kind: 'sprinter', count: 1 }],
-  Digit7: [{ kind: 'possessed', count: 5 }],
-  Digit8: [{ kind: 'possessed', count: 5 }, { kind: 'sprinter', count: 2 }],
-  Digit9: 'clear',
+  Digit7: [{ kind: 'electrician', count: 1 }],
+  Digit8: [{ kind: 'bruiser', count: 1 }],
+  Digit9: [{ kind: 'possessed', count: 5 }, { kind: 'sprinter', count: 2 }, { kind: 'electrician', count: 1 }],
+  Digit0: 'clear',
 };

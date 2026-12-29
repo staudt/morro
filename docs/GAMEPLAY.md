@@ -60,11 +60,23 @@ plate in 1 s.
 |---|---|---|---|
 | Possessed | 60 | 2.4 to 3.5 m/s | Raises both arms, then claws for 12 |
 | Sprinter | 120 | 5.9 to 6.5 m/s | Crouches and leaps from up to 5 m, slashes for 8 each, hops away and circles |
+| Electrician | 105 | 3 to 3.4 m/s | Throws volleys of 2 or 3 lightning balls for 14 each, runs to another spot. Up close he holds on and shocks |
+| Bruiser | 260 | 2.1 to 2.3 m/s | Spins up a minigun for 0.6 s, then fires 48 rounds of 4 in 3.4 s. Kicks whoever comes close for 15 and throws them back |
 
 - **Dodging:** attacks aim where the player is heading, then commit. Walking straight on gets hit, changing direction after
   the wind-up starts doesn't.
 - **Crowd:** two enemies attack at once, with 0.4 s between blows. The rest surround the player and wait. One that attacks
   from out of view growls first.
+- **Shooters:** at most two shoot at once, on top of the two who strike, and the second starts 0.9 s after the first. The
+  charge and the barrels are heard from anywhere in range, so they don't growl.
+- **Electrician:** the first ball goes where the player is, the second where they are heading. Changing direction dodges the
+  volley. The balls light up their surroundings and are slow enough to see coming (15 m/s). Killed or knocked over while one
+  grows in his hand, he goes off: 45 damage to every enemy within 3.2 m, 12 to the player.
+- **Bruiser:** his aim follows at 4.1 m/s, so strafing takes some hits and sprinting outruns it. He keeps firing at the last
+  spot for 0.8 s when the player takes cover, then rests about 2 s. Nothing throws him over: 56 leg damage, or half the
+  knockdown chance of a shell or kick, puts him on one knee for 1.4 s, and then not again for 3.5 s. He doesn't climb and
+  doesn't fit up the house stairs.
+- **Bodies stop shots:** bullets and balls hit the first body in the way, friend or not. Whoever gets hit fights back.
 - **Senses:** calm enemies see in a cone and hear shots, steps and impacts, less through walls. They come to look, search
   around the clue and calm down after 25 s. Crouching makes the player harder to spot. Shouts, deaths and bodies alert others.
 - **Infighting:** one that hits another starts a fight between them for up to 8 s.
@@ -74,7 +86,7 @@ plate in 1 s.
 
 ## Drops
 
-Kills drop SMG rounds, shells, plates or medkits: 70% of the Possessed, every Sprinter, and always after two kills without
+Kills drop SMG rounds, shells, plates or medkits: 70% of the Possessed, every Sprinter and Electrician, three from a Bruiser, and always after two kills without
 one. What the player lacks is likelier. Drops vanish after 60 s. The ones placed in the map return after 20 s.
 
 ## Practice arena
@@ -85,6 +97,6 @@ few enemies who haven't noticed the player wait in and around the house. Number 
 | Key | Calls |
 |---|---|
 | 5, 6 | One Possessed, one Sprinter |
-| 7 | Five Possessed |
-| 8 | Five Possessed and two Sprinters |
-| 9 | Removes all of them |
+| 7, 8 | One Electrician, one Bruiser |
+| 9 | Five Possessed, two Sprinters and an Electrician |
+| 0 | Removes all of them |

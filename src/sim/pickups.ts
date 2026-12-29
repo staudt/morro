@@ -63,10 +63,20 @@ export class Pickups {
       return;
     }
     this.drought = 0;
-    const odds = PICKUP_KINDS.map((k) => def.odds[k] * lerp(DROP_NEED.full, DROP_NEED.most, this.need(k)));
+    const count = def.count ?? 1;
+    for (let i = 0; i < count; i++) {
+      // Several lie in a ring, or they would hide each other.
+      const a = (i / count) * Math.PI * 2, r = count > 1 ? PICKUPS.scatter : 0;
+      this.dropOne(def.odds, { x: at.x + Math.cos(a) * r, y: at.y + 0.9, z: at.z + Math.sin(a) * r });
+    }
+  }
+
+  private dropOne(chances: Record<PickupKind, number>, at: Vec3) {
+    const { rng } = this.sim;
+    const odds = PICKUP_KINDS.map((k) => chances[k] * lerp(DROP_NEED.full, DROP_NEED.most, this.need(k)));
     let roll = rng.next() * odds.reduce((a, b) => a + b, 0);
     const i = odds.findIndex((o) => (roll -= o) < 0);
-    this.add(PICKUP_KINDS[Math.max(0, i)], { x: at.x, y: at.y + 0.9, z: at.z });
+    this.add(PICKUP_KINDS[Math.max(0, i)], at);
   }
 
   update(dt: number) {

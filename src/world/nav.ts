@@ -41,7 +41,7 @@ const OFF_LINE = 0.05;
 /** Half width of the patch in the middle of a body that has to be over ground. */
 const FOOTING = 0.05;
 
-const { halfWidth, height, step } = NAV.body;
+const { step } = NAV.body;
 
 /**
  * Multi-level grid of places a standing body fits, built once per map. A column holds one node per floor. Only places
@@ -77,7 +77,13 @@ export class NavGrid {
   private readonly b = { x: 0, y: 0, z: 0 };
   private readonly half = { x: 0, y: 0, z: 0 };
 
-  constructor(readonly world: CollisionWorld) {
+  private readonly halfWidth: number;
+  private readonly height: number;
+
+  /** `body`: what has to fit. `climbs`: whether it can get onto ledges. */
+  constructor(readonly world: CollisionWorld, body: { halfWidth: number; height: number } = NAV.body, private readonly climbs = true) {
+    this.halfWidth = body.halfWidth;
+    this.height = body.height;
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const s of world.solids) {
       if (s.collide === false) continue;
@@ -89,10 +95,10 @@ export class NavGrid {
       }
     }
     const empty = x0 > x1;
-    this.x0 = empty ? 0 : Math.floor((x0 - halfWidth) / NAV.cell);
-    this.z0 = empty ? 0 : Math.floor((z0 - halfWidth) / NAV.cell);
-    this.nx = empty ? 0 : Math.ceil((x1 + halfWidth) / NAV.cell) - this.x0 + 1;
-    this.nz = empty ? 0 : Math.ceil((z1 + halfWidth) / NAV.cell) - this.z0 + 1;
+    this.x0 = empty ? 0 : Math.floor((x0 - this.halfWidth) / NAV.cell);
+    this.z0 = empty ? 0 : Math.floor((z0 - this.halfWidth) / NAV.cell);
+    this.nx = empty ? 0 : Math.ceil((x1 + this.halfWidth) / NAV.cell) - this.x0 + 1;
+    this.nz = empty ? 0 : Math.ceil((z1 + this.halfWidth) / NAV.cell) - this.z0 + 1;
     this.columnStart = new Int32Array(this.nx * this.nz + 1);
     this.findFloors();
     this.findWalks();
@@ -118,7 +124,7 @@ export class NavGrid {
     const own = this.nodeInColumn(this.columnAt(x, z), feet.y, step);
     if (own >= 0) return own;
     // Whoever is in the air belongs to the floor they'd land on.
-    const fell = this.sweep(x, feet.y + LIFT, z, x, feet.y - NAV.search.fall, z, halfWidth, FALL_HEIGHT);
+    const fell = this.sweep(x, feet.y + LIFT, z, x, feet.y - NAV.search.fall, z, this.halfWidth, FALL_HEIGHT);
     const y = fell ? this.hit.end.y - FALL_HEIGHT / 2 : feet.y;
     const below = fell ? this.nodeInColumn(this.columnAt(x, z), y, step) : -1;
     if (below >= 0) return below;
@@ -168,14 +174,14 @@ export class NavGrid {
 
   /** Is the way to a neighbouring node free of anything too high to step over? */
   clearTo(feet: Vec3, node: number): boolean {
-    return !this.sweep(feet.x, feet.y + step, feet.z, this.nodeX(node), this.y[node] + step, this.nodeZ(node), halfWidth, height - step);
+    return !this.sweep(feet.x, feet.y + step, feet.z, this.nodeX(node), this.y[node] + step, this.nodeZ(node), this.halfWidth, this.height - step);
   }
 
   /** Can a body go from here up and over to a landing, or over an edge above it? */
   clearOver(feet: Vec3, node: number): boolean {
     const top = Math.max(feet.y, this.y[node]) + LIFT;
-    return !this.sweep(feet.x, feet.y, feet.z, feet.x, top, feet.z, halfWidth, height)
-      && !this.sweep(feet.x, top, feet.z, this.nodeX(node), top, this.nodeZ(node), halfWidth, height);
+    return !this.sweep(feet.x, feet.y, feet.z, feet.x, top, feet.z, this.halfWidth, this.height)
+      && !this.sweep(feet.x, top, feet.z, this.nodeX(node), top, this.nodeZ(node), this.halfWidth, this.height);
   }
 
   private cellX(node: number) { return this.column[node] % this.nx; }
@@ -284,23 +290,23 @@ export class NavGrid {
       const [x0, x1] = range(points.map((p) => p.x));
       const [y0, y1] = range(points.map((p) => p.y));
       const [z0, z1] = range(points.map((p) => p.z));
-      const firstX = Math.ceil((x0 - halfWidth) / NAV.cell), lastX = Math.floor((x1 + halfWidth) / NAV.cell);
-      const firstZ = Math.ceil((z0 - halfWidth) / NAV.cell), lastZ = Math.floor((z1 + halfWidth) / NAV.cell);
+      const firstX = Math.ceil((x0 - this.halfWidth) / NAV.cell), lastX = Math.floor((x1 + this.halfWidth) / NAV.cell);
+      const firstZ = Math.ceil((z0 - this.halfWidth) / NAV.cell), lastZ = Math.floor((z1 + this.halfWidth) / NAV.cell);
       for (let cz = firstZ; cz <= lastZ; cz++) {
         for (let cx = firstX; cx <= lastX; cx++) {
           const x = cx * NAV.cell, z = cz * NAV.cell;
-          if (!this.sweep(x, y1 + LIFT, z, x, y0, z, halfWidth, height, alone) || this.hit.normal.y < minNormal) continue;
-          const y = this.hit.end.y - height / 2;
+          if (!this.sweep(x, y1 + LIFT, z, x, y0, z, this.halfWidth, this.height, alone) || this.hit.normal.y < minNormal) continue;
+          const y = this.hit.end.y - this.height / 2;
           const column = floors[this.columnOf(cx - this.x0, cz - this.z0)];
           if (column.some((other) => Math.abs(other - y) < SAME)) continue;
           a.x = x;
           // Higher too, or the margin would dig into a slope.
-          a.y = y + height / 2 + 2 * MARGIN;
+          a.y = y + this.height / 2 + 2 * MARGIN;
           a.z = z;
-          half.x = half.z = halfWidth + MARGIN;
+          half.x = half.z = this.halfWidth + MARGIN;
           if (this.world.overlaps(a, half)) continue;
           // The middle needs ground too. Bodies hanging on by an edge would slip off sooner or later.
-          if (this.sweep(x, y + LIFT, z, x, y - step, z, FOOTING, height)) column.push(y);
+          if (this.sweep(x, y + LIFT, z, x, y - step, z, FOOTING, this.height)) column.push(y);
         }
       }
     }
@@ -363,7 +369,7 @@ export class NavGrid {
     if (to < 0) return -1;
     const x = this.nodeX(node), y = this.y[node], z = this.nodeZ(node);
     // On level ground one sweep will do: the two footprints overlap, so there is no room for a hole between them.
-    if (Math.abs(this.y[to] - y) < SAME && !this.sweep(x, y, z, this.nodeX(to), y, this.nodeZ(to), halfWidth, height)) return to;
+    if (Math.abs(this.y[to] - y) < SAME && !this.sweep(x, y, z, this.nodeX(to), y, this.nodeZ(to), this.halfWidth, this.height)) return to;
     // Uphill, because long strides downhill would bump into ceilings that a body really passes under.
     return (this.y[to] >= y ? this.canWalk(node, to) : this.canWalk(to, node)) ? to : -1;
   }
@@ -376,14 +382,14 @@ export class NavGrid {
     for (let i = 0; i < STRIDES; i++) {
       const nextX = x + strideX, nextZ = z + strideZ;
       let top = y;
-      if (this.sweep(x, y, z, nextX, y, nextZ, halfWidth, height)) {
+      if (this.sweep(x, y, z, nextX, y, nextZ, this.halfWidth, this.height)) {
         const { x: atX, z: atZ } = end;
-        top = this.sweep(atX, y, atZ, atX, y + step, atZ, halfWidth, height) ? end.y - height / 2 : y + step;
-        if (this.sweep(atX, top, atZ, nextX, top, nextZ, halfWidth, height)) return false;
+        top = this.sweep(atX, y, atZ, atX, y + step, atZ, this.halfWidth, this.height) ? end.y - this.height / 2 : y + step;
+        if (this.sweep(atX, top, atZ, nextX, top, nextZ, this.halfWidth, this.height)) return false;
       }
-      if (!this.sweep(nextX, top, nextZ, nextX, y - step - SAME, nextZ, halfWidth, height)) return false;
+      if (!this.sweep(nextX, top, nextZ, nextX, y - step - SAME, nextZ, this.halfWidth, this.height)) return false;
       x = nextX;
-      y = end.y - height / 2;
+      y = end.y - this.height / 2;
       z = nextZ;
     }
     return Math.abs(y - this.y[to]) < SAME;
@@ -394,7 +400,7 @@ export class NavGrid {
     for (let n = 0; n < this.size; n++) {
       for (const dir of [E, S, W, N]) {
         if (this.link[n * DIRS + dir] >= 0) continue;
-        const up = this.tryClimb(n, dir);
+        const up = this.climbs ? this.tryClimb(n, dir) : -1;
         if (up >= 0) {
           this.connect(n, dir, up, CLIMB, NAV.climb.cost);
           continue;
@@ -408,7 +414,7 @@ export class NavGrid {
   private tryClimb(node: number, dir: number): number {
     const x = this.nodeX(node), y = this.y[node], z = this.nodeZ(node);
     // Nothing right ahead: a ledge further on is across a gap.
-    if (!this.sweep(x, y, z, x + DX[dir] * NAV.cell, y, z + DZ[dir] * NAV.cell, halfWidth, height)) return -1;
+    if (!this.sweep(x, y, z, x + DX[dir] * NAV.cell, y, z + DZ[dir] * NAV.cell, this.halfWidth, this.height)) return -1;
     for (let cells = 1; cells <= NAV.jumpSpan; cells++) {
       const column = this.neighbourColumn(node, dir, cells);
       if (column < 0) break;
@@ -416,7 +422,7 @@ export class NavGrid {
         const rise = this.y[to] - y;
         if (rise < SAME || rise > NAV.climb.max + SAME) continue;
         const top = this.y[to] + LIFT, toX = this.nodeX(to), toZ = this.nodeZ(to);
-        if (!this.sweep(x, y, z, x, top, z, halfWidth, height) && !this.sweep(x, top, z, toX, top, toZ, halfWidth, height)) return to;
+        if (!this.sweep(x, y, z, x, top, z, this.halfWidth, this.height) && !this.sweep(x, top, z, toX, top, toZ, this.halfWidth, this.height)) return to;
       }
     }
     return -1;
@@ -426,9 +432,9 @@ export class NavGrid {
     const x = this.nodeX(node), y = this.y[node], z = this.nodeZ(node);
     for (let cells = 1; cells <= NAV.jumpSpan; cells++) {
       const toX = x + DX[dir] * NAV.cell * cells, toZ = z + DZ[dir] * NAV.cell * cells;
-      if (this.sweep(x, y, z, toX, y, toZ, halfWidth, height)) return -1;
-      if (!this.sweep(toX, y, toZ, toX, y - NAV.drop.max - SAME, toZ, halfWidth, height)) continue;
-      const landed = this.hit.end.y - height / 2;
+      if (this.sweep(x, y, z, toX, y, toZ, this.halfWidth, this.height)) return -1;
+      if (!this.sweep(toX, y, toZ, toX, y - NAV.drop.max - SAME, toZ, this.halfWidth, this.height)) continue;
+      const landed = this.hit.end.y - this.height / 2;
       // Still holding on to the edge.
       if (y - landed < SAME) continue;
       const to = this.nodeInColumn(this.neighbourColumn(node, dir, cells), landed, SAME);

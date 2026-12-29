@@ -16,14 +16,18 @@ export const PICKUPS = {
   blink: 6,
   /** Seconds until one placed in the map comes back. */
   respawn: 20,
+  /** Several drops of one enemy lie this far around it. */
+  scatter: 0.45,
   /** Oldest drops go when there are more. */
   max: 24,
 };
 
-/** Chance that a kill drops something, and the relative odds of what. */
-export const DROPS: Record<EnemyKind, { chance: number; odds: Record<PickupKind, number> }> = {
+/** Chance that a kill drops something, how many things, and the relative odds of what. */
+export const DROPS: Record<EnemyKind, { chance: number; count?: number; odds: Record<PickupKind, number> }> = {
   possessed: { chance: 0.7, odds: { smg_ammo: 3, shells: 3, plate: 2, medkit: 1 } },
   sprinter: { chance: 1, odds: { smg_ammo: 3, shells: 3, plate: 3, medkit: 2 } },
+  electrician: { chance: 1, odds: { smg_ammo: 3, shells: 3, plate: 3, medkit: 2 } },
+  bruiser: { chance: 1, count: 3, odds: { smg_ammo: 4, shells: 3, plate: 3, medkit: 2 } },
 };
 /** Odds grow by up to this factor with how much the player is missing of that item, and shrink to `full` when they lack none. */
 export const DROP_NEED = { most: 2.5, full: 0.25 };

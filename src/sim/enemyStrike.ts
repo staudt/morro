@@ -1,5 +1,5 @@
 import { copy3, v3, type Vec3 } from '../core/math';
-import { BODY, CROWD, REACTION as R } from '../data/enemies';
+import { CROWD, REACTION as R } from '../data/enemies';
 import type { Enemy } from './enemy';
 
 const from = v3();
@@ -16,6 +16,15 @@ function reaches(e: Enemy, p: Vec3): boolean {
   return e.ctx.world.clear(from, to);
 }
 
+/** One enemy hurts another. Returns whether that killed it. */
+export function wound(by: Enemy, enemy: Enemy, amount: number, pos: Vec3, dir: Vec3, force: number): boolean {
+  const { ctx } = by;
+  const lethal = enemy.hurt({ amount, zone: 'body', source: 'enemy', pos, dir, force, attackId: ctx.nextAttackId(), attacker: by });
+  ctx.emit({ type: 'blood', pos, dir, zone: 'body', amount: R.blood, lethal });
+  ctx.emit({ type: 'sound', name: 'impact_flesh', pos: copy3(pos), cue: R.hurtCue });
+  return lethal;
+}
+
 /** A blow straight ahead. The first body in the way takes it, whoever it is. 'other': somebody it wasn't meant for. */
 export function strike(e: Enemy, reach: number, width: number, push: number): 'hit' | 'guarded' | 'other' | 'none' {
   const { ctx, horde, rival } = e;
@@ -27,7 +36,7 @@ export function strike(e: Enemy, reach: number, width: number, push: number): 'h
   const ahead = (p: Vec3, target: boolean) => {
     const x = p.x - e.pos.x, z = p.z - e.pos.z, up = p.y - e.pos.y;
     const a = x * fx + z * fz;
-    const hit = a > 0 && Math.abs(x * fz - z * fx) <= (target ? width : BODY.halfWidth) && up < CROWD.above && up > -CROWD.below;
+    const hit = a > 0 && Math.abs(x * fz - z * fx) <= (target ? width : e.radius) && up < CROWD.above && up > -CROWD.below;
     return hit ? a : Infinity;
   };
   // Blows meant for a rival have no slot, so they mustn't add to one that has.
@@ -48,11 +57,7 @@ export function strike(e: Enemy, reach: number, width: number, push: number): 'h
   if (enemy) {
     const dir = { x: fx, y: 0, z: fz };
     const pos = { x: enemy.pos.x - fx * 0.2, y: enemy.pos.y + 1.15, z: enemy.pos.z - fz * 0.2 };
-    const lethal = enemy.hurt({
-      amount: e.def.damage, zone: 'body', source: 'enemy', pos, dir, force: push, attackId: ctx.nextAttackId(), attacker: e,
-    });
-    ctx.emit({ type: 'blood', pos, dir, zone: 'body', amount: R.blood, lethal });
-    ctx.emit({ type: 'sound', name: 'impact_flesh', pos: copy3(pos), cue: R.hurtCue });
+    wound(e, enemy, e.def.damage, pos, dir, push);
     return enemy === rival ? 'hit' : 'other';
   }
   if (!player) return 'none';
@@ -73,6 +78,6 @@ export function spill(e: Enemy, power: number) {
     const ahead = (x * e.body.kx + z * e.body.kz) / (d * (e.body.shoved || 1));
     const push = power * R.spillShare * (0.5 + 0.5 * Math.max(0, ahead)) * Math.min(1, (2 * (R.spillRange - d)) / R.spillRange);
     o.body.shove((x / d) * push, (z / d) * push);
-    if (push >= R.spillFlinch && ahead > 0.5) o.stagger(o.id % 2 ? 'FlinchL' : 'FlinchR', 1);
+    if (push >= R.spillFlinch && ahead > 0.5 && !o.def.kneels) o.stagger(o.id % 2 ? 'FlinchL' : 'FlinchR', 1);
   }
 }

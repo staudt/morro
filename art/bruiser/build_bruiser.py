@@ -4,7 +4,7 @@ Run inside Blender 5.x (Text Editor > Run, or --python). It rebuilds the scene
 "Bruiser" and leaves every other scene alone. Units are metres, the character
 faces -Y in Blender (= +Z in glTF / three.js) with its origin between the feet.
 """
-import bpy, math, os
+import bpy, importlib, json, math, os, sys
 import numpy as np
 from bpy_extras import anim_utils
 from mathutils import Matrix, Quaternion, Vector
@@ -891,6 +891,7 @@ def belt(g, swing=0):
         pts.append(P0 + e * X_ + Vector((0, 0, c * (math.cosh((X_ - x0) / c) - math.cosh(x0 / c)))))
     if swing:
         R = Matrix.Rotation(rad(swing), 3, v.normalized()); pts = [P0 + R @ (p - P0) for p in pts]
+    for p in pts: p.z = max(p.z, .03)        # lying on the floor, once he is down
     for _ in range(12):                      # rigid links: tidy the chords so the last one still meets the feeder
         pts[-1] = P1.copy()
         for i in range(BELT_N - 1, -1, -1): pts[i] = pts[i + 1] + (pts[i] - pts[i + 1]).normalized() * LINK
@@ -1081,11 +1082,35 @@ def kick(t):
     spin(0); flash(0)
 
 
+RUN_STANCE, RUN_STRIDE, RUN_FRAMES = .56, .98, 24
+
+
+def run(t):
+    """As fast as he gets: long, falling strides with the gun held low across him."""
+    def foot(p):
+        p %= 1
+        if p < RUN_STANCE:
+            k = p / RUN_STANCE; heel = smooth((k - .62) / .38)
+            return mix(-RUN_STRIDE / 2, RUN_STRIDE / 2, k), .05 * heel, 38 * heel - 16 * (1 - smooth(k / .14))
+        k = (p - RUN_STANCE) / (1 - RUN_STANCE)
+        return mix(RUN_STRIDE / 2, -RUN_STRIDE / 2, smooth(k)), .05 * (1 - k) ** 2 + .16 * math.sin(math.pi * k) ** .9, mix(38, -16, smooth(k * 1.2))
+    yl, zl, pl = foot(t); yr, zr, pr = foot(t + .5)
+    c, sw = cos(t), sin(t, .06); bob = sin(t, -.05, 2)
+    P = list(CARRY)
+    P[0] += .050 * sw; P[1] = -.02; P[2] = -.125 + .034 * bob; P[3] = 13; P[4] = -4.5 * sw; P[5] += -9 * c
+    P[6] += 5; P[8] += 5; P[10] -= 14; P[12] += 10
+    P[7] += 4 * c; P[9] += 9 * c; P[11] -= 6 * c; P[16] = -10
+    pose(P, dg=(.028 * sw, -.055 + .024 * c, -.035 + .028 * sin(t, -.14, 2)), dp=4 * sin(t, -.18, 2), dy=4 * c, jawd=6 * sin(t, .3, 2),
+         headd=(3 * sin(t, .2, 2), 3 * sw, 0), swing=10 * sin(t, .15), shrug=(7, 7))
+    leg("L", (AN.x + .030, AN.y + yl, AN.z + zl), pl, 8); leg("R", (-AN.x - .030, AN.y + yr, AN.z + zr), pr, -10)
+    spin(0); flash(0)
+
+
 # The hands, belt and feet have to stay on their marks, so the whole body is keyed on the same
 # frames. The barrels and the flash get a key every frame.
 CLIPS = (("Idle", idle, 72, 4), ("SpinUp", spin_up, 18, 2), ("Fire", fire, FIRE_FRAMES, 1), ("Lower", lower, 12, 2), ("Kick", kick, KICK_FRAMES, 1),
-         ("Walk", walk, WALK_FRAMES, 1))
-LOOPS = ("Idle", "Fire", "Walk")
+         ("Walk", walk, WALK_FRAMES, 1), ("Run", run, RUN_FRAMES, 1))
+LOOPS = ("Idle", "Fire", "Walk", "Run")
 EVERY = ("barrels", "flash")
 rig.animation_data_create()
 for name, fn, frames, step_ in CLIPS:
@@ -1122,6 +1147,138 @@ rig["burst_shots"] = 56                                       # BURST_SHOTS: fou
 rig["lower_s"] = round(12 / FPS, 3)
 rig["kick_contact_s"] = round(KICK_HIT / FPS, 3)              # KICK_CONTACT
 rig["gun_length_m"] = GUN_LEN
+rig["run_speed_mps"] = round(RUN_STRIDE / (RUN_STANCE * RUN_FRAMES / FPS), 3)
+
+# ------------------------------------------------------------------ reactions and deaths
+# Too heavy to knock over: enough punishment puts him on one knee. The gun never leaves his right fist.
+sys.path.insert(0, os.path.dirname(HERE))
+sys.dont_write_bytecode = True
+import enemy_clips
+importlib.reload(enemy_clips)              # pick up edits when rerun inside an open Blender
+curve, fk = enemy_clips.curve, enemy_clips.fk
+
+
+def regrip(left=True):
+    """The left hand back on its bar and the belt back in the feeder, wherever the body has gone."""
+    vl.update()
+    g = PB["gun"].matrix @ rest["gun"].inverted() @ GUN0
+    if left:
+        d = Vector((-math.sin(rad(55)), -math.cos(rad(55)), 0)); f = Vector((0, 0, 1))
+        H = g.to_3x3().normalized() @ Matrix((d, f, d.cross(f))).transposed()
+        reach("L", g @ BAR_L - H @ Vector((BAR_D, 0, BAR_P)), H, (.75, .35, -.55))
+    belt(g)
+
+
+kit = enemy_clips.Kit(rig, body, vl, rot=rot, arm=None, leg=leg, hips=hips, idle=idle, ankle=AN, fps=FPS,
+                      stance={"L": (.080, -.20, 0, 0, 12), "R": (-.100, .16, 0, 0, -26)},      # stand()
+                      held=("gun",), light=("barrels", *(f"belt{i + 1}" for i in range(BELT_N))), hidden=("flash",))
+
+
+def shaken(w, late, body_=(0, 0, 0, 0, 0, 0), sp=(0, 0), ch=(0, 0), hd_=(0, 0, 0), jw=0, gun=(0, 0, 0, 0, 0)):
+    """CARRY pushed off balance: w moves the body, late the head and the gun, which has more mass."""
+    P = list(CARRY)
+    for i in range(6): P[i] += body_[i] * w
+    P[6] += sp[0] * w; P[7] += sp[1] * w; P[8] += ch[0] * w; P[9] += ch[1] * w
+    pose(P, dg=tuple(v * late for v in gun[:3]), dp=gun[3] * late, dy=gun[4] * late, jawd=jw * w,
+         headd=tuple(v * late for v in hd_), swing=8 * late, shrug=(4 + 6 * w, 4 + 6 * w))
+    spin(0); flash(0)
+
+
+def reaction(name, frames, hold_, legs=None, **k):
+    T = frames / FPS
+
+    def fn(t):
+        w = curve(t, [(0, 0), (.07, 1), (hold_, .92), (T * .74, -.08), (T, 0)])
+        late = curve(t, [(0, 0), (.115, 1), (hold_ + .05, .92), (T, 0)])
+        shaken(w, late, **k)
+        if legs: legs(w)
+        else: stand()
+    kit.record("Bruiser", name, T, False, fn)
+
+
+reaction("FlinchL", 11, .11, body_=(-.035, .045, -.025, -4, -3, 9), sp=(-9, 11), ch=(-12, 17), hd_=(6, -12, -16), jw=16, gun=(-.03, .05, .04, 9, 9))
+reaction("FlinchR", 11, .11, body_=(.035, .045, -.025, -4, 3, -9), sp=(-9, -10), ch=(-12, -13), hd_=(6, 12, 16), jw=16, gun=(.03, .06, .05, 10, -9))
+reaction("FlinchHead", 12, .14, body_=(0, .055, -.02, -5, 0, -3), sp=(-10, 0), ch=(-15, -5), hd_=(-42, -13, 9), jw=26, gun=(0, .06, .06, 14, 0))
+reaction("LegHit", 14, .19, body_=(-.075, .02, -.15, 7, -12, -8), sp=(9, 0), ch=(8, 8), hd_=(-10, -8, 0), jw=18, gun=(-.03, -.02, -.14, -12, -5),
+         legs=lambda w: (leg("L", FOOT_L, 0, 12), leg("R", (FOOT_R[0] + .04 * w, FOOT_R[1] + .16 * w, AN.z + .10 * w), 55 * w, -26 + 20 * w)))
+
+
+def kneel(t):
+    """The right knee hits the floor, the muzzle digs in, and he heaves himself back up."""
+    T = 42 / FPS
+    k = curve(t, [(0, 0), (.27, 1), (.92, .97), (T, 0)])
+    thud = curve(t, [(0, 0), (.25, 0), (.32, 1), (.50, 0)])
+    pant = math.sin(2 * math.pi * 2.6 * t) * curve(t, [(0, 0), (.35, 0), (.45, 1), (.85, 1), (1.0, 0)])
+    heave = curve(t, [(0, 0), (.88, 0), (1.05, 1), (1.3, 0)])
+    shaken(k, k, body_=(-.02, .02, -.475 - .02 * thud / max(k, .01), 10, -4, -6), sp=(12 + 5 * thud, 2), ch=(11 + 6 * thud + 2 * pant, 4),
+           hd_=(-8 + 16 * thud - 10 * heave, -6, 0), jw=12 + 6 * pant + 14 * heave, gun=(-.02, -.06, -.445 - .02 * thud, -9 - 3 * thud, -4))
+    leg("L", (FOOT_L[0], FOOT_L[1] - .10 * k, AN.z), 0, 12)
+    leg("R", (FOOT_R[0] + .03 * k, FOOT_R[1] + .33 * k, AN.z + .10 * k), 68 * k, -26 + 18 * k)
+
+
+kit.record("Bruiser", "Kneel", 42 / FPS, False, kneel, down_s=.27)
+
+
+def alert(t):
+    """Heaves the gun up and bellows."""
+    T = 27 / FPS
+    w = curve(t, [(0, 0), (.08, -.25), (.27, 1), (.62, .97), (T, 0)])
+    shake = math.sin(2 * math.pi * 10 * t) * curve(t, [(0, 0), (.25, 0), (.32, 1), (.60, 1), (.70, 0)])
+    shaken(w, w, body_=(0, .05, .01, -9, 0, 3), sp=(-13, 0), ch=(-18 + shake, 4), hd_=(-4, 2 * shake, 3 * shake), jw=36 + 2 * shake,
+           gun=(.02, .04, .17, 44 + 1.5 * shake, 5))
+    stand()
+
+
+kit.record("Bruiser", "Alert", 27 / FPS, False, alert)
+
+
+def dead_pose(gun, legL, legR, **k):
+    """A whole-body key for the deaths: the kit poses the body, then the arms follow the gun (x, y, z, pitch, yaw)."""
+    kit.pose(legL=legL, legR=legR, **k)
+    hold(gun[:3], gun[3], gun[4])
+    return kit.snap()
+
+
+def death(name, seconds, line, air, lie_from, let_go=99):
+    def fn(t):
+        kit.put(kit.blend(line, t, lag={"head": .035, "jaw": .06}))
+        kit.ground(air(t), lying=t >= lie_from)
+        regrip(t < let_go)
+    kit.record("Bruiser", name, seconds, False, fn)
+
+
+upright = kit.idle_pose()
+# blown backwards: the gun swings up and comes down across his belly
+rocked = dead_pose((-.27, .06, 1.20, 28, 0), kit.stand("L"), kit.stand("R", dy=.05),
+                   hips=(0, .08, -.07, -7, 0, -5), spine=(-12, 0, -6), chest=(-24, 0, -8), neck=(10, 0, 0), head=(24, -8, 0), jaw=32)
+tipping = dead_pose((-.24, .28, 1.06, 62, 0), fk(-30, -8, 0, 56, 10), fk(-8, 8, 0, 48, 30),
+                    hips=(0, .26, -.34, -44, -4, -8), spine=(-10, 0, -4), chest=(-10, -3, -5), neck=(8, 0, 0), head=(26, -8, -6), jaw=26)
+on_back = dead_pose((-.20, .50, .52, 12, 16), fk(-26, -16, 0, 40, 30), fk(-6, 14, 0, 14, 40),
+                    hips=(-.02, .40, -.86, -90, 3, 8), spine=(0, 0, 4), chest=(-2, 2, 4), neck=(4, 0, 0), head=(4, 22, -20), jaw=28)
+death("DeathBack", 27 / FPS, [(0, upright, "lin"), (.11, rocked, "out"), (.33, tipping, "lin"), (.54, on_back, "in"), (27 / FPS, on_back, "lin")],
+      lambda t: curve(t, [(0, 0), (.54, 0), (.61, .030), (.69, 0)]), .54)
+
+# the knees go, then he comes down on top of the gun
+sag = dead_pose((-.27, -.06, .90, -20, 0), kit.stand("L"), kit.stand("R"),
+                hips=(0, .05, -.16, 12, 0, 2), spine=(18, 0, 3), chest=(20, 0, 4), neck=(6, 0, 0), head=(10, 6, 0), jaw=24)
+kneeling = dead_pose((-.27, -.14, .46, -14, 0), fk(-14, -9, 0, 104, 36), fk(2, 10, 0, 98, 40),
+                     hips=(0, .06, -.54, 6, -4, 4), spine=(10, 0, 3), chest=(10, 0, 4), neck=(10, 0, 0), head=(20, 12, 0), jaw=28)
+on_face = dead_pose((-.36, -.55, .16, 0, -10), fk(6, -14, 0, 14, 44), fk(0, 16, 0, 30, 34),
+                    hips=(0, -.34, -.86, 84, -3, -6), spine=(2, 0, -4), chest=(2, 0, -5), neck=(-8, 0, 0), head=(-16, 8, 50), jaw=16)
+death("DeathFront", 33 / FPS, [(0, upright, "lin"), (.15, sag, "out"), (.42, kneeling, "in"), (.60, kneeling, "lin"), (.88, on_face, "in"), (33 / FPS, on_face, "lin")],
+      lambda t: curve(t, [(0, 0), (.88, 0), (.94, .024), (1.01, 0)]), .88)
+
+# switched off: the head snaps back, he sits down and keels over
+snapped = dead_pose((-.28, .03, 1.10, 12, 0), kit.stand("L"), kit.stand("R"),
+                    hips=(0, .05, -.05, -5, 0, 0), spine=(-10, 0, 3), chest=(-14, 0, 4), neck=(-28, 0, 0), head=(-46, -14, 10), jaw=36)
+sitting = dead_pose((-.26, .10, .60, 4, 6), fk(-88, -20, 0, 84, 16), fk(-70, 18, 0, 78, 26),
+                    hips=(0, .24, -.74, -8, 6, 6), spine=(14, 5, 4), chest=(16, 8, 6), neck=(8, 0, 0), head=(16, -16, 8), jaw=28)
+death("DeathHead", 27 / FPS, [(0, upright, "lin"), (.08, snapped, "out"), (.40, sitting, "in"), (.68, on_back, "in"), (27 / FPS, on_back, "lin")],
+      lambda t: curve(t, [(0, 0), (.68, 0), (.73, .018), (.79, 0)]), .68)
+
+for name, fn, frames, step_ in CLIPS:
+    kit.info[name] = dict(seconds=round(frames / FPS, 4), loop=name in LOOPS)
+rig["clips"] = json.dumps(kit.info)
 scn.frame_start, scn.frame_end = 0, 359       # a whole number of repeats of every clip
 scn.frame_set(4)
 

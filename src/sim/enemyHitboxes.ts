@@ -1,5 +1,5 @@
 import { v3, type Vec3 } from '../core/math';
-import { ANIM_FADE, type EnemyKind } from '../data/enemies';
+import { ANIM_FADE, ENEMIES, type EnemyKind } from '../data/enemies';
 import { JOINTS, POSES, type PoseTrack } from './enemyPoses';
 import type { ActorAnim, Hitbox } from './types';
 
@@ -40,7 +40,7 @@ export class EnemyHitboxes {
   constructor(private readonly kind: EnemyKind) {
     this.joints = Object.fromEntries(JOINTS.map((j) => [j, v3()])) as typeof this.joints;
     // Capsules share the joints' vectors, so placing the joints places them all.
-    this.boxes = PARTS.map((p) => ({ zone: p.zone, a: this.joints[p.a], b: this.joints[p.b], r: p.r }));
+    this.boxes = PARTS.map((p) => ({ zone: p.zone, a: this.joints[p.a], b: this.joints[p.b], r: p.r * (p.zone === 'head' ? 1 : ENEMIES[kind].girth) }));
   }
 
   advance(dt: number, anim: ActorAnim) {

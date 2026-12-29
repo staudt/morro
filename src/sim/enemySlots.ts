@@ -5,12 +5,14 @@ import type { SimContext } from './types';
 
 /**
  * Attack slots: only a few enemies may be attacking the player at once, and no two blows land together. Everybody in reach
- * asks every step, and the best placed one gets to go.
+ * asks every step, and the best placed one gets to go. Shooters have slots of their own, so they can cover the others.
  */
 export class AttackSlots {
   private readonly asking: Enemy[] = [];
   private readonly busy: Enemy[] = [];
   private lastBlow = -Infinity;
+  private readonly shooting: Enemy[] = [];
+  private lastShooter = -Infinity;
 
   constructor(private readonly ctx: SimContext) {}
 
@@ -21,6 +23,8 @@ export class AttackSlots {
   }
 
   release(e: Enemy) {
+    const s = this.shooting.indexOf(e);
+    if (s >= 0) this.shooting.splice(s, 1);
     const i = this.busy.indexOf(e);
     if (i < 0) return;
     this.busy.splice(i, 1);
@@ -28,6 +32,7 @@ export class AttackSlots {
   }
 
   get count() { return this.busy.length; }
+  get shooters() { return this.shooting.length; }
 
   /** No other blow lands around this time. */
   clearAt(time: number, me: Enemy): boolean {
@@ -54,11 +59,12 @@ export class AttackSlots {
   /** Hands out a free slot. Call once per step, after everybody has asked. */
   grant() {
     const { asking, busy, ctx } = this;
+    this.grantShot();
     let best: Enemy | null = null;
     let score = Infinity;
     if (busy.length < CROWD.attackers) {
       for (const e of asking) {
-        if (!this.clearAt(ctx.time + e.blowDelay, e)) continue;
+        if (e.aims || !this.clearAt(ctx.time + e.blowDelay, e)) continue;
         const front = this.inFront(e);
         const s = e.dist + (front ? 0 : CROWD.behind) - (ctx.time - e.askedSince) / CROWD.patience;
         if (s >= score) continue;
@@ -79,8 +85,27 @@ export class AttackSlots {
     best.beginAttack();
   }
 
+  /** One more may start shooting. The sound of it is warning enough, wherever they are. */
+  private grantShot() {
+    const { shooting, ctx } = this;
+    if (shooting.length >= CROWD.shooters || ctx.time - this.lastShooter < CROWD.shooterGap) return;
+    let best: Enemy | null = null;
+    let score = Infinity;
+    for (const e of this.asking) {
+      if (!e.aims) continue;
+      const s = e.dist + (this.inFront(e) ? 0 : CROWD.behind) - (ctx.time - e.askedSince) / CROWD.patience;
+      if (s >= score) continue;
+      best = e;
+      score = s;
+    }
+    if (!best) return;
+    this.lastShooter = ctx.time;
+    shooting.push(best);
+    best.beginAttack();
+  }
+
   clear() {
-    this.asking.length = this.busy.length = 0;
-    this.lastBlow = -Infinity;
+    this.asking.length = this.busy.length = this.shooting.length = 0;
+    this.lastBlow = this.lastShooter = -Infinity;
   }
 }

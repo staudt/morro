@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { v3, type Vec3 } from '../core/math';
-import { BODY } from '../data/enemies';
+import { BODY, SIZES } from '../data/enemies';
 import { newHit, type CollisionWorld } from '../world/trace';
 
 const WALKABLE = Math.cos((BODY.maxSlope * Math.PI) / 180);
@@ -35,10 +35,12 @@ export class EnemyBody {
   private readonly v = v3();
   private readonly from = v3();
   private readonly to = v3();
-  private readonly half = v3(BODY.halfWidth, BODY.height / 2, BODY.halfWidth);
+  private readonly half: Vec3;
   private readonly hit = newHit();
 
-  constructor(private readonly world: CollisionWorld) {}
+  constructor(private readonly world: CollisionWorld, readonly size: { halfWidth: number; height: number } = SIZES.man) {
+    this.half = v3(size.halfWidth, size.height / 2, size.halfWidth);
+  }
 
   place(at: Vec3) {
     this.pos.set(at.x, at.y, at.z);

@@ -26,13 +26,14 @@ Collision sweeps an axis-aligned box against convex planes, as Quake does. Playe
 
 `nav.ts` builds a grid of standing places from the compiled map, several per column where floors overlap, linked by walking,
 drops and climbs. One flow field towards the player serves the whole crowd and is rebuilt over a few steps, so its cost
-doesn't grow with the number of enemies. The grid fits one body size.
+doesn't grow with the number of enemies. Each body size in `SIZES` has its own grid.
 
 ## Enemies
 
 `enemies.ts` owns the crowd. `enemy.ts` is one enemy's state machine, and each kind is a subclass that only decides and
 performs its attacks. `enemySlots.ts` hands out permission to attack. The other `enemy*.ts` files hold one job each:
-senses, search, path following, body, strikes, hitboxes.
+senses, search, path following, body, strikes, shots, hitboxes. `orbs.ts` flies the Electricians' lightning balls, the only
+projectiles that take time to arrive.
 
 The sim owns the animation clock (`ActorAnim.time`), and the renderer shows that moment, so hitboxes can't drift from the drawn
 body. They follow the animation: `enemyPoses.ts` holds bone positions sampled from the `.glb` files. After changing a model or
@@ -43,8 +44,8 @@ clip run `MORRO_POSES=1 npx vitest run src/sim/enemyPoses.test.ts`, and match th
 The moon and the nearest lamps cast real-time shadows: three lamps on high quality, one on medium, none on low. `lamps.ts`
 gives a pool of point lights to the nearest lamps and draws their bulbs and halos. Shots and impacts borrow short-lived lights
 from `fx/flashes.ts`. The number of lights only changes with the quality setting, because every change recompiles all
-materials. Corner darkness is baked into vertex colours by `mapMesh.ts`. The colour grade in `grade.ts` replaces three's tone-mapping function, so it
-runs inside every material without an extra pass.
+materials. Corner darkness is baked into vertex colours by `mapMesh.ts`. The colour grade in `grade.ts` replaces three's
+tone-mapping function, so it runs inside every material without an extra pass.
 
 ## What came from death-grid
 

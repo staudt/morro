@@ -1,9 +1,9 @@
 import { Vector3 } from 'three';
 import type { SoundName } from '../data/sounds';
 import { clamp, copy3, damp, lerp, v3, wrapAngle, type Vec3 } from '../core/math';
-import { BODY, CROWD, ENEMIES, ENEMY_CLIPS, PATHING, REACTION as R, SEARCH, SENSES, type EnemyDef, type EnemyKind } from '../data/enemies';
+import { BODY, CROWD, ENEMIES, ENEMY_CLIPS, PATHING, REACTION as R, SEARCH, SENSES, SIZES, type BodySize, type EnemyDef, type EnemyKind } from '../data/enemies';
 import { MOVEMENT } from '../data/movement';
-import type { FlowField, PointFields } from '../world/nav';
+import type { FlowField, NavGrid, PointFields } from '../world/nav';
 import { EnemyBody } from './enemyBody';
 import { EnemyGuide } from './enemyGuide';
 import { EnemyHitboxes } from './enemyHitboxes';
@@ -11,6 +11,7 @@ import { EnemySearch } from './enemySearch';
 import { EnemySenses } from './enemySenses';
 import type { AttackSlots } from './enemySlots';
 import { spill, strike } from './enemyStrike';
+import type { Orbs } from './orbs';
 import type { Actor, ActorAnim, Damage, Hitbox, Noise, SimContext } from './types';
 
 export type EnemyState =
@@ -18,14 +19,21 @@ export type EnemyState =
   /** Hit reactions. fall, lie and rise are the stages of a knockdown. */
   | 'flinch' | 'fall' | 'lie' | 'rise' | 'dead';
 
-/** What enemies share. Implemented by Enemies. */
-export interface Horde {
-  readonly list: readonly Enemy[];
+/** How to get anywhere, for bodies of one size. */
+export interface Ways {
+  readonly nav: NavGrid;
   /** Leads to the player. */
   readonly field: FlowField;
   /** Lead to anything else. */
   readonly points: PointFields;
+}
+
+/** What enemies share. Implemented by Enemies. */
+export interface Horde {
+  readonly list: readonly Enemy[];
+  readonly ways: Record<BodySize, Ways>;
   readonly slots: AttackSlots;
+  readonly orbs: Orbs;
   /** Limit how often the crowd as a whole groans and steps. True: go ahead. */
   mayGroan(): boolean;
   mayStep(): boolean;
@@ -37,10 +45,11 @@ export interface Horde {
  */
 export abstract class Enemy implements Actor {
   readonly material = 'flesh';
-  readonly radius = BODY.halfWidth;
-  readonly height = BODY.height;
+  readonly radius: number;
+  readonly height: number;
   readonly anim: ActorAnim = { clip: 'Idle', loop: true, seq: 0, speed: 1, time: 0 };
   readonly def: EnemyDef;
+  readonly ways: Ways;
   readonly body: EnemyBody;
   readonly guide: EnemyGuide;
   readonly senses: EnemySenses;
@@ -64,6 +73,8 @@ export abstract class Enemy implements Actor {
   growledAt = -Infinity;
   blowDelay = 0;
   blowAt = -Infinity;
+  /** The attack it is planning is a shot rather than a blow. */
+  aims = false;
 
   // Written by the crowd pass before each update: steering away from neighbours, being pushed out of them, and which
   // way to walk around whoever is in front (1 left, -1 right).
@@ -78,6 +89,8 @@ export abstract class Enemy implements Actor {
 
   protected readonly pose: EnemyHitboxes;
   protected cooldown = 0;
+  /** Seconds it has had the target in sight while chasing. */
+  protected seen = 0;
   /** Has screamed at the player once. */
   protected alerted = false;
   /** Different for every enemy, so a crowd doesn't move as one. */
@@ -106,6 +119,7 @@ export abstract class Enemy implements Actor {
   private flinchedAt = -Infinity;
   private flinches = 0;
   private legDamage = 0;
+  private kneelsAgain = -Infinity;
   private slowLeft = 0;
   private criedAt = -Infinity;
   private lastAttack = -1;
@@ -118,10 +132,14 @@ export abstract class Enemy implements Actor {
   constructor(readonly ctx: SimContext, readonly horde: Horde, readonly kind: EnemyKind, readonly id: number, at: Vec3, yaw: number) {
     const { rng } = ctx;
     this.def = ENEMIES[kind];
-    this.body = new EnemyBody(ctx.world);
+    this.ways = horde.ways[this.def.size];
+    const size = SIZES[this.def.size];
+    this.radius = size.halfWidth;
+    this.height = size.height;
+    this.body = new EnemyBody(ctx.world, size);
     this.body.place(at);
     this.prevPos.copy(this.body.pos);
-    this.guide = new EnemyGuide(ctx, this.body, this.def);
+    this.guide = new EnemyGuide(ctx, this.body, this.def, this.ways.nav);
     this.senses = new EnemySenses(ctx, this.def);
     this.search = new EnemySearch(ctx, this);
     this.pose = new EnemyHitboxes(kind);
@@ -141,6 +159,9 @@ export abstract class Enemy implements Actor {
   protected abstract attack(dt: number): void;
   /** In the air during an attack, where any hit brings it down. */
   protected get flying() { return false; }
+  /** Holds something that goes off when it is killed or thrown over. */
+  protected get charged() { return false; }
+  protected goOff(_byPlayer: boolean) {}
 
   // State ---------------------------------------------------------------------------------------------------------
 
@@ -183,7 +204,7 @@ export abstract class Enemy implements Actor {
   }
 
   /** Something other enemies hear. */
-  private noise(radius: number, known?: Vec3) {
+  protected noise(radius: number, known?: Vec3) {
     this.noiseAt.x = this.pos.x;
     this.noiseAt.y = this.pos.y;
     this.noiseAt.z = this.pos.z;
@@ -276,8 +297,9 @@ export abstract class Enemy implements Actor {
     const { player, playerAlive } = this.ctx;
     const x = this.pos.x - player.pos.x, z = this.pos.z - player.pos.z;
     const d = Math.hypot(x, z);
-    if (d < BODY.playerGap && d > 1e-4 && playerAlive && this.standing && Math.abs(this.pos.y - player.pos.y) < BODY.height) {
-      const push = Math.min((BODY.playerGap - d) / dt, BODY.playerShove);
+    const gap = BODY.playerGap + this.radius;
+    if (d < gap && d > 1e-4 && playerAlive && this.standing && Math.abs(this.pos.y - player.pos.y) < this.height) {
+      const push = Math.min((gap - d) / dt, BODY.playerShove);
       pushX += (x / d) * push;
       pushZ += (z / d) * push;
       // Bumping into an enemy gives the player away, whichever way it faces.
@@ -309,7 +331,7 @@ export abstract class Enemy implements Actor {
   }
 
   private returnToMap() {
-    const { nav, player } = this.ctx;
+    const { ways: { nav }, ctx: { player } } = this;
     const node = nav.nodeAt(this.guide.step.to);
     this.body.place(node >= 0 ? nav.position(node, this.to) : player.pos);
   }
@@ -369,7 +391,8 @@ export abstract class Enemy implements Actor {
       }
     }
     const p = this.targetPos;
-    guide.look(dt, p, rival ? 1.2 : ctx.player.eye, rival || ctx.player.grounded ? 0 : MOVEMENT.jump.height);
+    this.watch(dt);
+    this.seen = guide.sees ? this.seen + dt : 0;
     this.dist = Math.hypot(p.x - this.pos.x, p.z - this.pos.z);
     const delay = this.cooldown <= 0 && this.body.grounded ? this.plan() : 0;
     if (delay > 0) {
@@ -377,8 +400,14 @@ export abstract class Enemy implements Actor {
       this.askedSince = Math.min(this.askedSince, ctx.time);
       horde.slots.ask(this, delay);
     } else this.askedSince = Infinity;
-    guide.steer(dt, p, rival ? horde.points.get(rival.pos, ctx.time) : horde.field);
+    guide.steer(dt, p, rival ? this.ways.points.get(rival.pos, ctx.time) : this.ways.field);
     this.approach(dt);
+  }
+
+  /** Keeps track of whether the target is in sight and within walking reach. */
+  protected watch(dt: number) {
+    const { guide, rival, ctx: { player } } = this;
+    guide.look(dt, this.targetPos, rival ? 1.2 : player.eye, rival || player.grounded ? 0 : MOVEMENT.jump.height);
   }
 
   /** Is the target within an arm's height, up or down? */
@@ -488,7 +517,7 @@ export abstract class Enemy implements Actor {
   hear(n: Noise) {
     if (!this.alive || !this.unaware || this.rival) return;
     if (n.pos.x === this.noiseAt.x && n.pos.z === this.noiseAt.z && n.pos.y === this.noiseAt.y) return;
-    if (!this.senses.hears(n, this, this.horde.field)) return;
+    if (!this.senses.hears(n, this, this.ways.field)) return;
     const at = n.known ?? n.pos;
     const { search } = this;
     if (this.senses.awareness !== 'calm') {
@@ -560,7 +589,7 @@ export abstract class Enemy implements Actor {
       this.knockChance = 0;
       this.knockRoll = ctx.rng.next();
     }
-    this.knockChance += d.knockdown ?? 0;
+    this.knockChance += (d.knockdown ?? 0) * def.topple;
     this.slowLeft = R.slowTime;
     // Halfway up counts as standing again.
     if (this.standing || (this.state === 'rise' && this.stateTime > ENEMY_CLIPS[this.kind].GetUp.seconds * R.upAgain)) {
@@ -568,11 +597,13 @@ export abstract class Enemy implements Actor {
       if (legs) {
         this.legDamage += amount;
         const by = d.attacker?.pos ?? ctx.player.pos;
-        const near = amount >= R.tripDamage && Math.hypot(by.x - this.pos.x, by.z - this.pos.z) <= R.tripNear;
+        const near = !def.kneels && amount >= R.tripDamage && Math.hypot(by.x - this.pos.x, by.z - this.pos.z) <= R.tripNear;
         down ||= near || this.legDamage >= def.tripAt;
       }
-      if (down) this.fall(d);
-      else this.flinch(d, amount);
+      if (!down) this.flinch(d, amount);
+      else if (!def.kneels) this.fall(d);
+      else if (ctx.time < this.kneelsAgain) this.flinch(d, amount);
+      else this.kneel();
     }
     if (surprised) this.startle();
     return false;
@@ -611,6 +642,13 @@ export abstract class Enemy implements Actor {
     this.stagger(d.zone === 'leg' ? 'LegHit' : d.zone === 'head' ? 'FlinchHead' : left > 0 ? 'FlinchL' : 'FlinchR', 1);
   }
 
+  /** Too heavy to be thrown over: down on one knee, which leaves him open for a while. */
+  private kneel() {
+    this.stagger('Kneel', 1);
+    this.legDamage = 0;
+    this.kneelsAgain = this.ctx.time + this.hold + R.kneelRest;
+  }
+
   /** Interrupts whatever it was doing. */
   stagger(clip: string, rate: number) {
     if (this.state === 'climb') this.body.drop();
@@ -633,6 +671,7 @@ export abstract class Enemy implements Actor {
   }
 
   private fall(d: Damage) {
+    const { charged } = this;
     if (this.flying) {
       // Continue from where the leap's clip has the body.
       this.body.shift(0, R.shotDownLift, 0);
@@ -642,6 +681,7 @@ export abstract class Enemy implements Actor {
     this.enter('fall');
     this.throwBack(d);
     this.legDamage = this.pain = 0;
+    if (charged) this.goOff(!d.attacker);
   }
 
   /** The clip throws the body on its back, so face the blow to fall away from it. */
@@ -652,7 +692,7 @@ export abstract class Enemy implements Actor {
   }
 
   private die(d: Damage) {
-    const { ctx, state } = this;
+    const { ctx, state, charged } = this;
     const lying = state === 'lie' || (state === 'rise' && this.stateTime < 0.25);
     if (this.flying || state === 'climb') this.body.drop();
     this.enter('dead');
@@ -670,7 +710,7 @@ export abstract class Enemy implements Actor {
       this.spillPower = this.body.shoved;
       if (d.zone === 'head') this.play('DeathHead');
       else if (behind) this.play('DeathFront');
-      else if (this.body.shoved >= R.thrown) {
+      else if (this.body.shoved >= R.thrown && !this.def.kneels) {
         this.throwBack(d);
         this.yaw = this.fallYaw;
       } else this.play('DeathBack');
@@ -678,6 +718,7 @@ export abstract class Enemy implements Actor {
     this.say('enemy_death', R.deathCue);
     this.noise(SENSES.death);
     ctx.enemyDied(this.kind, copy3(this.pos));
+    if (charged) this.goOff(!d.attacker);
   }
 
   /** A melee blow along the committed facing. True if it hit the target. */

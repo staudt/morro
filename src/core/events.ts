@@ -22,6 +22,8 @@ export type GameEvent =
   | { type: 'shot'; weapon: WeaponId; dir: Vec3 }
   /** Bullet path. Player tracers start at the viewmodel muzzle, so `from` is only the eye for them. */
   | { type: 'tracer'; from: Vec3; to: Vec3; owner: 'player' | 'enemy' }
+  /** Lightning lets go. power: 0.4 for a jolt of the Electrician's touch, 1 for a ball bursting, 2 for one going off in his hand. */
+  | { type: 'spark'; pos: Vec3; power: number }
   | { type: 'impact'; pos: Vec3; normal: Vec3; surface: Surface; kind: 'bullet' | 'pellet' | 'blade' | 'boot' }
   /** Eject a casing or shell from the viewmodel. */
   | { type: 'casing'; weapon: WeaponId }
