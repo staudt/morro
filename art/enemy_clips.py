@@ -1,4 +1,4 @@
-"""Reaction, fall, death and run clips shared by the humanoid enemies.
+"""Alert, reaction, fall, death, run and evade clips shared by the humanoid enemies.
 
 Everything is driven through the helpers an enemy's build script already has (rot, arm,
 leg, hips, idle), so it works for any body with the usual bone names. Extra bones (a gun,
@@ -6,6 +6,14 @@ a coil) keep their idle pose. Needs Blender 5.x.
 
     kit = Kit(rig, body, view_layer, rot=rot, arm=arm, leg=leg, hips=hips, idle=idle, ankle=J["ankle"], fps=30)
     build(kit, "Possessed", existing={"Idle": dict(frames=90, loop=True), ...})
+
+Kit options for bodies that differ from the Possessed:
+    stance  where idle(0) plants the feet, or the hit reactions start with a jump
+    hang    hair bones, root first: they keep pointing where they hang when the head tips over
+    held    weapon bones. Like the hair they never carry the body's weight: the body is grounded
+            without them, then they are laid on the floor. The arm that carries one moves later and
+            swings wider, see armed().
+    nimble  gets up straight over both feet instead of rolling onto one hand
 
 Units are metres, Z up, the character faces -Y, left is +X. For rot(): +x leans the torso
 forward and swings limbs back, +z turns the left side backwards.
@@ -39,10 +47,17 @@ def curve(t, pts):
 
 
 class Kit:
-    def __init__(self, rig, body, view_layer, *, rot, arm, leg, hips, idle, ankle, fps):
+    #         ankle offset from rest (x, y, z), pitch, yaw
+    STANCE = {"L": (.035, -.05, 0, 0, 8), "R": (-.035, .06, 0, 0, -14)}
+
+    def __init__(self, rig, body, view_layer, *, rot, arm, leg, hips, idle, ankle, fps, stance=STANCE, hang=(), held=(),
+                 nimble=False):
         self.rig, self.vl, self.fps = rig, view_layer, fps
         self.rot, self.arm, self.leg, self.hips, self.idle = rot, arm, leg, hips, idle
         self.ankle = Vector(ankle)
+        self.stance, self.hang, self.held, self.loose, self.nimble = stance, hang, held, (*hang, *held), nimble
+        # seconds the weapon arm trails the body, so a heavy blade does not jump on the first frame of a hit
+        self.heavy = {"upper_arm.R": .035, "forearm.R": .05, "hand.R": .06, "weapon.R": .07} if held else {}
         self.pb = rig.pose.bones
         self.rest = {b.name: b.matrix_local.copy() for b in rig.data.bones}
         self.bones = [p.name for p in self.pb if p.name != "root"]
@@ -57,7 +72,11 @@ class Kit:
         total = sum(self.weights.values())
         for n in names:
             self.weights[n] /= total
+        self.solid = sum(self.weights[n] for n in names if n not in self.loose) > .5      # what can carry the body
         self.info = {}
+        self.idle(0)
+        self.vl.update()
+        self.hanging = self.hair_now()
 
     # ---------------------------------------------------------------- pose snapshots
     def snap(self):
@@ -81,8 +100,42 @@ class Kit:
         R = self.rest[name].to_3x3()
         self.pb[name].rotation_quaternion = (R.inverted() @ q @ R).to_quaternion() @ self.pb[name].rotation_quaternion
 
+    def arm_to(self, s, hit, w):
+        """Blend one arm from wherever idle put it towards `hit`."""
+        names = [n + "." + s for n in ("shoulder", "upper_arm", "forearm", "hand", "fingers", "weapon")]
+        names = [n for n in names if n in self.pb]
+        was = [self.pb[n].rotation_quaternion.copy() for n in names]
+        self.arm(s, **hit)
+        for n, q in zip(names, was):
+            self.pb[n].rotation_quaternion = q.slerp(self.pb[n].rotation_quaternion, max(0.0, min(1.0, w)))
+
     def move_hips(self, x=0, y=0, z=0):
         self.pb["hips"].location += self.rest["hips"].to_3x3().inverted() @ Vector((x, y, z))
+
+    def stand(self, s, dx=0, dy=0, dz=0, pitch=0, yaw=0):
+        """Leg parameters for a foot where idle plants it, optionally moved from there."""
+        return ik(*(a + b for a, b in zip(self.stance[s], (dx, dy, dz, pitch, yaw))))
+
+    def plant(self, s, *moved):
+        """Put a foot there right away. Call it last: the leg is solved from where the hips are."""
+        _, dx, dy, dz, pitch, yaw = self.stand(s, *moved)
+        self.leg(s, (self.ankle.x * (1 if s == "L" else -1) + dx, self.ankle.y + dy, self.ankle.z + dz), pitch, yaw)
+
+    def armed(self, bare, holding):
+        """Right arm parameters: `holding` keeps a blade clear of the body where `bare` would cut through it."""
+        return holding if self.held else bare
+
+    def hair_now(self):
+        return {n: self.pb[n].matrix.to_quaternion() for n in self.hang}
+
+    def trail(self, k=.7, hanging=None):
+        """Turn the hair back towards the way it hangs in idle, so it does not move as one piece with the head."""
+        for n in self.hang:
+            self.vl.update()
+            m = self.pb[n].matrix
+            q = m.to_quaternion().slerp((hanging or self.hanging)[n], k)
+            self.pb[n].matrix = Matrix.Translation(m.translation) @ q.to_matrix().to_4x4()
+            self.pb[n].location = (0, 0, 0)
 
     def pose(self, hips=(0, 0, 0, 0, 0, 0), spine=(0, 0, 0), chest=(0, 0, 0), neck=(0, 0, 0), head=(0, 0, 0),
              jaw=10, armL=None, armR=None, legL=None, legR=None):
@@ -107,6 +160,7 @@ class Kit:
                 self.rot("thigh." + s, *thigh)
                 self.rot("shin." + s, knee)
                 self.rot("foot." + s, foot)
+        self.trail()
         self.vl.update()
         return self.snap()
 
@@ -141,13 +195,12 @@ class Kit:
 
     def lowest(self, bones=None):
         z = self.verts()[:, 2]
-        if bones:
-            z = z[sum(self.weights[b] for b in bones if b in self.weights) > .5]
-        return float(z.min())
+        on = sum(self.weights[b] for b in bones if b in self.weights) > .5 if bones else self.solid
+        return float(z[on].min())
 
     def chain(self, name):
         b = self.rig.data.bones[name]
-        return [name] + [c.name for c in b.children_recursive]
+        return [name] + [c.name for c in b.children_recursive if c.name not in self.loose]
 
     def swing(self, name, axis, deg):
         """Rotate a posed bone (and its children) about an armature axis through its head."""
@@ -180,6 +233,28 @@ class Kit:
         p.rotation_quaternion = before                    # cannot reach: leave the pose as authored
         self.vl.update()
 
+    def lay(self, name, drop=False):
+        """tilt_to_floor for hair and weapons: exact, because they are long enough to show a coarse step."""
+        self.vl.update()
+        p = self.pb[name]
+        bones = [name] + [c.name for c in self.rig.data.bones[name].children_recursive]
+        P = self.verts()[sum(self.weights[b] for b in bones) > .5] - np.array(p.head)
+        d = p.tail - p.head
+        axis = d.cross(Vector((0, 0, 1)))                 # positive angles raise the tip
+        low = P[:, 2].min() + p.head.z
+        if axis.length < .02 * d.length or (low >= -.003 and not (drop and low > .004)): return
+        axis.normalize()
+        up = low < 0
+        turn = np.radians(np.arange(0, 120, .5)) * (1 if up else -1)
+        lows = (np.outer(np.cos(turn), P[:, 2]) + np.outer(np.sin(turn), np.cross(np.array(axis), P)[:, 2])).min(1) + p.head.z
+        there = lows >= -.003 if up else lows <= .004
+        best = int(there.argmax()) if there.any() else int(lows.argmax() if up else lows.argmin())
+        self.swing(name, axis, math.degrees(turn[best]))
+
+    def lay_loose(self, drop=False):
+        for n in self.loose:
+            self.lay(n, drop)
+
     def ground(self, air=0.0, lying=False, drop=False):
         """Put the lowest vertex `air` metres above the floor. lying=True first tidies the limbs against the
         lowest point of the torso, so an arm under the body does not leave the whole body floating."""
@@ -190,11 +265,15 @@ class Kit:
                 self.tilt_to_floor(n, floor, drop)
         self.move_hips(z=air - self.lowest())
         self.vl.update()
+        self.lay_loose(drop)
 
     def resting(self, s):
         """A snapshot of a lying pose settled on the floor with every limb resting on it."""
         self.put(s)
         self.ground(lying=True, drop=True)
+        if self.loose:                                    # settle again, as every lying frame does, before laying the blade
+            self.ground(lying=True)
+            self.lay_loose(drop=True)
         return self.snap()
 
     # ---------------------------------------------------------------- recording
@@ -299,21 +378,14 @@ def run_clip(kit, prefix, speed=3.2, seconds=.633, lean=1.0, crouch=.085):
 # ------------------------------------------------------------ hit reactions (feet stay planted)
 def reaction_clips(kit, prefix):
     def planted():
-        a = kit.ankle
-        kit.leg("L", (a.x + .035, a.y - .05, a.z), 0, 8)
-        kit.leg("R", (-a.x - .035, a.y + .06, a.z), 0, -14)
+        kit.plant("L")
+        kit.plant("R")
+        kit.trail()
+        kit.lay_loose()
 
     def recoil(t, T, attack=.07, hold=.11):
         """1 at the hit, back to 0 at the end with a small overshoot."""
         return curve(t, [(0, 0), (attack, 1), (hold, .93), (T * .72, -.10), (T, 0)])
-
-    def arm_to(s, hit, w):
-        """Blend one arm from wherever idle put it towards `hit`."""
-        names = [n + "." + s for n in ("shoulder", "upper_arm", "forearm", "hand", "fingers")]
-        was = [kit.pb[n].rotation_quaternion.copy() for n in names]
-        kit.arm(s, **hit)
-        for n, q in zip(names, was):
-            kit.pb[n].rotation_quaternion = q.slerp(kit.pb[n].rotation_quaternion, max(0.0, min(1.0, w)))
 
     def flinch(side):
         m = 1 if side == "L" else -1
@@ -332,8 +404,9 @@ def reaction_clips(kit, prefix):
             # the struck arm is thrown out and back, the other whips across the chest
             struck = A(down=-22, fwd=-48, elbow=58, wrist=-24, curl=-6, shrug=14)
             other = A(down=6, fwd=74, elbow=82, wrist=20, curl=38, shrug=2)
-            arm_to(side, struck, late)
-            arm_to("R" if side == "L" else "L", other, late)
+            if side == "L": other = kit.armed(other, A(down=0, fwd=46, elbow=50, wrist=10, shrug=2))
+            kit.arm_to(side, struck, late)
+            kit.arm_to("R" if side == "L" else "L", other, late)
             planted()
 
         kit.record(prefix, "Flinch" + side, T, False, fn)
@@ -353,8 +426,8 @@ def reaction_clips(kit, prefix):
         kit.add("neck", -28 * w)
         kit.add("head", -52 * w, -15 * w, 10 * w)
         kit.add("jaw", 30 * late)
-        arm_to("L", A(down=-4, fwd=52, elbow=44, wrist=-28, curl=-8, shrug=12), late)
-        arm_to("R", A(down=-16, fwd=16, elbow=76, wrist=-16, curl=-4, shrug=16), late)
+        kit.arm_to("L", A(down=-4, fwd=52, elbow=44, wrist=-28, curl=-8, shrug=12), late)
+        kit.arm_to("R", A(down=-16, fwd=16, elbow=76, wrist=-16, curl=-4, shrug=16), late)
         planted()
 
     kit.record(prefix, "FlinchHead", T, False, head)
@@ -371,12 +444,13 @@ def reaction_clips(kit, prefix):
         kit.add("chest", 8 * w, 17 * w, 10 * w)
         kit.add("head", -20 * w, -12 * late, 0)
         kit.add("jaw", 20 * w)
-        arm_to("L", A(down=-30, fwd=30, elbow=34, wrist=-10, curl=2, shrug=10), late)
-        arm_to("R", A(down=22, fwd=54, elbow=22, wrist=30, curl=44, shrug=0), late)
-        a = kit.ankle
-        kit.leg("L", (a.x + .035, a.y - .05, a.z), 0, 8)
+        kit.arm_to("L", A(down=-30, fwd=30, elbow=34, wrist=-10, curl=2, shrug=10), late)
+        kit.arm_to("R", A(down=22, fwd=54, elbow=22, wrist=30, curl=44, shrug=0), late)
+        kit.plant("L")
         # the right knee folds inwards and forwards, heel off the floor
-        kit.leg("R", (-a.x - .035 + .05 * w, a.y + .06 + .24 * w, a.z + .12 * w), 66 * w, -14 + 34 * w)
+        kit.plant("R", .05 * w, .24 * w, .12 * w, 66 * w, 34 * w)
+        kit.trail()
+        kit.lay_loose()
 
     kit.record(prefix, "LegHit", T, False, leghit)
 
@@ -387,37 +461,44 @@ def down_clips(kit, prefix):
     # flat on the back, head away from the attacker: one knee up, arms thrown wide
     lying = kit.resting(kit.pose(
         hips=(0, .40, -.78, -91, 0, -4), spine=(2, 0, 3), chest=(-3, 0, 2), neck=(2, 0, 0), head=(10, 20, 8), jaw=20,
-        armL=A(down=-16, fwd=4, elbow=34, wrist=12, curl=24), armR=A(down=6, fwd=-2, elbow=62, wrist=8, curl=40),
+        armL=A(down=-16, fwd=4, elbow=34, wrist=12, curl=24), armR=kit.armed(
+            A(down=6, fwd=-2, elbow=62, wrist=8, curl=40), A(down=-34, fwd=2, elbow=34)),
         legL=fk(-42, -12, 0, 78, 14), legR=fk(-5, 13, 0, 9, 34)))
 
     T, LAND = 17 / kit.fps, 11 / kit.fps
     hit = kit.pose(
         hips=(0, .09, -.07, -8, 0, 5), spine=(-20, 0, 6), chest=(-32, 0, 8), neck=(8, 0, 0), head=(18, 6, 0), jaw=34,
-        armL=A(down=-6, fwd=74, elbow=30, wrist=-20, curl=-6, shrug=14), armR=A(down=2, fwd=60, elbow=46, wrist=-20, curl=0, shrug=12),
-        legL=ik(.035, -.05, 0, 0, 8), legR=ik(-.035, .10, 0, 0, -14))
+        armL=A(down=-6, fwd=74, elbow=30, wrist=-20, curl=-6, shrug=14), armR=kit.armed(
+            A(down=2, fwd=60, elbow=46, wrist=-20, curl=0, shrug=12), A(down=-18, fwd=44, elbow=34, wrist=-10, shrug=12)),
+        legL=kit.stand("L"), legR=kit.stand("R", dy=.04))
     flying = kit.pose(
         hips=(0, .28, -.1, -54, 6, 8), spine=(-6, 0, 3), chest=(4, 0, 4), neck=(12, 0, 0), head=(26, 4, 0), jaw=30,
-        armL=A(down=-30, fwd=96, elbow=28, wrist=-16, curl=0, shrug=12), armR=A(down=-12, fwd=58, elbow=64, wrist=-10, curl=8, shrug=8),
+        armL=A(down=-30, fwd=96, elbow=28, wrist=-16, curl=0, shrug=12), armR=kit.armed(
+            A(down=-12, fwd=58, elbow=64, wrist=-10, curl=8, shrug=8), A(down=-34, fwd=40, elbow=36, wrist=-10, shrug=8)),
         legL=fk(-66, -10, 0, 40, 25), legR=fk(-26, 10, 0, 62, 40))
     impact = kit.pose(
         hips=(0, .39, -.78, -97, 0, -4), spine=(8, 0, 3), chest=(6, 0, 2), neck=(10, 0, 0), head=(22, 8, 0), jaw=36,
-        armL=A(down=-34, fwd=30, elbow=22, wrist=0, curl=10), armR=A(down=-18, fwd=26, elbow=46, wrist=0, curl=20),
+        armL=A(down=-34, fwd=30, elbow=22, wrist=0, curl=10), armR=kit.armed(
+            A(down=-18, fwd=26, elbow=46, wrist=0, curl=20), A(down=-40, fwd=14, elbow=30)),
         legL=fk(-72, -13, 0, 52, 24), legR=fk(-38, 14, 0, 34, 40))
     bounce = kit.pose(
         hips=(0, .40, -.78, -84, 0, -4), spine=(7, 0, 3), chest=(5, 0, 2), neck=(4, 0, 0), head=(-6, 14, 4), jaw=26,
-        armL=A(down=-20, fwd=16, elbow=40, wrist=6, curl=18), armR=A(down=2, fwd=12, elbow=70, wrist=4, curl=30),
+        armL=A(down=-20, fwd=16, elbow=40, wrist=6, curl=18), armR=kit.armed(
+            A(down=2, fwd=12, elbow=70, wrist=4, curl=30), A(down=-36, fwd=8, elbow=32)),
         legL=fk(-52, -12, 0, 72, 16), legR=fk(-12, 13, 0, 18, 36))
     line = [(0, start, "lin"), (.07, hit, "out"), (.20, flying, "lin"), (LAND, impact, "in"),
             (.45, bounce, "out"), (T, lying, "smooth")]
 
     def knock(t):
-        kit.put(kit.blend(line, t, lag={"head": .03, "forearm": .03, "hand": .045}))
+        kit.put(kit.blend(line, t, lag={**kit.heavy, "head": .03, "forearm": .03, "hand": .045, "hair": .07}))
         air = curve(t, [(0, 0), (.08, 0), (.21, .21), (LAND - .03, .03), (LAND, 0), (.44, .045), (T - .03, 0)])
         kit.ground(air, lying=t >= LAND - .01)
 
     kit.record(prefix, "KnockBack", T, False, knock, land_s=round(LAND, 4))
 
     D = 36 / kit.fps
+    kit.put(lying)
+    on_floor = kit.hair_now()
 
     def down_idle(t):
         p = t / D
@@ -437,8 +518,9 @@ def down_clips(kit, prefix):
         kit.add("forearm.R", -45 * j)
         kit.add("hand.R", -30 * j)
         kit.add("thigh.R", -34 * k)
-        kit.add("shin.R", -20 * k)
+        kit.add("shin.R", -(7 if kit.nimble else 20) * k)     # her leg is thrown wider: any more bends the knee backwards
         kit.add("thigh.L", 0, -14 * k, 0)
+        kit.trail(.85, on_floor)
         kit.ground(lying=True)
 
     kit.record(prefix, "DownIdle", D, True, down_idle)
@@ -447,28 +529,40 @@ def down_clips(kit, prefix):
     # snaps upright into a sit, rolls over onto the left hand, gathers the feet and springs up
     situp = kit.pose(
         hips=(0, .36, -.74, -46, -6, -10), spine=(26, 0, -8), chest=(28, 0, -14), neck=(8, 0, 0), head=(-6, -8, -10), jaw=30,
-        armL=A(down=8, fwd=-34, elbow=16, wrist=-40, curl=0), armR=A(down=-6, fwd=104, elbow=34, wrist=-20, curl=8, shrug=8),
-        legL=fk(-84, -16, 0, 112, 10), legR=fk(-44, 16, 0, 20, 20))
+        armL=A(down=8, fwd=-34, elbow=16, wrist=-40, curl=0), armR=kit.armed(
+            A(down=-6, fwd=104, elbow=34, wrist=-20, curl=8, shrug=8), A(down=-22, fwd=42, elbow=30, shrug=8)),
+        # nimble: thighs higher, so the weight sits on the floor and not on the heels
+        legL=fk(-100, -16, 0, 124, 10) if kit.nimble else fk(-84, -16, 0, 112, 10),
+        legR=fk(-62, 16, 0, 20, 20) if kit.nimble else fk(-44, 16, 0, 20, 20))
     roll = kit.pose(
         hips=(.07, .22, -.55, 12, 26, -30), spine=(24, 8, -6), chest=(20, 10, -8), neck=(0, 0, 0), head=(-34, -18, 16), jaw=26,
         armL=A(down=20, fwd=50, elbow=8, wrist=-50, curl=-8), armR=A(down=-20, fwd=30, elbow=70, wrist=0, curl=30, shrug=10),
         legL=fk(-92, -20, 0, 128, -10), legR=fk(-20, 30, 0, 96, 30))
     crouched = kit.pose(
         hips=(.02, .09, -.40, 30, -5, 10), spine=(22, 0, 5), chest=(20, -5, 8), neck=(0, 0, 0), head=(-48, 10, -8), jaw=24,
-        armL=A(down=4, fwd=44, elbow=40, wrist=-30, curl=10, shrug=10), armR=A(down=14, fwd=-18, elbow=62, wrist=10, curl=36, shrug=6),
-        legL=ik(.07, -.09, 0, 0, 14), legR=ik(-.07, .12, .06, 30, -18))
+        armL=A(down=4, fwd=44, elbow=40, wrist=-30, curl=10, shrug=10), armR=kit.armed(
+            A(down=14, fwd=-18, elbow=62, wrist=10, curl=36, shrug=6), A(down=-22, fwd=4, elbow=46, shrug=6)),
+        legL=kit.stand("L", .035, -.04, 0, 0, 6), legR=kit.stand("R", -.035, .06, .06, 30, -4))
     rise = kit.pose(
         hips=(-.01, .0, -.02, -5, 2, -4), spine=(-4, 0, -3), chest=(-10, 0, -5), neck=(-4, 0, 0), head=(-20, -8, 6), jaw=34,
         armL=A(down=-14, fwd=18, elbow=58, wrist=-22, curl=-8, shrug=14), armR=A(down=-8, fwd=8, elbow=64, wrist=-18, curl=-4, shrug=14),
-        legL=ik(.035, -.05, 0, 0, 8), legR=ik(-.035, .06, 0, 0, -14))
+        legL=kit.stand("L"), legR=kit.stand("R"))
     up = [(0, lying, "lin"), (.20, situp, "out"), (.40, roll, "smooth"), (.56, crouched, "smooth"),
           (.74, rise, "out"), (U, start, "smooth")]
+    if kit.nimble:
+        # rocks forward from the sit, straight over both feet
+        tuck = kit.pose(
+            hips=(0, .20, -.55, 16, 0, 6), spine=(24, 0, 4), chest=(20, 0, 6), neck=(0, 0, 0), head=(-44, 6, -6), jaw=26,
+            armL=A(down=4, fwd=50, elbow=20, wrist=-40, curl=-6), armR=A(down=-26, fwd=16, elbow=40, shrug=8),
+            legL=fk(-112, -14, 0, 132, -26), legR=fk(-104, 16, 0, 128, -18))
+        up[2:4] = [(.36, tuck, "smooth"), (.52, crouched, "smooth")]
 
     def get_up(t):
-        kit.put(kit.blend(up, t, lag={"head": .04, "jaw": .04, "hand": .03}))
+        kit.put(kit.blend(up, t, lag={**kit.heavy, "head": .04, "jaw": .04, "hand": .03, "hair": .07}))
         kit.ground(lying=t < .10)
         for n in ("upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R", "hand.L", "hand.R"):
             kit.tilt_to_floor(n, 0)
+        kit.lay_loose()
 
     kit.record(prefix, "GetUp", U, False, get_up)
 
@@ -477,7 +571,7 @@ def down_clips(kit, prefix):
 def death_clips(kit, prefix):
     start = kit.idle_pose()
     arms = ("upper_arm.L", "upper_arm.R", "forearm.L", "forearm.R", "hand.L", "hand.R")
-    flop = {"forearm": .045, "hand": .07, "fingers": .08, "head": .035, "jaw": .06}
+    flop = {**kit.heavy, "forearm": .045, "hand": .07, "fingers": .08, "head": .035, "jaw": .06, "hair": .09}
 
     def fall(name, seconds, line, air, lie_from, lag=flop):
         def fn(t):
@@ -487,6 +581,7 @@ def death_clips(kit, prefix):
             if not lying:
                 for n in arms:
                     kit.tilt_to_floor(n, 0)
+                kit.lay_loose()
         kit.record(prefix, name, seconds, False, fn)
 
     # ---- shot in the chest: thrown back off the heels, lands limp and sprawled
@@ -494,7 +589,7 @@ def death_clips(kit, prefix):
     punch = kit.pose(
         hips=(0, .08, -.06, -6, 0, -6), spine=(-16, 0, -8), chest=(-34, 0, -12), neck=(14, 0, 0), head=(28, -10, 0), jaw=30,
         armL=A(down=12, fwd=62, elbow=44, wrist=20, curl=30, shrug=16), armR=A(down=-4, fwd=70, elbow=30, wrist=20, curl=20, shrug=14),
-        legL=ik(.035, -.05, 0, 0, 8), legR=ik(-.035, .12, 0, 0, -14))
+        legL=kit.stand("L"), legR=kit.stand("R", dy=.06))
     tip = kit.pose(
         hips=(0, .24, -.3, -46, -5, -10), spine=(-12, 0, -4), chest=(-14, -4, -6), neck=(6, 0, 0), head=(30, -8, -8), jaw=24,
         armL=A(down=-26, fwd=56, elbow=20, wrist=6, curl=10, shrug=8), armR=A(down=-40, fwd=36, elbow=52, wrist=6, curl=14, shrug=8),
@@ -515,7 +610,7 @@ def death_clips(kit, prefix):
     double = kit.pose(
         hips=(0, .05, -.10, 12, 0, 4), spine=(22, 0, 4), chest=(24, 0, 6), neck=(6, 0, 0), head=(14, 6, 0), jaw=24,
         armL=A(down=30, fwd=36, elbow=92, wrist=20, curl=50, shrug=12), armR=A(down=30, fwd=30, elbow=102, wrist=20, curl=50, shrug=14),
-        legL=ik(.035, -.05, 0, 0, 8), legR=ik(-.035, .08, 0, 0, -14))
+        legL=kit.stand("L"), legR=kit.stand("R", dy=.02))
     knees = kit.pose(
         hips=(0, .07, -.46, 3, -6, 6), spine=(6, -3, 3), chest=(2, -4, 4), neck=(10, 0, 0), head=(30, 14, 0), jaw=28,
         armL=A(down=30, fwd=6, elbow=20, wrist=10, curl=30), armR=A(down=26, fwd=12, elbow=30, wrist=10, curl=30),
@@ -541,7 +636,7 @@ def death_clips(kit, prefix):
     snapped = kit.pose(
         hips=(0, .07, -.05, -6, 0, 0), spine=(-13, 0, 4), chest=(-19, 0, 5), neck=(-32, 0, 0), head=(-55, -16, 12), jaw=38,
         armL=A(down=-6, fwd=28, elbow=36, wrist=-16, curl=-8, shrug=12), armR=A(down=-10, fwd=14, elbow=52, wrist=-16, curl=-8, shrug=14),
-        legL=ik(.035, -.05, 0, 0, 8), legR=ik(-.035, .06, 0, 0, -14))
+        legL=kit.stand("L"), legR=kit.stand("R"))
     buckle = kit.pose(
         hips=(.02, .05, -.42, -10, 8, 8), spine=(2, 6, 6), chest=(6, 10, 8), neck=(-6, 0, 0), head=(-20, -20, 10), jaw=30,
         armL=A(down=6, fwd=30, elbow=44, wrist=0, curl=10), armR=A(down=24, fwd=4, elbow=30, wrist=0, curl=20),
@@ -550,25 +645,91 @@ def death_clips(kit, prefix):
         hips=(.05, .12, -.76, -14, 20, 16), spine=(30, 10, 10), chest=(34, 14, 12), neck=(12, 0, 0), head=(20, 10, 14), jaw=24,
         armL=A(down=20, fwd=36, elbow=40, curl=20), armR=A(down=26, fwd=24, elbow=34, curl=20),
         legL=fk(-86, -34, 0, 134, 10), legR=fk(-62, 8, 0, 136, 20))
-    heap = kit.pose(
+    heap = kit.resting(kit.pose(
         hips=(.02, .12, -.8, -4, 82, 34), spine=(14, 6, -8), chest=(16, 6, -14), neck=(4, 12, 0), head=(10, 26, -18), jaw=26,
         armL=A(down=6, fwd=86, elbow=34, wrist=10, curl=30), armR=A(down=44, fwd=56, elbow=50, wrist=20, curl=36),
-        legL=fk(-66, 4, 0, 104, 30), legR=fk(-30, 18, 0, 66, 34))
-    kit.put(heap)
-    kit.ground(lying=True, drop=True)
-    heap = kit.snap()
+        legL=fk(-66, 4, 0, 104, 30), legR=fk(-30, 18, 0, 66, 34)))
     fall("DeathHead", T, [(0, start, "lin"), (.07, snapped, "out"), (.21, buckle, "in"), (.37, crumple, "in"), (.52, heap, "out"), (T, heap, "lin")],
          lambda t: 0.0, .37)
 
 
-def build(kit, prefix, existing):
-    """Add every clip and write the `clips` table. existing = {name: dict(frames, loop, ...)} already keyed."""
+# ------------------------------------------------------------ alert: the scream when it notices you
+def alert_clip(kit, prefix):
+    T = 18 / kit.fps
+
+    def fn(t):
+        dip = curve(t, [(0, 0), (.06, 1), (.15, 0)])                         # a short coil sells the jump upwards
+        w = curve(t, [(0, 0), (.05, 0), (.18, 1), (.36, .97), (T, 0)])
+        late = curve(t, [(0, 0), (.08, 0), (.22, 1), (.38, 1), (T, 0)])
+        shake = math.sin(2 * math.pi * 11 * t) * curve(t, [(0, 0), (.17, 0), (.22, 1), (.36, 1), (.45, 0), (T, 0)])
+        kit.idle(0)
+        kit.move_hips(y=-.075 * w, z=.012 * w - .055 * dip)
+        kit.add("hips", -15 * w + 5 * dip)
+        kit.add("spine", -20 * w + 6 * dip)
+        kit.add("chest", -25 * w + 8 * dip, 0, 1.5 * shake)
+        # the neck pushes the face out in front, the head stays tipped back so the open jaw clears the chest
+        kit.add("neck", 34 * w)
+        kit.add("head", -4 * w - 8 * dip, 2.5 * shake, 3 * shake)
+        kit.add("jaw", 44 * late + 3 * shake)
+        # one arm higher than the other, or it reads as a T-pose
+        for s, m, high, bend in (("L", 1, -58, 44), ("R", -1, -80, 30)):
+            kit.arm_to(s, A(down=high, fwd=-26, elbow=bend, wrist=-28, curl=-12, shrug=6), late)
+            kit.add("upper_arm." + s, 0, 0, (30 * late + 2 * shake) * m)
+        kit.plant("L")
+        kit.plant("R")
+        kit.trail()
+        kit.lay_loose()
+
+    kit.record(prefix, "Alert", T, False, fn)
+
+
+# ------------------------------------------------------------ evade: a low sideways hop, the game moves the body
+def evade_clips(kit, prefix):
+    T, UP, DOWN = 15 / kit.fps, .05, .37                   # off the floor between UP and DOWN
+
+    def hop(side):
+        m = 1 if side == "L" else -1                      # towards the side she hops to
+        other = "R" if side == "L" else "L"
+
+        def fn(t):
+            u = max(0.0, min(1.0, (t - UP) / (DOWN - UP)))
+            air = .20 * 4 * u * (1 - u)
+            crouch = curve(t, [(0, 0), (.06, .13), (.20, .10), (.33, .14), (.41, .25), (T, 0)])
+            fly = curve(t, [(0, 0), (.13, 1), (.24, 1), (.38, 0), (T, 0)])
+            land = curve(t, [(0, 0), (.28, 0), (.41, 1), (T, 0)])
+            kit.idle(0)
+            kit.move_hips(x=(.03 * fly + .05 * land) * m, z=air - crouch)
+            # the legs lead, the trunk hangs back in the air and then whips over on landing
+            kit.add("hips", 6 * fly + 12 * land, (-24 * fly + 9 * land) * m, 0)
+            kit.add("spine", 6 * fly + 10 * land, (3 * fly + 7 * land) * m, 0)
+            kit.add("chest", 4 * fly + 8 * land, (6 * fly + 8 * land) * m, 0)
+            kit.add("head", -14 * fly - 26 * land, (9 * fly - 16 * land) * m, 0)
+            kit.add("jaw", 10 * fly)
+            kit.arm_to(side, A(down=-26, fwd=20, elbow=34, wrist=-10, curl=6, shrug=8), max(fly, .7 * land))
+            kit.arm_to(other, A(down=-34, fwd=-8, elbow=40, wrist=-6, curl=6, shrug=10), max(fly, .5 * land))
+            # leading foot reaches out for the landing, trailing one tucks up under her
+            kit.plant(side, .30 * fly * m, -.02 * fly, air + .04 * fly, 10 * fly, 0)
+            kit.plant(other, .20 * fly * m, .10 * fly, air + .16 * fly, 40 * fly, 0)
+            kit.trail()
+            kit.lay_loose()
+
+        kit.record(prefix, "Evade" + side, T, False, fn)
+
+    hop("L")
+    hop("R")
+
+
+def build(kit, prefix, existing, run=True, evade=False):
+    """Add the clips and write the `clips` table. existing = {name: dict(frames, loop, ...)} already keyed.
+    run=False for a body that has its own Run."""
     for name, d in existing.items():
         d = dict(d)
         frames = d.pop("frames")
         kit.info[name] = dict(seconds=round(frames / kit.fps, 4), **d)
-    run_clip(kit, prefix)
+    if run: run_clip(kit, prefix)
     reaction_clips(kit, prefix)
     down_clips(kit, prefix)
     death_clips(kit, prefix)
+    alert_clip(kit, prefix)
+    if evade: evade_clips(kit, prefix)
     kit.rig["clips"] = json.dumps(kit.info)

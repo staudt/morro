@@ -2,15 +2,7 @@ import { Vector3 } from 'three';
 import { TARGETS } from '../data/targets';
 import type { Vec3 } from '../core/math';
 import type { TargetKind } from '../world/mapFormat';
-import type { Actor, Damage, Hitbox, SimContext } from './types';
-
-/** What an actor's body is playing. The renderer follows `seq` to know when to restart a clip. */
-export interface ActorAnim {
-  clip: string;
-  loop: boolean;
-  seq: number;
-  speed: number;
-}
+import type { Actor, ActorAnim, Damage, Hitbox, SimContext } from './types';
 
 interface Zone { zone: Hitbox['zone']; y0: number; y1: number; r: number }
 const ZONES: Record<TargetKind, Zone[]> = {

@@ -7,5 +7,7 @@ export const HEALTH = {
   plateSlots: 3,
   platePoints: 50,
   startSpare: 3,
+  /** Most spare plates carried. */
+  spareMax: 3,
   insertTime: 1,
 };

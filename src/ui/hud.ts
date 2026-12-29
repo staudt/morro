@@ -13,6 +13,7 @@ export const TEXT = {
   noAmmo: 'NO AMMO',
   kill: 'KILL',
   headshotKill: 'HEADSHOT',
+  pickup: { smg_ammo: 'SMG ROUNDS', shells: 'SHELLS', plate: 'PLATE', medkit: 'HEALTH' },
   title: 'MORRO',
   subtitle: 'Night on the hill. Something got out.',
   play: 'Play',
@@ -30,6 +31,7 @@ export const TEXT = {
     ['Jump / Mantle', 'Space'], ['Crouch / Slide', 'C / Ctrl'], ['Reload', 'R'], ['Machete', 'V'],
     ['Kick', 'E'], ['Insert plate', 'X'], ['Use', 'F'], ['Inspect', 'I'],
     ['Weapons', '1–4 / Wheel'], ['Pause', 'Esc'],
+    ['Call a Possessed', '5'], ['Call a Sprinter', '6'], ['Call five', '7'], ['Call a mixed group', '8'], ['Send them away', '9'],
   ],
   sensitivity: 'Sensitivity',
   adsSensitivity: 'ADS sensitivity',
@@ -337,8 +339,8 @@ export class Hud {
       if (near <= 0) return;
       this.noises.follow(playerPos.x, playerPos.z, playerYaw);
       this.noises.add(e.pos, near);
-    } else if (e.type === 'message') {
-      this.q('.m-toast').textContent = e.text;
+    } else if (e.type === 'message' || e.type === 'pickup') {
+      this.q('.m-toast').textContent = e.type === 'message' ? e.text : `+${Math.round(e.amount)} ${TEXT.pickup[e.kind]}`;
       restart(this.toast);
     } else if (e.type === 'died') {
       this.dead = true;

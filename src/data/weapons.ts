@@ -282,6 +282,8 @@ export const MACHETE = {
   hitstopHeavy: 0.07,
   /** Metres at which a hit is heard. */
   hitNoise: 8,
+  /** Right mouse: melee hits from this many degrees in front keep only this share of their damage and shove. */
+  guard: { arc: 140, damage: 0.2, push: 0.4, shake: 0.2 },
 };
 
 /** Quick melee from a gun: a sped-up strike, then the gun comes back. */

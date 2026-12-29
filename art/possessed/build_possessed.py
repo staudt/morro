@@ -786,7 +786,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 sys.dont_write_bytecode = True
 import enemy_clips
 importlib.reload(enemy_clips)              # pick up edits when rerun inside an open Blender
-kit = enemy_clips.Kit(rig, body, vl, rot=rot, arm=arm, leg=leg, hips=hips, idle=idle, ankle=AN, fps=FPS)
+kit = enemy_clips.Kit(rig, body, vl, rot=rot, arm=arm, leg=leg, hips=hips, idle=idle, ankle=AN, fps=FPS, nimble=True)
 enemy_clips.build(kit, "Possessed", existing={"Idle": dict(frames=90, loop=True), "Walk": dict(frames=40, loop=True),
                                              "Attack": dict(frames=32, loop=False, hit_s=rig["attack_hit_time_s"])})
 

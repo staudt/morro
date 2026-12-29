@@ -22,6 +22,21 @@ their faces, so what you see is what you hit. Overlapping floors and angled wall
 
 Collision sweeps an axis-aligned box against convex planes, as Quake does. Players, enemies, bullets and sight all use it.
 
+## Navigation
+
+`nav.ts` builds a grid of standing places from the compiled map, several per column where floors overlap, linked by walking,
+drops and climbs. One flow field towards the player serves the whole crowd and is rebuilt over a few steps, so its cost
+doesn't grow with the number of enemies. The grid fits one body size.
+
+## Enemies
+
+`enemies.ts` owns the crowd. `enemy.ts` is one enemy's state machine, and each kind is a subclass that only decides and
+performs its attacks. `enemySlots.ts` hands out permission to attack. The other `enemy*.ts` files hold one job each:
+senses, search, path following, body, strikes, hitboxes.
+
+Hitboxes follow the animation: `enemyPoses.ts` holds bone positions sampled from the `.glb` files. After changing a model or
+clip run `MORRO_POSES=1 npx vitest run src/sim/enemyPoses.test.ts`, and match the times in `ENEMY_CLIPS`.
+
 ## Light
 
 The moon casts the only real-time shadows. Lamps are a pool of point lights given to the nearest ones. Corner darkness is

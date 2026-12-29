@@ -1,10 +1,15 @@
+import { BLADE, CLAW, CROWD, ENEMIES, REACTION, SENSES } from '../data/enemies';
 import { HEALTH } from '../data/health';
 import { MOVEMENT } from '../data/movement';
+import { DROPS, PICKUPS } from '../data/pickups';
 import { TURRET } from '../data/targets';
 import { WEAPONS } from '../data/weapons';
 
 type Tree = Record<string, unknown>;
-const ROOTS: Record<string, Tree> = { movement: MOVEMENT as unknown as Tree, weapons: WEAPONS as unknown as Tree, health: HEALTH, turret: TURRET };
+const ROOTS = {
+  movement: MOVEMENT, weapons: WEAPONS, health: HEALTH, enemies: ENEMIES, 'possessed attack': CLAW, 'sprinter attack': BLADE,
+  'enemy crowd': CROWD, 'enemy reactions': REACTION, 'enemy senses': SENSES, drops: DROPS, pickups: PICKUPS, turret: TURRET,
+} as unknown as Record<string, Tree>;
 
 /** F2 panel that edits the gameplay numbers live. Copy gives a list of the changes to paste into a message. */
 export function installTuning(release: () => void) {

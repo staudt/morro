@@ -1,4 +1,5 @@
 import type { Vec3 } from './math';
+import type { PickupKind } from '../data/pickups';
 import type { SoundName } from '../data/sounds';
 
 /** What a surface is made of: chooses impact effects and sounds. */
@@ -30,6 +31,8 @@ export type GameEvent =
   | { type: 'hit'; actorId: number; zone: HitZone; damage: number; killed: boolean; source: DamageSource }
   | { type: 'hurt'; damage: number; from: Vec3 | null; plate: boolean; plateBroke: boolean; health: number }
   | { type: 'died' }
+  /** The player collected something. amount: how much of it they could use. */
+  | { type: 'pickup'; kind: PickupKind; amount: number }
   | { type: 'jump' }
   | { type: 'land'; speed: number }
   | { type: 'footstep'; speed: number; pos: Vec3 }

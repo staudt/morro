@@ -22,6 +22,3 @@ export const TURRET = {
   /** How far its gunfire carries, metres. */
   noise: 50,
 };
-
-/** Spare rounds returned per kill in the practice arena. */
-export const ARENA_SUPPLY = { smg: 15, shotgun: 3 };

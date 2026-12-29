@@ -1,21 +1,23 @@
-import type { DamageSource, GameEvent } from '../core/events';
+import type { GameEvent } from '../core/events';
 import { BUTTONS, emptyInput, type InputFrame } from '../core/input';
-import type { Vec3 } from '../core/math';
+import { copy3, wrapAngle, type Vec3 } from '../core/math';
 import { Rng } from '../core/rng';
 import type { MapEntity } from '../world/mapFormat';
+import { NavGrid } from '../world/nav';
 import type { CollisionWorld } from '../world/trace';
-import { HEALTH } from '../data/health';
-import { ARENA_SUPPLY } from '../data/targets';
+import type { EnemyKind } from '../data/enemies';
+import { MACHETE } from '../data/weapons';
+import { Arena } from './arena';
+import { Enemies } from './enemies';
 import { Health } from './health';
+import { Pickups } from './pickups';
 import { Player } from './player';
 import { Target } from './targets';
 import { Turret } from './turret';
-import type { SimContext } from './types';
+import type { Actor, Noise, PlayerHit, SimContext } from './types';
 import { Weapons } from './weapons';
 
 export const SIM_HZ = 120;
-
-export interface Noise { pos: Vec3; radius: number; fromPlayer: boolean }
 
 /** Owns all gameplay state. Deterministic for a given seed and input sequence. */
 export class Sim implements SimContext {
@@ -23,11 +25,16 @@ export class Sim implements SimContext {
   readonly player = new Player();
   readonly weapons = new Weapons();
   readonly health = new Health();
-  readonly actors: Target[] = [];
+  readonly actors: Actor[] = [];
+  readonly targets: Target[] = [];
+  readonly nav: NavGrid;
+  readonly enemies: Enemies;
+  readonly pickups: Pickups;
+  readonly arena: Arena;
   readonly turrets: Turret[] = [];
   readonly input: InputFrame = emptyInput();
-  /** Sounds made this step, for enemies to hear. */
-  readonly noises: Noise[] = [];
+  noises: Noise[] = [];
+  private pending: Noise[] = [];
   time = 0;
   tick = 0;
   kills = 0;
@@ -41,12 +48,30 @@ export class Sim implements SimContext {
 
   constructor(readonly world: CollisionWorld, readonly entities: readonly MapEntity[], seed = 1) {
     this.rng = new Rng(seed);
+    this.nav = new NavGrid(world);
+    this.enemies = new Enemies(this);
+    this.pickups = new Pickups(this);
+    this.arena = new Arena(this);
     this.start = entities.find((e) => e.type === 'player_start')!;
     for (const e of entities) {
-      if (e.type === 'target') this.actors.push(new Target(this.nextId++, e.kind, xyz(e.at), rad(e.yaw), e.travel));
+      if (e.type === 'target') this.targets.push(new Target(this.nextId++, e.kind, xyz(e.at), rad(e.yaw), e.travel));
+      if (e.type === 'pickup') this.pickups.add(e.item, xyz(e.at), true);
       if (e.type === 'turret') this.turrets.push(new Turret(e));
     }
+    this.actors.push(...this.targets);
+    this.restart();
+  }
+
+  /** Everything back to how the map starts. */
+  restart() {
     this.respawn();
+    this.enemies.clear();
+    this.pickups.reset();
+    this.kills = 0;
+    this.noises.length = this.pending.length = 0;
+    for (const e of this.entities) {
+      if (e.type === 'enemy_spawn') this.enemies.spawn(e.enemy, xyz(e.at), rad(e.yaw), { hunting: false });
+    }
   }
 
   respawn() {
@@ -77,14 +102,19 @@ export class Sim implements SimContext {
       f.moveX = f.moveY = 0;
       for (const b of BUTTONS) f[b] = false;
     }
-    this.noises.length = 0;
+    const heard = this.noises;
+    this.noises = this.pending;
+    this.pending = heard;
+    heard.length = 0;
     this.time += dt;
     this.tick++;
     this.player.noTacSprint = this.weapons.noTacSprint;
     this.player.update(dt, this);
     this.weapons.update(dt, this);
     this.health.update(dt, f.plate, this);
-    for (const a of this.actors) a.update(dt, this);
+    for (const t of this.targets) t.update(dt, this);
+    this.enemies.update(dt);
+    this.pickups.update(dt);
     for (const t of this.turrets) t.update(dt, this);
     if (this.player.fellOut) this.player.spawn(xyz(this.start.at), rad(this.start.yaw));
     Object.assign(this.prev, f);
@@ -95,27 +125,38 @@ export class Sim implements SimContext {
 
   emit(e: GameEvent) {
     if (e.type === 'hitstop') this.freeze = Math.max(this.freeze, e.time);
-    if (e.type === 'hit' && e.killed) {
-      this.kills++;
-      this.resupply();
-    }
+    if (e.type === 'hit' && e.killed) this.kills++;
     this.events.push(e);
   }
 
-  /** The practice arena never runs dry: every kill returns some ammo and a plate. Real drops replace this. */
-  private resupply() {
-    for (const id of ['smg', 'shotgun'] as const) this.weapons.giveAmmo(id, ARENA_SUPPLY[id]);
-    this.health.spare = Math.min(HEALTH.startSpare, this.health.spare + 1);
-  }
+  get playerAlive() { return this.health.alive; }
 
-  noise(pos: Vec3, radius: number, fromPlayer: boolean) {
-    this.noises.push({ pos: { x: pos.x, y: pos.y, z: pos.z }, radius, fromPlayer });
+  noise(pos: Vec3, radius: number, fromPlayer: boolean, known?: Vec3) {
+    this.pending.push({ pos: copy3(pos), radius, fromPlayer, known: known && copy3(known) });
   }
 
   nextAttackId() { return ++this.attacks; }
 
-  hurtPlayer(amount: number, from: Vec3 | null, source: DamageSource = 'enemy') {
-    this.health.hurt(amount, from, source, this);
+  hurtPlayer(hit: PlayerHit): 'hit' | 'guarded' | 'none' {
+    if (!this.health.alive) return 'none';
+    const { player, weapons } = this;
+    const dx = player.pos.x - hit.from.x, dz = player.pos.z - hit.from.z;
+    const dist = Math.hypot(dx, dz) || 1;
+    const off = Math.abs(wrapAngle(Math.atan2(dx, dz) - player.yaw));
+    const guarded = hit.kind === 'melee' && weapons.guarding && off <= (MACHETE.guard.arc * Math.PI) / 360;
+    const push = hit.push * (guarded ? MACHETE.guard.push : 1);
+    player.push((dx / dist) * push, 0, (dz / dist) * push);
+    if (guarded) {
+      weapons.guardHit();
+      this.emit({ type: 'sound', name: 'impact_metal' });
+      this.emit({ type: 'shake', amount: MACHETE.guard.shake });
+    }
+    this.health.hurt(hit.amount * (guarded ? MACHETE.guard.damage : 1), hit.from, 'enemy', this);
+    return guarded ? 'guarded' : 'hit';
+  }
+
+  enemyDied(kind: EnemyKind, pos: Vec3) {
+    this.pickups.drop(kind, pos);
   }
 
   /** Hands over everything that happened since the last call. */

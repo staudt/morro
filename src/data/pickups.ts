@@ -1,0 +1,31 @@
+import type { EnemyKind } from './enemies';
+
+export const PICKUP_KINDS = ['smg_ammo', 'shells', 'plate', 'medkit'] as const;
+export type PickupKind = (typeof PICKUP_KINDS)[number];
+
+export const PICKUPS = {
+  /** What each one gives. Ammo in rounds, medkit in health points. */
+  amount: { smg_ammo: 20, shells: 4, plate: 1, medkit: 35 } satisfies Record<PickupKind, number>,
+  /** Walking within this many metres collects it, up to `height` above or below the feet. */
+  radius: 1.1,
+  height: 1.4,
+  /** Seconds before a fresh drop can be collected, so it is seen first. */
+  delay: 0.35,
+  /** Seconds a drop lies around, and how long it blinks before it goes. */
+  life: 60,
+  blink: 6,
+  /** Seconds until one placed in the map comes back. */
+  respawn: 20,
+  /** Oldest drops go when there are more. */
+  max: 24,
+};
+
+/** Chance that a kill drops something, and the relative odds of what. */
+export const DROPS: Record<EnemyKind, { chance: number; odds: Record<PickupKind, number> }> = {
+  possessed: { chance: 0.7, odds: { smg_ammo: 3, shells: 3, plate: 2, medkit: 1 } },
+  sprinter: { chance: 1, odds: { smg_ammo: 3, shells: 3, plate: 3, medkit: 2 } },
+};
+/** Odds grow by up to this factor with how much the player is missing of that item, and shrink to `full` when they lack none. */
+export const DROP_NEED = { most: 2.5, full: 0.25 };
+/** After this many kills without a drop, the next one always drops. */
+export const DROP_DROUGHT = 2;

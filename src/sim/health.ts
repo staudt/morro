@@ -25,6 +25,20 @@ export class Health {
     this.inserting = 0;
   }
 
+  /** Returns the points restored. */
+  heal(points: number): number {
+    const got = this.alive ? Math.min(points, HEALTH.max - this.health) : 0;
+    this.health += got;
+    return got;
+  }
+
+  /** Returns how many spare plates fitted. */
+  givePlates(n: number): number {
+    const got = Math.min(n, HEALTH.spareMax - this.spare);
+    this.spare += got;
+    return got;
+  }
+
   hurt(amount: number, from: Vec3 | null, _source: DamageSource, ctx: SimContext) {
     if (!this.alive || amount <= 0 || this.godMode) return;
     this.sinceHurt = 0;

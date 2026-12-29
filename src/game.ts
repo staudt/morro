@@ -8,10 +8,12 @@ import { onSettings, settings } from './core/settings';
 import { HEALTH } from './data/health';
 import { laje } from './data/maps/laje';
 import { WEAPONS } from './data/weapons';
+import { ARENA_KEYS } from './data/arena';
 import { ActorViews } from './render/actors';
 import { CameraRig } from './render/cameraRig';
 import { Effects } from './render/fx';
 import { buildMapMeshes, buildSky } from './render/mapMesh';
+import { PickupViews } from './render/pickups';
 import { Stage, textureLoader } from './render/scene';
 import { Viewmodels } from './render/viewmodel';
 import { Sim, SIM_HZ } from './sim/sim';
@@ -37,6 +39,7 @@ export class Game {
   private readonly hud: Hud;
   private readonly menus: Menus;
   private readonly actors: ActorViews;
+  private readonly pickups: PickupViews;
   private readonly sky;
   private readonly loadTexture = textureLoader(import.meta.env.BASE_URL);
   private readonly view = { muzzle: new Vector3(), eject: new Vector3(), right: new Vector3(), up: new Vector3(), forward: new Vector3() };
@@ -63,13 +66,14 @@ export class Game {
     this.sky = buildSky(laje.sky, this.loadTexture);
     this.stage.scene.add(this.sky);
     this.actors = new ActorViews(this.stage.scene);
+    this.pickups = new PickupViews(this.stage.scene);
     this.fx = new Effects(this.stage.scene, world);
     this.fx.ambient.set(laje.ambient.sky).lerp(new Color(1, 1, 1), 0.35);
     this.hud = new Hud(ui);
     this.menus = new Menus(ui, {
       play: () => this.start(),
       resume: () => this.start(),
-      restart: () => { this.sim.respawn(); this.faceStart(); this.fx.clear(); this.start(); },
+      restart: () => { this.sim.restart(); this.faceStart(); this.fx.clear(); this.start(); },
     });
     this.faceStart();
     this.loop = new FixedLoop(SIM_HZ, () => { if (this.playing && !this.driven) this.step(); }, (alpha, dt) => this.render(this.driven ? 1 : alpha, dt));
@@ -77,6 +81,9 @@ export class Game {
       this.stage.apply(s);
       this.fx.setQuality(s.quality);
       this.audio.setVolume(s.volume);
+    });
+    addEventListener('keydown', (e) => {
+      if (this.input.locked && !e.repeat) this.callEnemies(e.code);
     });
     addEventListener('resize', () => this.resize());
     document.addEventListener('pointerlockchange', () => { if (!this.input.locked && !this.driven) this.pause(); });
@@ -91,6 +98,13 @@ export class Game {
     this.hud.setVisible(false);
     this.menus.show('title');
     this.loop.start();
+  }
+
+  /** Practice arena: number keys call enemies. */
+  private callEnemies(key: string) {
+    const call = ARENA_KEYS[key];
+    if (call === 'clear') this.sim.enemies.clear();
+    else call?.forEach((c) => this.sim.arena.spawn(c.kind, c.count));
   }
 
   private faceStart() {
@@ -168,7 +182,8 @@ export class Game {
     this.viewmodels.muzzleWorld(cam, view.muzzle);
     this.viewmodels.ejectWorld(cam, view.eject);
     sim.drain(this.onEvent);
-    this.actors.update(this.playing || !this.driven ? dt : 0, sim);
+    this.actors.update(this.playing ? dt : 0, sim);
+    this.pickups.update(this.playing ? dt : 0, sim.pickups.items);
     this.fx.update(dt, cam);
     // Danger starts at the regeneration cap and peaks near zero.
     this.audio.setDanger(sim.health.alive ? Math.max(0, 1 - sim.health.health / HEALTH.regenCap) : 0);

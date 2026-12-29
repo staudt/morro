@@ -98,7 +98,7 @@ function rig(weapon: WeaponId = 'smg') {
     pressed: (b: keyof InputFrame) => !!input[b] && !prev[b],
     released: (b: keyof InputFrame) => !input[b] && !!prev[b],
     emit: (e) => events.push(e),
-    noise() {},
+    noise() {}, noises: [], nav: null!, playerAlive: true, hurtPlayer: () => 'hit', enemyDied() {},
     nextAttackId: () => ++attacks,
   };
   g.run(0.5);

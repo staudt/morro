@@ -3,8 +3,41 @@ import type { DamageSource, GameEvent, HitZone } from '../core/events';
 import type { InputFrame } from '../core/input';
 import type { Vec3 } from '../core/math';
 import type { Rng } from '../core/rng';
+import type { EnemyKind } from '../data/enemies';
+import type { NavGrid } from '../world/nav';
 import type { CollisionWorld } from '../world/trace';
 import type { Player } from './player';
+
+/** What an actor's body is playing. The renderer follows `seq` to know when to restart a clip. */
+export interface ActorAnim {
+  /** Clip name without the model's prefix, such as 'Run'. */
+  clip: string;
+  loop: boolean;
+  /** Grows with every (re)start. */
+  seq: number;
+  /** Playback rate. May change while the clip runs, so feet keep up with the ground. */
+  speed: number;
+}
+
+/** A sound enemies can hear, radius in metres. */
+export interface Noise {
+  pos: Vec3;
+  radius: number;
+  fromPlayer: boolean;
+  /** Where the player was last seen, carried by an enemy's shout. */
+  known?: Vec3;
+}
+
+/** An enemy's attack on the player. */
+export interface PlayerHit {
+  amount: number;
+  /** Where it came from: the attacker's chest or muzzle. */
+  from: Vec3;
+  /** Only melee can be guarded with the machete. */
+  kind: 'melee' | 'bullet' | 'shock';
+  /** Shove away from `from`, m/s. */
+  push: number;
+}
 
 /** World-space capsule used for shots and melee. */
 export interface Hitbox {
@@ -28,6 +61,8 @@ export interface Damage {
   knockdown?: number;
   /** All pellets of one shell and all targets of one swing share an id. */
   attackId: number;
+  /** The enemy that did it. Absent when it was the player. */
+  attacker?: Actor;
 }
 
 /** Anything that can be shot: targets, dummies, enemies. */
@@ -40,6 +75,9 @@ export interface Actor {
   readonly radius: number;
   readonly height: number;
   alive: boolean;
+  hp: number;
+  /** Absent for things without a rigged body. */
+  readonly anim?: ActorAnim;
   /** Bleeds, or rings like steel. */
   readonly material: 'flesh' | 'metal';
   hitboxes(): readonly Hitbox[];
@@ -50,6 +88,7 @@ export interface Actor {
 /** Shared services every sim system gets. Implemented by Sim in sim.ts. */
 export interface SimContext {
   readonly world: CollisionWorld;
+  readonly nav: NavGrid;
   readonly rng: Rng;
   readonly player: Player;
   readonly actors: Actor[];
@@ -61,6 +100,13 @@ export interface SimContext {
   released(b: keyof InputFrame): boolean;
   emit(e: GameEvent): void;
   /** Something enemies can hear, radius in metres. */
-  noise(pos: Vec3, radius: number, fromPlayer: boolean): void;
+  noise(pos: Vec3, radius: number, fromPlayer: boolean, known?: Vec3): void;
+  /** Everything made during the previous step. */
+  readonly noises: readonly Noise[];
+  readonly playerAlive: boolean;
+  /** 'guarded': the machete caught it, so the attacker should reel. 'none': the player is dead. */
+  hurtPlayer(hit: PlayerHit): 'hit' | 'guarded' | 'none';
+  /** An enemy just died: the owner decides what it drops. */
+  enemyDied(kind: EnemyKind, pos: Vec3): void;
   nextAttackId(): number;
 }

@@ -1,15 +1,18 @@
 import {
-  AnimationMixer, BoxGeometry, CylinderGeometry, Group, LoopOnce, LoopRepeat, Mesh, MeshLambertMaterial, type AnimationAction,
-  type AnimationClip, type Object3D, type Scene, type Texture,
+  AnimationMixer, BoxGeometry, CylinderGeometry, Group, LoopOnce, LoopRepeat, Mesh, MeshLambertMaterial, Sphere, Vector3,
+  type AnimationAction, type AnimationClip, type Object3D, type Scene, type SkinnedMesh, type Texture,
 } from 'three';
 import type { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { damp, smooth } from '../core/math';
+import { ENEMY_KINDS, type EnemyKind } from '../data/enemies';
 import { TURRET } from '../data/targets';
 import type { Sim } from '../sim/sim';
-import type { Target } from '../sim/targets';
+import type { Actor } from '../sim/types';
 
-const FADE = 0.08;
+/** Seconds to blend into a reaction or attack, and between loops such as standing and running. */
+const FADE = 0.07;
+const LOOP_FADE = 0.16;
 
 /** A rigged body that follows an ActorAnim. */
 class Body {
@@ -18,18 +21,27 @@ class Body {
   private readonly actions = new Map<string, AnimationAction>();
   private current?: AnimationAction;
   private seq = -1;
+  private target!: Actor;
 
-  constructor(gltf: GLTF, private readonly target: Target) {
+  constructor(readonly model: EnemyKind, gltf: GLTF) {
     this.root = clone(gltf.scene);
     this.root.traverse((o) => {
       if ((o as Mesh).isMesh) {
         o.castShadow = o.receiveShadow = true;
-        // Animated poses leave the bind-pose bounds.
-        o.frustumCulled = false;
+        // Animated poses leave the bind-pose bounds: lying down, thrown back, blade raised.
+        if ((o as SkinnedMesh).isSkinnedMesh) (o as SkinnedMesh).boundingSphere = new Sphere(new Vector3(0, 0.9, 0), 1.9);
       }
     });
     this.mixer = new AnimationMixer(this.root);
     for (const clip of gltf.animations) this.add(clip);
+  }
+
+  /** Bodies are reused, so an enemy appearing costs nothing. */
+  follow(target: Actor) {
+    this.target = target;
+    this.seq = -1;
+    this.current = undefined;
+    this.mixer.stopAllAction();
   }
 
   private add(clip: AnimationClip) {
@@ -37,17 +49,17 @@ class Body {
   }
 
   update(dt: number) {
-    const a = this.target.anim;
+    const a = this.target.anim!;
     if (a.seq !== this.seq) {
       this.seq = a.seq;
       const next = this.actions.get(a.clip) ?? this.actions.get('Idle')!;
       next.reset().setLoop(a.loop ? LoopRepeat : LoopOnce, Infinity);
       next.clampWhenFinished = true;
-      next.timeScale = a.speed;
       next.play();
-      if (this.current && this.current !== next) next.crossFadeFrom(this.current, FADE, false);
+      if (this.current && this.current !== next) next.crossFadeFrom(this.current, a.loop ? LOOP_FADE : FADE, false);
       this.current = next;
     }
+    this.current!.timeScale = a.speed;
     this.mixer.update(dt);
   }
 }
@@ -57,24 +69,18 @@ export class ActorViews {
   private readonly bodies = new Map<number, Body>();
   private readonly plates = new Map<number, { root: Group; hinge: Group; flash: number; drop: number; mat: MeshLambertMaterial }>();
   private readonly turrets: { root: Group; mat: MeshLambertMaterial }[] = [];
-  private readonly models = new Map<string, GLTF>();
+  private readonly models = new Map<EnemyKind, GLTF>();
+  private readonly spare: Body[] = [];
+  private steel!: Texture;
 
   constructor(private readonly scene: Scene) {}
 
   async load(loader: GLTFLoader, base: string) {
-    this.models.set('possessed', await loader.loadAsync(`${base}models/possessed.glb`));
+    await Promise.all(ENEMY_KINDS.map(async (k) => this.models.set(k, await loader.loadAsync(`${base}models/${k}.glb`))));
   }
 
   build(sim: Sim, steel: Texture) {
-    this.clear();
-    for (const t of sim.actors) {
-      if (t.kind === 'plate') this.plates.set(t.id, this.makePlate(steel));
-      else {
-        const b = new Body(this.models.get('possessed')!, t);
-        this.bodies.set(t.id, b);
-        this.scene.add(b.root);
-      }
-    }
+    this.steel = steel;
     for (const t of sim.turrets) {
       const mat = new MeshLambertMaterial({ map: steel, emissive: 0xff5a1f, emissiveIntensity: 0 });
       const root = new Group();
@@ -108,6 +114,20 @@ export class ActorViews {
     return { root, hinge, flash: 0, drop: 0, mat };
   }
 
+  private show(a: Actor) {
+    if (a.kind === 'plate') {
+      this.plates.set(a.id, this.makePlate(this.steel));
+      return;
+    }
+    // Dummies borrow the Possessed's body.
+    const model = a.kind === 'dummy' ? 'possessed' : a.kind as EnemyKind;
+    const i = this.spare.findIndex((b) => b.model === model);
+    const body = i >= 0 ? this.spare.splice(i, 1)[0] : new Body(model, this.models.get(model)!);
+    body.follow(a);
+    this.bodies.set(a.id, body);
+    this.scene.add(body.root);
+  }
+
   /** Brief flash on whatever was just hit. */
   hit(id: number) {
     const p = this.plates.get(id);
@@ -120,7 +140,14 @@ export class ActorViews {
       if (t.warmth > 0) root.lookAt(t.aim);
       mat.emissiveIntensity = t.warmth * 0.9;
     });
+    for (const [id, body] of this.bodies) {
+      if (sim.actors.some((a) => a.id === id)) continue;
+      this.scene.remove(body.root);
+      this.bodies.delete(id);
+      this.spare.push(body);
+    }
     for (const t of sim.actors) {
+      if (!this.bodies.has(t.id) && !this.plates.has(t.id)) this.show(t);
       const b = this.bodies.get(t.id);
       const p = this.plates.get(t.id);
       const root = b?.root ?? p?.root;
@@ -137,12 +164,5 @@ export class ActorViews {
         p.mat.emissive.setScalar(p.flash * 0.6);
       }
     }
-  }
-
-  clear() {
-    for (const b of this.bodies.values()) this.scene.remove(b.root);
-    for (const p of this.plates.values()) this.scene.remove(p.root);
-    this.bodies.clear();
-    this.plates.clear();
   }
 }

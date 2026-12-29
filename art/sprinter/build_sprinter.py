@@ -4,7 +4,7 @@ Run inside Blender 5.x (Text Editor > Run, or --python). It rebuilds the scene
 "Sprinter" and leaves every other scene alone. Units are metres, the character
 faces -Y in Blender (= +Z in glTF / three.js) with its origin between the feet.
 """
-import bpy, math, os
+import bpy, importlib, math, os, sys
 import numpy as np
 from bpy_extras import anim_utils
 from mathutils import Matrix, Vector
@@ -897,6 +897,19 @@ rig["slash_hit_time_s"] = round(8 / FPS, 3)
 rig["leap_hit_time_s"] = round(12 / FPS, 3)       # SLASH in zombie.ts
 scn.frame_start, scn.frame_end = 0, 1007       # a whole number of repeats of every clip (72, 14, 16, 24)
 scn.frame_set(4)
+
+# alert, reactions, falls, deaths and evades are shared by the enemies (art/enemy_clips.py)
+sys.path.insert(0, os.path.dirname(HERE))
+sys.dont_write_bytecode = True
+import enemy_clips
+importlib.reload(enemy_clips)              # pick up edits when rerun inside an open Blender
+kit = enemy_clips.Kit(rig, body, vl, rot=rot, arm=arm, leg=leg, hips=hips, idle=idle, ankle=AN, fps=FPS,
+                      stance={"L": (.075, -.13, 0, 0, 14), "R": (-.085, .12, 0, 0, -26)},      # the feet in idle()
+                      hang=("hair1", "hair2", "hair3"), held=("weapon.R",), nimble=True)
+enemy_clips.build(kit, "Sprinter", run=False, evade=True,
+                  existing={"Idle": dict(frames=72, loop=True), "Run": dict(frames=14, loop=True),
+                            "Slash": dict(frames=16, loop=False, hit_s=rig["slash_hit_time_s"]),
+                            "Leap": dict(frames=24, loop=False, hit_s=rig["leap_hit_time_s"])})
 
 # ------------------------------------------------------------------ preview stage
 wd = bpy.data.worlds.new("Sprinter_World"); wd.use_nodes = True

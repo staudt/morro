@@ -52,6 +52,7 @@ class Dummy implements Actor {
   readonly radius = 0.3;
   readonly height = 1.78;
   alive = true;
+  hp = 1;
   readonly material = 'flesh';
   taken = 0;
   private readonly boxes: Hitbox[];
@@ -115,7 +116,7 @@ const ctx: SimContext = {
   pressed: (b) => !!now[b] && !prev[b],
   released: (b) => !now[b] && !!prev[b],
   emit: (e) => { events.push(e); },
-  noise() {},
+  noise() {}, noises: [], nav: null!, playerAlive: true, hurtPlayer: () => 'hit', enemyDied() {},
   nextAttackId: () => ++attacks,
 };
 

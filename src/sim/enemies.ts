@@ -1,0 +1,201 @@
+import { v3, wrapAngle, type Vec3 } from '../core/math';
+import { BODY, CROWD, type EnemyKind } from '../data/enemies';
+import { FlowField, PointFields } from '../world/nav';
+import type { Enemy, Horde } from './enemy';
+import { Possessed } from './enemyPossessed';
+import { AttackSlots } from './enemySlots';
+import { Sprinter } from './enemySprinter';
+import type { SimContext } from './types';
+
+export interface SpawnOptions {
+  /**
+   * true: knows where the player is from the start and goes for them. false: stands still, facing `yaw`, until it sees
+   * or hears something.
+   */
+  hunting: boolean;
+}
+
+const CLASSES = { possessed: Possessed, sprinter: Sprinter } satisfies Record<EnemyKind, unknown>;
+/** Enemy ids start here, clear of the map's own actors. */
+const FIRST_ID = 1000;
+
+/** Owns every enemy: spawning, updating, shared path fields, attack slots and removing old bodies. */
+export class Enemies implements Horde {
+  readonly list: Enemy[] = [];
+  readonly field: FlowField;
+  readonly points: PointFields;
+  readonly slots: AttackSlots;
+  private nextId = FIRST_ID;
+  private groanAt = 0;
+  private stepAt = 0;
+  private goalAt = 0;
+  private readonly goal = v3(Infinity);
+
+  constructor(private readonly ctx: SimContext) {
+    this.field = new FlowField(ctx.nav);
+    this.points = new PointFields(ctx.nav);
+    this.slots = new AttackSlots(ctx);
+  }
+
+  get alive() {
+    let n = 0;
+    for (const e of this.list) if (e.alive) n++;
+    return n;
+  }
+
+  /** Null when there is no room for it. */
+  spawn(kind: EnemyKind, at: Vec3, yaw: number, options: SpawnOptions): Enemy | null {
+    const place = this.freeSpot(at);
+    if (!place) return null;
+    const e = new CLASSES[kind](this.ctx, this, kind, this.nextId++, place, yaw);
+    if (!e.body.fits(place) && !e.body.unstick()) return null;
+    if (!options.hunting) e.stand();
+    else e.hunt();
+    this.list.push(e);
+    this.ctx.actors.push(e);
+    return e;
+  }
+
+  /** The place itself, or one close by if another enemy stands there. */
+  private freeSpot(at: Vec3): Vec3 | null {
+    const { nav } = this.ctx;
+    const p = v3();
+    for (let i = 0; i < 9; i++) {
+      p.x = at.x;
+      p.y = at.y;
+      p.z = at.z;
+      if (i > 0) {
+        p.x += Math.cos((i * Math.PI) / 4) * BODY.apart * 1.5;
+        p.z += Math.sin((i * Math.PI) / 4) * BODY.apart * 1.5;
+        const node = nav.nodeAt(p);
+        if (node >= 0) nav.position(node, p);
+      }
+      if (!this.list.some((o) => o.alive && Math.abs(o.pos.y - p.y) < BODY.height && Math.hypot(o.pos.x - p.x, o.pos.z - p.z) < BODY.apart)) return p;
+    }
+    return null;
+  }
+
+  update(dt: number) {
+    const { list, ctx } = this;
+    this.followPlayer();
+    this.points.update();
+    for (const n of ctx.noises) for (const e of list) e.hear(n);
+    this.crowd(dt);
+    let dead = 0;
+    for (const e of list) {
+      e.update(dt);
+      if (!e.alive) dead++;
+    }
+    this.slots.grant();
+    while (dead-- > CROWD.corpses) this.removeOldest();
+  }
+
+  private followPlayer() {
+    const { player, time } = this.ctx;
+    // In the air the player's goal stays where they jumped from, for a moment.
+    const moved = Math.hypot(player.pos.x - this.goal.x, player.pos.y - this.goal.y, player.pos.z - this.goal.z) > 0.2;
+    if (this.list.length && moved && (player.grounded || time - this.goalAt > 0.5)) {
+      this.goalAt = time;
+      this.goal.x = player.pos.x;
+      this.goal.y = player.pos.y;
+      this.goal.z = player.pos.z;
+      this.field.setGoal(player.pos);
+    }
+    this.field.update();
+  }
+
+  /** Neighbours keep apart, and those behind walk around those in front. */
+  private crowd(dt: number) {
+    const { list, ctx: { player } } = this;
+    for (const e of list) {
+      e.spreadX = e.spreadZ = e.pressX = e.pressZ = e.detour = e.around = 0;
+      const x = e.pos.x - player.pos.x, z = e.pos.z - player.pos.z;
+      const close = e.standing && !e.rival && x * x + z * z < CROWD.close * CROWD.close && Math.abs(e.pos.y - player.pos.y) < BODY.height;
+      e.bearing = close ? Math.atan2(x, z) : NaN;
+    }
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      if (!a.standing) continue;
+      for (let j = i + 1; j < list.length; j++) {
+        const b = list[j];
+        if (!b.standing) continue;
+        // Around the player, left is where the bearing gets smaller. NaN, for somebody not close, fails the test.
+        const apart = wrapAngle(a.bearing - b.bearing);
+        if (Math.abs(apart) < CROWD.share) {
+          const w = (apart < 0 ? 1 : -1) * (1 - Math.abs(apart) / CROWD.share);
+          a.around += w;
+          b.around -= w;
+        }
+        let x = a.pos.x - b.pos.x, z = a.pos.z - b.pos.z;
+        const d2 = x * x + z * z;
+        if (d2 > CROWD.queue * CROWD.queue || Math.abs(a.pos.y - b.pos.y) > BODY.height) continue;
+        let d = Math.sqrt(d2);
+        if (d < 1e-3) {
+          // In the same spot: any direction will do, as long as it is always the same.
+          x = Math.cos(a.id);
+          z = Math.sin(a.id);
+          d = 1;
+        }
+        x /= d;
+        z /= d;
+        if (d2 < CROWD.space * CROWD.space) {
+          const w = 1 - Math.sqrt(d2) / CROWD.space;
+          a.spreadX += x * w;
+          a.spreadZ += z * w;
+          b.spreadX -= x * w;
+          b.spreadZ -= z * w;
+        }
+        if (d2 < BODY.apart * BODY.apart) {
+          const push = Math.min(BODY.apartSpeed, (BODY.apart - Math.sqrt(d2)) / dt / 2);
+          a.pressX += x * push;
+          a.pressZ += z * push;
+          b.pressX -= x * push;
+          b.pressZ -= z * push;
+        }
+        // Only the one further from its target gives way.
+        if (a.dist > b.dist) giveWay(a, -x * d, -z * d);
+        else giveWay(b, x * d, z * d);
+      }
+    }
+  }
+
+  mayGroan(): boolean {
+    if (this.ctx.time < this.groanAt) return false;
+    this.groanAt = this.ctx.time + CROWD.groanGap;
+    return true;
+  }
+
+  mayStep(): boolean {
+    if (this.ctx.time < this.stepAt) return false;
+    this.stepAt = this.ctx.time + CROWD.stepGap;
+    return true;
+  }
+
+  private removeOldest() {
+    let oldest: Enemy | null = null;
+    for (const e of this.list) if (!e.alive && (!oldest || e.diedAt < oldest.diedAt)) oldest = e;
+    if (oldest) this.remove(oldest);
+  }
+
+  private remove(e: Enemy) {
+    this.list.splice(this.list.indexOf(e), 1);
+    // ctx.actors is shared with the practice targets.
+    const i = this.ctx.actors.indexOf(e);
+    if (i >= 0) this.ctx.actors.splice(i, 1);
+  }
+
+  clear() {
+    while (this.list.length) this.remove(this.list[this.list.length - 1]);
+    this.slots.clear();
+    this.groanAt = this.stepAt = this.goalAt = 0;
+    this.goal.x = Infinity;
+  }
+}
+
+/** Somebody `x`, `z` away: if they stand in the way, pass on the other side. */
+function giveWay(e: Enemy, x: number, z: number) {
+  const ahead = x * e.guide.dirX + z * e.guide.dirZ;
+  // Positive when they are to the left.
+  const left = x * e.guide.dirZ - z * e.guide.dirX;
+  if (ahead > 0 && Math.abs(left) < CROWD.queueWidth) e.detour = left > 0 ? -1 : 1;
+}

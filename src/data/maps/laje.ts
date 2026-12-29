@@ -1,3 +1,5 @@
+import type { EnemyKind } from '../enemies';
+import type { PickupKind } from '../pickups';
 import type { Block, MapDef, MapEntity, TexSet, V3 } from '../../world/mapFormat';
 
 /**
@@ -349,6 +351,8 @@ const backCourt: Block[] = [
 const light = (at: V3, intensity: number, radius: number, color = '#ffac55', flicker?: number): MapEntity =>
   ({ type: 'light', at, color, intensity, radius, ...(flicker ? { flicker } : {}) });
 const dummy = (at: V3, yaw: number): MapEntity => ({ type: 'target', kind: 'dummy', at, yaw });
+const foe = (enemy: EnemyKind, at: V3, yaw: number): MapEntity => ({ type: 'enemy_spawn', enemy, at, yaw });
+const supply = (item: PickupKind, at: V3): MapEntity => ({ type: 'pickup', item, at });
 const plate = (at: V3, travel?: number): MapEntity => ({ type: 'target', kind: 'plate', at, yaw: 0, ...(travel ? { travel } : {}) });
 
 /** Practice turret zone in the back court: hazard stripes on the ground show where it shoots. */
@@ -367,10 +371,19 @@ const entities: MapEntity[] = [
   dummy([-29.25, 0, 13], 180),
   dummy([-25.75, 0, 12.5], 180),
   dummy([-22, 0, 17.5], 90),
-  dummy([-10, 0, 7.5], 90),
-  dummy([-8, 0, 16], 90),
-  dummy([4.25, 0, 12], 90),
-  dummy([2.75, 3, 6], 180),
+  // House: one on each floor, one watching the back court, a Sprinter on the terrace. They wait until they notice you.
+  foe('possessed', [4.25, 0, 12], 90),
+  foe('possessed', [2.75, 3, 6], 180),
+  foe('possessed', [16, 0, 4], 0),
+  foe('sprinter', [3, 4, -19], 180),
+
+  supply('smg_ammo', [-23.5, 0, 17.5]),
+  supply('shells', [-23.5, 0, 16.5]),
+  supply('plate', [-0.25, 0, 13.75]),
+  supply('medkit', [6.5, 0, 13.25]),
+  supply('smg_ammo', [12.5, 0, 14]),
+  supply('shells', [-8, 4, -16]),
+  supply('plate', [6, 6, 12]),
 
   light([-28.25, 4, 11], 22, 14),
   light([-28.25, 4, -13], 22, 14, '#ffac55', 0.15),

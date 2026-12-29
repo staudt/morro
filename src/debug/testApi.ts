@@ -1,5 +1,6 @@
 import type { InputFrame } from '../core/input';
 import type { Vec3 } from '../core/math';
+import type { EnemyKind } from '../data/enemies';
 import type { Game } from '../game';
 import { SIM_HZ } from '../sim/sim';
 
@@ -39,8 +40,13 @@ export function installTestApi(game: Game) {
         player: { pos: round(p.pos), vel: round(p.vel), speed: +p.speed.toFixed(2), state: p.state, grounded: p.grounded, yaw: p.yaw, pitch: p.pitch },
         weapon: { id: w.current, mag: w.mag, reserve: w.reserve, aim: w.aim },
         health: h.health, plates: [...h.plates],
-        actors: actors.map((a) => ({ id: a.id, kind: a.kind, pos: round(a.pos), alive: a.alive, hp: a.hp })),
+        actors: actors.map((a) => ({ id: a.id, kind: a.kind, pos: round(a.pos), alive: a.alive, hp: a.hp, clip: a.anim?.clip })),
       };
+    },
+    /** Enemies at a spot, or called in from out of sight when there is none. */
+    spawn(kind: EnemyKind, at?: Vec3, options: { yaw?: number; hunting?: boolean; count?: number } = {}) {
+      if (!at) return game.sim.arena.spawn(kind, options.count ?? 1);
+      return game.sim.enemies.spawn(kind, at, options.yaw ?? 0, { hunting: options.hunting ?? true })?.id;
     },
     /** Draw calls and triangles of the last frame, and average frame time. */
     perf: () => game.perf(),

@@ -32,7 +32,7 @@ stays up between shots.
 
 | Weapon | Against 60 HP | Role |
 |---|---|---|
-| Machete | 2 swings or 1 charged chop | Quiet. Right mouse guards |
+| Machete | 2 swings or 1 charged chop | Quiet, 2.5 times the damage to an enemy that hasn't noticed. Right mouse guards |
 | Revolver | 2 body, 1 head | Accurate, unlimited spare rounds |
 | Shotgun | 1 shell within 10 m, 14 m aimed | Knocks down. Reloads shell by shell, firing interrupts it |
 | SMG | 5 body, 3 head | Recoil follows a fixed pattern, so it can be learned |
@@ -43,13 +43,44 @@ stays up between shots.
   the aim, and follows the motion setting.
 - Recoil comes back by itself. What the player pulled down stays as their aim.
 - Legs take 60% damage.
+- Guarding with the machete lets 20% of a blow from the front through and staggers the attacker.
 
 ## Health
 
 100 HP and three plates of 50 that absorb damage first. After 5 s without damage, health returns up to 50. X inserts a
 plate in 1 s.
 
+## Enemies
+
+| Enemy | HP | Speed | Attack |
+|---|---|---|---|
+| Possessed | 60 | 2.4 to 3.5 m/s | Raises both arms, then claws for 12 |
+| Sprinter | 120 | 5.9 to 6.5 m/s | Crouches and leaps from up to 5 m, slashes for 8 each, hops away and circles |
+
+- **Dodging:** attacks aim where the player is heading, then commit. Walking straight on gets hit, changing direction after
+  the wind-up starts doesn't.
+- **Crowd:** two enemies attack at once, with 0.4 s between blows. The rest surround the player and wait. One that attacks
+  from out of view growls first.
+- **Senses:** calm enemies see in a cone and hear shots, steps and impacts, less through walls. They come to look, search
+  around the clue and calm down after 25 s. Crouching makes the player harder to spot. Shouts, deaths and bodies alert others.
+- **Infighting:** one that hits another starts a fight between them for up to 8 s.
+- **Reactions:** quick damage makes them flinch, but automatic fire can't hold them forever. Leg damage trips them. Kicks and
+  close shotgun blasts knock them down and into their neighbours. The Possessed and the Sprinter both get up again.
+- **Navigation:** they use stairs, drop off roofs and climb ledges.
+
+## Drops
+
+Kills drop SMG rounds, shells, plates or medkits: 70% of the Possessed, every Sprinter, and always after two kills without
+one. What the player lacks is likelier. Drops vanish after 60 s. The ones placed in the map return after 20 s.
+
 ## Practice arena
 
-Steel plates and dummies with a Possessed's body and health. The turret in the back court fires only at players inside the
-striped area. Each kill returns some ammo and a plate, until real drops exist.
+Steel plates and dummies stand on the range. The turret in the back court fires only at players inside the striped area. A
+few enemies who haven't noticed the player wait in and around the house. Number keys call more, who hunt at once:
+
+| Key | Calls |
+|---|---|
+| 5, 6 | One Possessed, one Sprinter |
+| 7 | Five Possessed |
+| 8 | Five Possessed and two Sprinters |
+| 9 | Removes all of them |

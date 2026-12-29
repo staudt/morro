@@ -1,4 +1,6 @@
 import type { Surface } from '../core/events';
+import type { EnemyKind } from '../data/enemies';
+import type { PickupKind } from '../data/pickups';
 
 export type V3 = [number, number, number];
 
@@ -53,8 +55,10 @@ export type MapEntity =
   /** Practice gun: fires at the player while they stand inside its zone, a box centred on zone.at. */
   | { type: 'turret'; at: V3; yaw?: number; zone: { at: V3; size: V3 } }
   | { type: 'light'; at: V3; color: string; intensity: number; radius: number; flicker?: number }
-  | { type: 'enemy_spawn'; at: V3; yaw?: number; enemy?: string; group?: string }
-  | { type: 'pickup'; at: V3; item: string };
+  /** Stands there, looking along yaw, until it notices the player. */
+  | { type: 'enemy_spawn'; at: V3; yaw?: number; enemy: EnemyKind }
+  /** Comes back a while after being collected. */
+  | { type: 'pickup'; at: V3; item: PickupKind };
 
 export interface MapDef {
   version: 1;

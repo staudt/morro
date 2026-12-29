@@ -1,0 +1,97 @@
+import { describe, expect, test } from 'vitest';
+import type { GameEvent } from '../core/events';
+import { emptyInput } from '../core/input';
+import { v3 } from '../core/math';
+import { HEALTH } from '../data/health';
+import { DROP_DROUGHT, PICKUPS } from '../data/pickups';
+import { MACHETE } from '../data/weapons';
+import { boxSolid } from '../world/convex';
+import type { MapEntity } from '../world/mapFormat';
+import { CollisionWorld } from '../world/trace';
+import { Sim } from './sim';
+
+const DT = 1 / 120;
+
+function rig(...extra: MapEntity[]) {
+  const world = new CollisionWorld([boxSolid(v3(-20, -1, -20), v3(20, 0, 20))]);
+  const sim = new Sim(world, [{ type: 'player_start', at: [0, 0, 0] }, ...extra]);
+  const input = emptyInput();
+  const events: GameEvent[] = [];
+  return {
+    sim, input, events,
+    run(seconds: number) {
+      for (let i = 0; i < Math.round(seconds / DT); i++) sim.step(input);
+      sim.drain((e) => events.push(e));
+    },
+    of: (type: GameEvent['type']) => events.filter((e) => e.type === type),
+  };
+}
+
+describe('pickups', () => {
+  test('are left alone when the player has no use for them, and taken once they do', () => {
+    const g = rig({ type: 'pickup', at: [0, 0, 0], item: 'plate' });
+    g.run(1);
+    expect(g.of('pickup')).toHaveLength(0);
+    g.sim.health.spare = 1;
+    g.run(0.1);
+    expect(g.of('pickup')).toHaveLength(1);
+    expect(g.sim.health.spare).toBe(2);
+  });
+
+  test('placed ones come back, drops do not and vanish in the end', () => {
+    const g = rig({ type: 'pickup', at: [0, 0, 0], item: 'plate' });
+    g.sim.health.spare = 0;
+    g.run(PICKUPS.respawn + 0.5);
+    expect(g.sim.health.spare).toBe(2);
+    g.sim.pickups.add('medkit', v3(8, 1, 0));
+    expect(g.sim.pickups.items).toHaveLength(2);
+    g.run(PICKUPS.life + 0.1);
+    expect(g.sim.pickups.items).toHaveLength(1);
+  });
+
+  test('a medkit heals past the regeneration cap', () => {
+    const g = rig();
+    g.sim.health.health = HEALTH.regenCap;
+    g.sim.pickups.add('medkit', v3(0, 1, 0));
+    g.run(1);
+    expect(g.sim.health.health).toBe(HEALTH.regenCap + PICKUPS.amount.medkit);
+  });
+
+  test('bad luck has an end', () => {
+    const g = rig();
+    let dry = 0;
+    let last: number | undefined;
+    for (let i = 0; i < 200; i++) {
+      g.sim.pickups.drop('possessed', v3(8, 0, 0));
+      const newest = g.sim.pickups.items.at(-1)?.id;
+      dry = newest === last ? dry + 1 : 0;
+      last = newest;
+      expect(dry).toBeLessThanOrEqual(DROP_DROUGHT);
+    }
+  });
+});
+
+describe('guarding with the machete', () => {
+  const guarding = () => {
+    const g = rig();
+    g.input.slot1 = true;
+    g.run(0.05);
+    g.input.slot1 = false;
+    g.run(1);
+    g.input.ads = true;
+    g.run(0.3);
+    return g;
+  };
+  const damage = (g: ReturnType<typeof rig>, z: number, kind: 'melee' | 'bullet') => {
+    const before = g.sim.health.armor + g.sim.health.health;
+    const result = g.sim.hurtPlayer({ amount: 20, from: v3(0, 1, z), kind, push: 3 });
+    return { result, lost: before - g.sim.health.armor - g.sim.health.health };
+  };
+
+  test('takes most of a melee hit from the front, and nothing off one from behind or a bullet', () => {
+    // Yaw 0 looks along -Z.
+    expect(damage(guarding(), -1.5, 'melee')).toEqual({ result: 'guarded', lost: 20 * MACHETE.guard.damage });
+    expect(damage(guarding(), 1.5, 'melee')).toEqual({ result: 'hit', lost: 20 });
+    expect(damage(guarding(), -1.5, 'bullet')).toEqual({ result: 'hit', lost: 20 });
+  });
+});

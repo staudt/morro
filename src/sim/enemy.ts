@@ -1,0 +1,686 @@
+import type { SoundName } from '../data/sounds';
+import { clamp, copy3, damp, lerp, v3, wrapAngle, type Vec3 } from '../core/math';
+import { BODY, CROWD, ENEMIES, ENEMY_CLIPS, PATHING, REACTION as R, SEARCH, SENSES, type EnemyDef, type EnemyKind } from '../data/enemies';
+import { MOVEMENT } from '../data/movement';
+import type { FlowField, PointFields } from '../world/nav';
+import { EnemyBody } from './enemyBody';
+import { EnemyGuide } from './enemyGuide';
+import { EnemyHitboxes } from './enemyHitboxes';
+import { EnemySearch } from './enemySearch';
+import { EnemySenses } from './enemySenses';
+import type { AttackSlots } from './enemySlots';
+import { spill, strike } from './enemyStrike';
+import type { Actor, ActorAnim, Damage, Hitbox, Noise, SimContext } from './types';
+
+export type EnemyState =
+  | 'idle' | 'search' | 'alert' | 'chase' | 'attack' | 'climb'
+  /** Hit reactions. fall, lie and rise are the stages of a knockdown. */
+  | 'flinch' | 'fall' | 'lie' | 'rise' | 'dead';
+
+/** What enemies share. Implemented by Enemies. */
+export interface Horde {
+  readonly list: readonly Enemy[];
+  /** Leads to the player. */
+  readonly field: FlowField;
+  /** Lead to anything else. */
+  readonly points: PointFields;
+  readonly slots: AttackSlots;
+  /** Limit how often the crowd as a whole groans and steps. True: go ahead. */
+  mayGroan(): boolean;
+  mayStep(): boolean;
+}
+
+/**
+ * One enemy: what it knows, where it goes, how it takes hits. Subclasses add how it approaches and attacks. A new kind needs
+ * an entry in ENEMIES and ENEMY_CLIPS, a subclass, and a line in CLASSES in enemies.ts.
+ */
+export abstract class Enemy implements Actor {
+  readonly material = 'flesh';
+  readonly radius = BODY.halfWidth;
+  readonly height = BODY.height;
+  readonly anim: ActorAnim = { clip: 'Idle', loop: true, seq: 0, speed: 1 };
+  readonly def: EnemyDef;
+  readonly body: EnemyBody;
+  readonly guide: EnemyGuide;
+  readonly senses: EnemySenses;
+  readonly search: EnemySearch;
+  alive = true;
+  hp: number;
+  yaw = 0;
+  state: EnemyState = 'idle';
+  /** Seconds in the current state. */
+  stateTime = 0;
+  /** Always knows where the player is. */
+  hunting = true;
+  diedAt = -Infinity;
+  /** Another enemy it is fighting. */
+  rival: Enemy | null = null;
+  /** Metres to the target, on the ground plane. */
+  dist = Infinity;
+
+  // For the attack slots.
+  askedSince = Infinity;
+  growledAt = -Infinity;
+  blowDelay = 0;
+  blowAt = -Infinity;
+
+  // Written by the crowd pass before each update: steering away from neighbours, being pushed out of them, and which
+  // way to walk around whoever is in front (1 left, -1 right).
+  spreadX = 0;
+  spreadZ = 0;
+  pressX = 0;
+  pressZ = 0;
+  detour = 0;
+  /** Where it stands around the player, and which way to go for more room there (positive left). */
+  bearing = NaN;
+  around = 0;
+
+  protected readonly pose: EnemyHitboxes;
+  protected cooldown = 0;
+  /** Has screamed at the player once. */
+  protected alerted = false;
+  /** Different for every enemy, so a crowd doesn't move as one. */
+  protected readonly phase: number;
+  /** Result of veer(). */
+  protected readonly way = v3();
+  private readonly roll: number;
+  private dt = 0;
+  private goX = 0;
+  private goZ = 0;
+  private going = 0;
+  /** Velocity was set directly this step. */
+  private driven = false;
+  private holding = false;
+  private pace = 0;
+  private gaitWait = 0;
+  private stepped = 0;
+  private groanIn: number;
+  private rivalUntil = 0;
+  /** Length of the current flinch or rest on the ground. */
+  private hold = 0;
+  private fallYaw = 0;
+  private spillPower = 0;
+  private pain = 0;
+  private painAt = 0;
+  private flinchedAt = -Infinity;
+  private flinches = 0;
+  private legDamage = 0;
+  private slowLeft = 0;
+  private criedAt = -Infinity;
+  private lastAttack = -1;
+  private knockChance = 0;
+  private knockRoll = 0;
+  private overLedge = false;
+  private readonly noiseAt = v3(NaN);
+  private readonly to = v3();
+
+  constructor(readonly ctx: SimContext, readonly horde: Horde, readonly kind: EnemyKind, readonly id: number, at: Vec3, yaw: number) {
+    const { rng } = ctx;
+    this.def = ENEMIES[kind];
+    this.body = new EnemyBody(ctx.world);
+    this.body.place(at);
+    this.guide = new EnemyGuide(ctx, this.body, this.def);
+    this.senses = new EnemySenses(ctx, this.def);
+    this.search = new EnemySearch(ctx, this);
+    this.pose = new EnemyHitboxes(kind);
+    this.hp = this.def.hp;
+    this.yaw = wrapAngle(yaw);
+    this.roll = rng.next();
+    this.phase = rng.range(0, Math.PI * 2);
+    this.groanIn = rng.range(0.5, this.def.groan[1]);
+  }
+
+  // What each kind does its own way --------------------------------------------------------------------------------
+
+  /** Could attack from here: seconds from the start to the blow, else 0. */
+  protected abstract plan(): number;
+  /** Granted a slot, or fighting a rival. */
+  abstract beginAttack(): void;
+  protected abstract attack(dt: number): void;
+  /** In the air during an attack, where any hit brings it down. */
+  protected get flying() { return false; }
+
+  // State ---------------------------------------------------------------------------------------------------------
+
+  get pos() { return this.body.pos; }
+  get speed() { return lerp(this.def.speed[0], this.def.speed[1], this.roll); }
+  /** Placed, and hasn't seen the player yet or has lost them. */
+  get unaware() { return !this.hunting && this.senses.awareness !== 'combat'; }
+  get standing() { return this.alive && this.state !== 'fall' && this.state !== 'lie' && this.state !== 'rise'; }
+  protected get targetPos(): Vec3 { return this.rival ? this.rival.pos : this.ctx.player.pos; }
+  protected get targetVel(): { x: number; z: number } {
+    if (!this.rival) return this.ctx.player.vel;
+    this.rivalVel.x = this.rival.body.vx;
+    this.rivalVel.z = this.rival.body.vz;
+    return this.rivalVel;
+  }
+  private readonly rivalVel = { x: 0, z: 0 };
+
+  hitboxes(): readonly Hitbox[] { return this.pose.place(this.pos, this.yaw, this.anim); }
+
+  protected enter(state: EnemyState) {
+    if (this.state === 'attack') this.horde.slots.release(this);
+    this.state = state;
+    this.stateTime = 0;
+    this.askedSince = Infinity;
+    this.holding = false;
+  }
+
+  protected play(clip: string, speed = 1) {
+    this.anim.clip = clip;
+    this.anim.loop = !!ENEMY_CLIPS[this.kind][clip].loop;
+    this.anim.speed = speed;
+    this.anim.seq++;
+    this.pose.advance(0, this.anim);
+  }
+
+  protected say(name: SoundName, cue: number, pitch = this.def.pitch, volume = 1, height = 1.5) {
+    const { x, y, z } = this.pos;
+    this.ctx.emit({ type: 'sound', name, pos: { x, y: y + height, z }, pitch, volume, cue });
+  }
+
+  /** Something other enemies hear. */
+  private noise(radius: number, known?: Vec3) {
+    this.noiseAt.x = this.pos.x;
+    this.noiseAt.y = this.pos.y;
+    this.noiseAt.z = this.pos.z;
+    this.ctx.noise(this.noiseAt, radius, false, known);
+  }
+
+  growl() {
+    this.growledAt = this.ctx.time;
+    this.say('enemy_groan', CROWD.attackCue, this.def.pitch * 0.8);
+  }
+
+  update(dt: number) {
+    const { body, ctx } = this;
+    const clips = ENEMY_CLIPS[this.kind];
+    this.dt = dt;
+    this.pose.advance(dt, this.anim);
+    if (this.spillPower > 0) {
+      spill(this, this.spillPower);
+      this.spillPower = 0;
+    }
+    if (!this.alive) {
+      if (!body.grounded || body.shoved > 0) {
+        body.vx = body.vz = 0;
+        body.move(dt);
+      }
+      return;
+    }
+    if (body.pos.y < BODY.killY) this.returnToMap();
+    this.stateTime += dt;
+    this.cooldown -= dt;
+    this.slowLeft = Math.max(0, this.slowLeft - dt);
+    this.goX = this.goZ = this.going = 0;
+    this.driven = false;
+    if (this.rival && (!this.rival.alive || ctx.time > this.rivalUntil)) this.setRival(null);
+    if (!this.hunting) this.perceive(dt);
+    if (this.standing && (this.groanIn -= dt) <= 0) this.groan();
+
+    switch (this.state) {
+      case 'search': this.updateSearch(dt); break;
+      case 'chase': this.updateChase(dt); break;
+      case 'attack': this.attack(dt); break;
+      case 'climb': return this.updateClimb(dt);
+      case 'alert':
+        this.faceTarget(dt, 2);
+        if (this.stateTime >= clips.Alert.seconds) this.enter('chase');
+        break;
+      case 'flinch':
+        if (this.stateTime >= this.hold) this.enter('chase');
+        break;
+      case 'fall':
+        this.turnTo(this.fallYaw, dt, R.fallTurn / this.def.turn);
+        if (this.stateTime >= clips.KnockBack.seconds && body.grounded) {
+          this.enter('lie');
+          this.hold = ctx.rng.range(...R.lie);
+          this.play('DownIdle');
+        }
+        break;
+      case 'lie':
+        if (this.stateTime >= this.hold) {
+          this.enter('rise');
+          this.play('GetUp');
+        }
+        break;
+      case 'rise':
+        if (this.stateTime >= clips.GetUp.seconds) this.enter('chase');
+        break;
+    }
+    this.moveBody(dt);
+  }
+
+  private moveBody(dt: number) {
+    const { body, state, guide } = this;
+    const moves = state === 'idle' || state === 'search' || state === 'chase';
+    if (moves && guide.atClimb) {
+      this.enter('climb');
+      this.overLedge = false;
+      this.play('Run', 1.2);
+      return;
+    }
+    const slow = 1 - (1 - R.slow) * (this.slowLeft / R.slowTime);
+    if (!this.driven) {
+      // Little control in the air, unless it stepped off on purpose.
+      const rate = body.grounded || guide.link === 'drop' ? this.def.accel : 1;
+      const share = guide.linkShare(this.going) * slow;
+      body.vx = damp(body.vx, this.goX * share, rate, dt);
+      body.vz = damp(body.vz, this.goZ * share, rate, dt);
+      if (this.going === 0 && Math.abs(body.vx) + Math.abs(body.vz) < 0.05) body.vx = body.vz = 0;
+    }
+    let pushX = this.standing ? this.pressX : 0, pushZ = this.standing ? this.pressZ : 0;
+    const { player, playerAlive } = this.ctx;
+    const x = this.pos.x - player.pos.x, z = this.pos.z - player.pos.z;
+    const d = Math.hypot(x, z);
+    if (d < BODY.playerGap && d > 1e-4 && playerAlive && this.standing && Math.abs(this.pos.y - player.pos.y) < BODY.height) {
+      const push = Math.min((BODY.playerGap - d) / dt, BODY.playerShove);
+      pushX += (x / d) * push;
+      pushZ += (z / d) * push;
+      // Bumping into an enemy gives the player away, whichever way it faces.
+      if (this.unaware) this.engage();
+    }
+    body.move(dt, pushX, pushZ);
+    if (!moves) return;
+    // Being shot back isn't being stuck.
+    if (this.going > 0.5 && body.grounded && body.shoved < R.pushedBack) guide.progress(dt, this.going * slow);
+    this.gait(dt);
+  }
+
+  /** Idle, Walk or Run, at the rate that keeps the feet on the ground. */
+  private gait(dt: number) {
+    const { anim, body } = this;
+    const clips = ENEMY_CLIPS[this.kind];
+    this.pace = damp(this.pace, Math.min(body.moved / dt, Math.hypot(body.vx, body.vz)), 12, dt);
+    const clip = this.pace < 0.25 ? 'Idle' : clips.Walk && this.pace < 0.95 ? 'Walk' : 'Run';
+    this.gaitWait = clip === anim.clip ? 0 : this.gaitWait + dt;
+    if (this.gaitWait > 0.1 || (anim.clip !== 'Idle' && !clips[anim.clip].pace)) this.play(clip);
+    anim.speed = anim.clip === 'Idle' ? 1 : clamp(this.pace / clips[anim.clip].pace!, 0.35, 1.6);
+    if (anim.clip !== 'Run' || !body.grounded) return;
+    this.stepped += body.moved;
+    if (this.stepped < this.def.stride) return;
+    this.stepped = 0;
+    const p = this.ctx.player.pos;
+    const near = Math.hypot(p.x - this.pos.x, p.y - this.pos.y, p.z - this.pos.z) < this.def.stepCue;
+    if (near && this.horde.mayStep()) this.say(this.pace > 4.5 ? 'sprint_step' : 'footstep', this.def.stepCue, this.def.pitch, 0.7, 0.1);
+  }
+
+  private returnToMap() {
+    const { nav, player } = this.ctx;
+    const node = nav.nodeAt(this.guide.step.to);
+    this.body.place(node >= 0 ? nav.position(node, this.to) : player.pos);
+  }
+
+  private groan() {
+    this.groanIn = this.ctx.rng.range(...this.def.groan);
+    if (this.horde.mayGroan()) this.say('enemy_groan', CROWD.groanCue, this.def.pitch * this.ctx.rng.range(0.92, 1.08));
+  }
+
+  // Moving --------------------------------------------------------------------------------------------------------
+
+  /** Head this way (unit vector) during this step. */
+  walk(x: number, z: number, speed: number) {
+    this.goX = x * speed;
+    this.goZ = z * speed;
+    this.going = speed;
+    this.turnTo(Math.atan2(-x, -z), this.dt);
+  }
+
+  /** Move at exactly this velocity: lunges, leaps, hops. */
+  protected drive(x: number, z: number) {
+    this.body.vx = x;
+    this.body.vz = z;
+    this.driven = true;
+  }
+
+  turnTo(yaw: number, dt: number, rate = 1) {
+    const step = this.def.turn * rate * dt;
+    this.yaw = wrapAngle(this.yaw + clamp(wrapAngle(yaw - this.yaw), -step, step));
+  }
+
+  protected faceTarget(dt: number, rate = 1) {
+    const p = this.targetPos;
+    this.turnTo(Math.atan2(this.pos.x - p.x, this.pos.z - p.z), dt, rate);
+  }
+
+  private updateChase(dt: number) {
+    const { ctx, guide, senses, rival, horde } = this;
+    if (!rival) {
+      if (!ctx.playerAlive) {
+        // Nothing left to do but mill about.
+        this.search.follow(this.pos);
+        this.search.lookAround();
+        if (!this.hunting) senses.awareness = 'alert';
+        return this.enter('search');
+      }
+      if (!this.hunting) {
+        if (senses.awareness === 'calm') return this.enter('idle');
+        if (senses.awareness === 'alert') return this.enter('search');
+        // Follow around a corner briefly, then search where the player was last seen.
+        if (ctx.time - senses.lastSeenAt > SENSES.grace) {
+          senses.awareness = 'alert';
+          senses.spot = SENSES.suspicious;
+          this.search.start(senses.lastSeen, false, 0, true);
+          return this.enter('search');
+        }
+      }
+    }
+    const p = this.targetPos;
+    guide.look(dt, p, rival ? 1.2 : ctx.player.eye, rival || ctx.player.grounded ? 0 : MOVEMENT.jump.height);
+    this.dist = Math.hypot(p.x - this.pos.x, p.z - this.pos.z);
+    const delay = this.cooldown <= 0 && this.body.grounded ? this.plan() : 0;
+    if (delay > 0) {
+      if (rival) return this.beginAttack();
+      this.askedSince = Math.min(this.askedSince, ctx.time);
+      horde.slots.ask(this, delay);
+    } else this.askedSince = Infinity;
+    guide.steer(dt, p, rival ? horde.points.get(rival.pos, ctx.time) : horde.field);
+    this.approach(dt);
+  }
+
+  /** Is the target within an arm's height, up or down? */
+  protected get level(): boolean {
+    const up = this.targetPos.y - this.pos.y;
+    return up < CROWD.above && up > -CROWD.below;
+  }
+
+  /** Walk towards the target, around others, and wait at the edge of reach. */
+  protected approach(dt: number) {
+    const { guide, def, ctx } = this;
+    const edge = (guide.arrived ? CROWD.perch : def.ring) + (this.holding ? CROWD.ringSlack : 0);
+    this.holding = (guide.direct || guide.arrived) && this.dist < edge;
+    if (this.holding) return this.jostle(dt);
+    if (!guide.direct || this.dist < 1.5) return this.walkSpread(guide.dirX, guide.dirZ, this.speed);
+    // Around whoever is in front, into a gap around the player, or a slight sway so a crowd doesn't move as one.
+    this.veer(dt, this.detour !== 0 ? this.detour * CROWD.around
+      : this.around !== 0 ? clamp(this.around, -1, 1) * CROWD.surround
+        : Math.sin(ctx.time * CROWD.swayRate + this.phase) * CROWD.sway);
+    this.walkSpread(this.way.x, this.way.z, this.speed);
+  }
+
+  /** Turns the guide's direction to the left by an angle into `way`, unless there is a wall or an edge there. */
+  protected veer(dt: number, angle: number) {
+    const { guide, way } = this;
+    const c = Math.cos(angle), s = Math.sin(angle);
+    way.x = guide.dirX * c + guide.dirZ * s;
+    way.z = guide.dirZ * c - guide.dirX * s;
+    if (guide.open(dt, way.x, way.z)) return;
+    way.x = guide.dirX;
+    way.z = guide.dirZ;
+  }
+
+  /** Walk this way while keeping some distance to the neighbours. */
+  protected walkSpread(x: number, z: number, speed: number) {
+    // They only push sideways, so nobody is held up by those ahead or hurried by those behind.
+    const along = this.spreadX * x + this.spreadZ * z;
+    const wx = x + (this.spreadX - x * along) * CROWD.spread, wz = z + (this.spreadZ - z * along) * CROWD.spread;
+    const l = Math.hypot(wx, wz);
+    if (l > 1e-3) this.walk(wx / l, wz / l, speed);
+  }
+
+  /** Waiting for a turn: face the target and shuffle away from the neighbours. */
+  protected jostle(dt: number) {
+    this.faceTarget(dt);
+    const { guide } = this;
+    const around = clamp(this.around, -1, 1);
+    const x = this.spreadX + guide.dirZ * around, z = this.spreadZ - guide.dirX * around;
+    const l = Math.hypot(x, z);
+    if (l < 0.3 || !guide.open(dt, x / l, z / l)) return;
+    const speed = Math.min(1, l) * CROWD.shuffle;
+    this.goX = (x / l) * speed;
+    this.goZ = (z / l) * speed;
+  }
+
+  /** There is no clip for it: a quick scramble straight up, then over the edge. */
+  private updateClimb(dt: number) {
+    const { body, guide, def } = this;
+    const { to } = guide.step;
+    const x = to.x - this.pos.x, z = to.z - this.pos.z;
+    const far = Math.hypot(x, z);
+    if (far > 0.05) this.turnTo(Math.atan2(-x, -z), dt, 2);
+    const up = to.y + 0.03 - this.pos.y;
+    let done = this.stateTime > PATHING.linkTime;
+    if (!this.overLedge && up > 0.01) done ||= !body.shift(0, Math.min(up, def.climb * dt), 0);
+    else {
+      this.overLedge = true;
+      const step = Math.min(far, def.climb * dt);
+      done ||= far < 0.1 || !body.shift((x / far) * step, 0, (z / far) * step);
+    }
+    if (!done) return;
+    guide.cancelLink();
+    body.drop();
+    this.enter('chase');
+  }
+
+  // Awareness -----------------------------------------------------------------------------------------------------
+
+  /** Goes for the player from the start. */
+  hunt() {
+    this.hunting = true;
+    this.enter('chase');
+  }
+
+  /** Stand where the map put it until something happens. */
+  stand() {
+    this.hunting = false;
+    this.senses.awareness = 'calm';
+    this.enter('idle');
+  }
+
+  private perceive(dt: number) {
+    const found = this.senses.look(dt, this, this.horde.list);
+    if (!found) return;
+    if (found === 'player') this.engage();
+    else this.investigate(found, Math.hypot(found.x - this.pos.x, found.z - this.pos.z));
+  }
+
+  private investigate(at: Vec3, distance: number) {
+    const calm = this.senses.awareness === 'calm';
+    this.senses.awareness = 'alert';
+    this.search.start(at, true, calm ? SEARCH.react + SEARCH.reactFar * Math.min(1, distance / SENSES.calmRange) : SEARCH.reactAgain);
+    if (this.state === 'idle') this.enter('search');
+  }
+
+  /** A sound from the previous step. */
+  hear(n: Noise) {
+    if (!this.alive || !this.unaware || this.rival) return;
+    if (n.pos.x === this.noiseAt.x && n.pos.z === this.noiseAt.z && n.pos.y === this.noiseAt.y) return;
+    if (!this.senses.hears(n, this, this.horde.field)) return;
+    const at = n.known ?? n.pos;
+    const { search } = this;
+    if (this.senses.awareness !== 'calm') {
+      // Under sustained fire, follow the first lead for a moment before switching.
+      if (this.ctx.time - search.leadAt < 0.5) return;
+      const same = Math.hypot(at.x - search.lead.x, at.z - search.lead.z) < SEARCH.same;
+      if (search.mode === 'go' || same) return search.follow(at);
+    }
+    this.investigate(at, Math.hypot(at.x - this.pos.x, at.z - this.pos.z));
+  }
+
+  /** The player is spotted: scream, which tells the others, and attack. */
+  private engage() {
+    const { senses, state } = this;
+    if (senses.awareness === 'combat') return;
+    senses.awareness = 'combat';
+    senses.spot = 1;
+    senses.sawPlayer();
+    if (state !== 'idle' && state !== 'search') return this.noise(SENSES.shout, senses.lastSeen);
+    if (!this.alerted) return this.scream();
+    this.noise(SENSES.shout, senses.lastSeen);
+    this.say('enemy_groan', CROWD.alertCue, this.def.pitch * 1.12);
+    this.enter('chase');
+  }
+
+  protected scream() {
+    this.alerted = true;
+    this.enter('alert');
+    this.play('Alert');
+    this.say('enemy_alert', CROWD.alertCue);
+    this.noise(SENSES.shout, this.ctx.player.pos);
+  }
+
+  private updateSearch(dt: number) {
+    const { ctx, senses, search } = this;
+    if (this.rival || (this.hunting && ctx.playerAlive) || (!this.hunting && senses.awareness === 'combat')) return this.enter('chase');
+    if (!this.hunting && ctx.time - search.leadAt > SENSES.calmAfter) {
+      senses.awareness = 'calm';
+      senses.spot = 0;
+      return this.enter('idle');
+    }
+    search.update(dt);
+  }
+
+  // Taking hits ---------------------------------------------------------------------------------------------------
+
+  hurt(d: Damage): boolean {
+    if (!this.alive) return false;
+    const { def, ctx, body } = this;
+    const legs = d.zone === 'leg';
+    const surprised = this.unaware && !d.attacker;
+    const amount = d.amount * (surprised && d.source === 'machete' ? SENSES.sneak : 1);
+    this.hp -= amount;
+    const shove = (d.force + Math.min(R.shoveMax, amount * R.shove) + (legs ? R.legShove : 0)) * def.knock;
+    body.shove(d.dir.x * shove, d.dir.z * shove);
+    if (this.hp <= 0) {
+      this.die(d);
+      return true;
+    }
+    if (d.attacker) this.setRival(d.attacker as Enemy);
+    if (ctx.time - this.criedAt > R.cryEvery) {
+      this.criedAt = ctx.time;
+      this.say('enemy_hurt', R.hurtCue);
+      this.noise(SENSES.cry);
+    }
+    // All pellets of a shell share one roll, however many zones they hit.
+    if (d.attackId !== this.lastAttack) {
+      this.lastAttack = d.attackId;
+      this.knockChance = 0;
+      this.knockRoll = ctx.rng.next();
+    }
+    this.knockChance += d.knockdown ?? 0;
+    this.slowLeft = R.slowTime;
+    // Halfway up counts as standing again.
+    if (this.standing || (this.state === 'rise' && this.stateTime > ENEMY_CLIPS[this.kind].GetUp.seconds * R.upAgain)) {
+      let down = this.flying || this.knockChance > this.knockRoll;
+      if (legs) {
+        this.legDamage += amount;
+        const by = d.attacker?.pos ?? ctx.player.pos;
+        const near = amount >= R.tripDamage && Math.hypot(by.x - this.pos.x, by.z - this.pos.z) <= R.tripNear;
+        down ||= near || this.legDamage >= def.tripAt;
+      }
+      if (down) this.fall(d);
+      else this.flinch(d, amount);
+    }
+    if (surprised) this.startle();
+    return false;
+  }
+
+  /** Hit by the player while unaware: face the blow and hurry towards it. */
+  private startle() {
+    const p = this.ctx.player.pos;
+    if (this.standing) this.yaw = Math.atan2(this.pos.x - p.x, this.pos.z - p.z);
+    this.senses.awareness = 'alert';
+    this.senses.spot = Math.max(this.senses.spot, 0.9);
+    this.search.start(p, false, 0, true);
+    if (this.state === 'idle') this.enter('search');
+  }
+
+  private setRival(enemy: Enemy | null) {
+    if (enemy === this || (enemy && !enemy.alive)) return;
+    if (enemy) this.rivalUntil = this.ctx.time + CROWD.grudge;
+    if (enemy === this.rival) return;
+    this.rival = enemy;
+    this.guide.reset();
+    // An attack wound up against somebody else doesn't carry over.
+    if (this.state === 'attack' || this.state === 'idle' || this.state === 'search') this.enter('chase');
+  }
+
+  private flinch(d: Damage, amount: number) {
+    const { ctx: { time }, def } = this;
+    this.pain = Math.max(0, this.pain - ((time - this.painAt) * def.flinchAt) / R.memory) + amount;
+    this.painAt = time;
+    if (time - this.flinchedAt > R.chain) this.flinches = 0;
+    const rest = amount >= R.heavy ? R.heavyRest : R.rest + R.restMore * Math.max(0, this.flinches - 1);
+    if (time - this.flinchedAt < rest) return;
+    if (d.zone !== 'leg' && !d.attacker && this.pain < def.flinchAt * (d.zone === 'head' ? R.headShare : 1)) return;
+    // Which side was hit? Left is (-cos, sin).
+    const left = (d.pos.x - this.pos.x) * -Math.cos(this.yaw) + (d.pos.z - this.pos.z) * Math.sin(this.yaw);
+    this.stagger(d.zone === 'leg' ? 'LegHit' : d.zone === 'head' ? 'FlinchHead' : left > 0 ? 'FlinchL' : 'FlinchR', 1);
+  }
+
+  /** Interrupts whatever it was doing. */
+  stagger(clip: string, rate: number) {
+    if (this.state === 'climb') this.body.drop();
+    this.guide.cancelLink();
+    this.enter('flinch');
+    this.play(clip, rate);
+    this.hold = ENEMY_CLIPS[this.kind][clip].seconds / rate;
+    this.pain = 0;
+    this.flinches++;
+    this.flinchedAt = this.ctx.time;
+  }
+
+  /** The machete caught its blow. */
+  private reel() {
+    const p = this.targetPos;
+    const x = this.pos.x - p.x, z = this.pos.z - p.z, l = Math.hypot(x, z) || 1;
+    this.stagger('FlinchHead', R.reelRate);
+    this.body.shove((x / l) * R.reelPush, (z / l) * R.reelPush);
+    this.cooldown = this.hold + R.reelWait;
+  }
+
+  private fall(d: Damage) {
+    if (this.flying) {
+      // Continue from where the leap's clip has the body.
+      this.body.shift(0, R.shotDownLift, 0);
+      this.body.drop();
+    } else if (this.state === 'climb') this.body.drop();
+    this.guide.cancelLink();
+    this.enter('fall');
+    this.throwBack(d);
+    this.legDamage = this.pain = 0;
+  }
+
+  /** The clip throws the body on its back, so face the blow to fall away from it. */
+  private throwBack(d: Damage) {
+    this.play('KnockBack');
+    this.fallYaw = Math.atan2(d.dir.x, d.dir.z);
+    this.spillPower = this.body.shoved;
+  }
+
+  private die(d: Damage) {
+    const { ctx, state } = this;
+    const lying = state === 'lie' || (state === 'rise' && this.stateTime < 0.25);
+    if (this.flying || state === 'climb') this.body.drop();
+    this.enter('dead');
+    this.alive = false;
+    this.hp = 0;
+    this.diedAt = ctx.time;
+    this.rival = null;
+    if (lying) {
+      // Already on the ground: stay there.
+      if (state !== 'lie') this.play('DownIdle');
+      this.anim.speed = 0;
+    } else if (state !== 'fall') {
+      // A fall ends in a lying pose by itself, so that one just goes on.
+      const behind = d.dir.x * Math.sin(this.yaw) + d.dir.z * Math.cos(this.yaw) < 0;
+      this.spillPower = this.body.shoved;
+      if (d.zone === 'head') this.play('DeathHead');
+      else if (behind) this.play('DeathFront');
+      else if (this.body.shoved >= R.thrown) {
+        this.throwBack(d);
+        this.yaw = this.fallYaw;
+      } else this.play('DeathBack');
+    }
+    this.say('enemy_death', R.deathCue);
+    this.noise(SENSES.death);
+    ctx.enemyDied(this.kind, copy3(this.pos));
+  }
+
+  /** A melee blow along the committed facing. True if it hit the target. */
+  protected strike(reach: number, width: number, push = this.def.push): boolean {
+    const result = strike(this, reach, width, push);
+    if (result === 'guarded') this.reel();
+    return result === 'guarded' || result === 'hit';
+  }
+}

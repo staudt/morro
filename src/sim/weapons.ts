@@ -175,6 +175,8 @@ export class Weapons {
   get mag() { return this.mags[this.current]; }
   /** Spare rounds, -1 when unlimited. */
   get reserve() { return this.spare[this.current]; }
+  /** Spare rounds of any weapon, -1 when unlimited. */
+  reserveOf(id: WeaponId) { return this.spare[id]; }
   get switching() { return this.phase === 'switchOut' || this.phase === 'switchIn'; }
   /** Sprinting is allowed, but not the tactical sprint. */
   get noTacSprint() { return RELOADS.has(this.phase); }
