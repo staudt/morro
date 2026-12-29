@@ -12,7 +12,7 @@ edits them live and copies the changes as text.
   that makes dying obvious.
 - Gritty, not cartoony: deep shadows, muted colours, dark corners.
 - Guns must kick. The revolver and above all the shotgun jolt the whole view, and the SMG climbs hard, as in Modern
-  Warfare. The shotgun has to feel like the strongest gun up close.
+  Warfare (raised twice at the owner's request). The shotgun has to feel like the strongest gun up close.
 - Sprint is a toggle: it runs until the player stops or presses again.
 - Later: a dive.
 
@@ -38,7 +38,7 @@ stays up between shots.
 | SMG | 5 body, 3 head | Recoil follows a fixed pattern, so it can be learned |
 
 - V swings the machete from any gun. E kicks: little damage, always knocks light enemies down.
-- Kick has three parts. Recoil moves the aim: about 4 degrees for the revolver, 8 for the shotgun, 20 over an SMG
+- Kick has three parts. Recoil moves the aim: about 4 degrees for the revolver, 8 for the shotgun, 30 over an SMG
   magazine. The gun model rears up on springs. A camera punch (roll, push back, wider view) adds weight without moving
   the aim, and follows the motion setting.
 - Recoil comes back by itself. What the player pulled down stays as their aim.

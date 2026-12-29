@@ -192,15 +192,15 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     spread: { hip: 1, ads: 0.12, move: 0.9, air: 1.6, slide: 0.4, crouch: 0.75, adsKeep: 0.2 },
     bloom: { perShot: 0.12, max: 1.3, recover: 5 },
     recoil: {
-      // Climbs, pulls right, sweeps left, then corrects to the right. About 20 degrees up over a magazine.
+      // Climbs, pulls right, sweeps left, then corrects to the right. About 30 degrees up over a magazine.
       pattern: [
-        [0.8, 0.05], [0.95, -0.05], [1, -0.05],
-        [1, -0.24], [0.95, -0.28], [0.9, -0.28], [0.85, -0.26], [0.8, -0.22], [0.75, -0.18], [0.7, -0.1],
-        [0.65, 0.1], [0.65, 0.22], [0.6, 0.3], [0.6, 0.32], [0.6, 0.32], [0.6, 0.32], [0.6, 0.3], [0.58, 0.26],
-        [0.58, 0.22], [0.58, 0.16], [0.56, 0.08],
-        [0.55, -0.1], [0.55, -0.2], [0.55, -0.24], [0.55, -0.24], [0.55, -0.24], [0.55, -0.2], [0.55, -0.18], [0.55, -0.14], [0.55, -0.1],
+        [1.2, 0.06], [1.42, -0.06], [1.5, -0.06],
+        [1.5, -0.3], [1.42, -0.35], [1.35, -0.35], [1.27, -0.33], [1.2, -0.28], [1.13, -0.22], [1.05, -0.13],
+        [0.98, 0.13], [0.98, 0.28], [0.9, 0.38], [0.9, 0.4], [0.9, 0.4], [0.9, 0.4], [0.9, 0.38], [0.87, 0.33],
+        [0.87, 0.28], [0.87, 0.2], [0.84, 0.1],
+        [0.83, -0.13], [0.83, -0.25], [0.83, -0.3], [0.83, -0.3], [0.83, -0.3], [0.83, -0.25], [0.83, -0.22], [0.83, -0.18], [0.83, -0.13],
       ],
-      jitter: 0.09, ads: 0.88, rise: 60, delay: 0.11, recover: 7, reset: 0.18,
+      jitter: 0.12, ads: 0.9, rise: 60, delay: 0.11, recover: 7, reset: 0.18,
     },
     interval: 0.075,
     auto: true,
@@ -401,12 +401,12 @@ export const VIEW = {
   /** Vertical speed to lift: metres per m/s, limit, and the knock per m/s of landing speed. */
   fall: { lift: 0.0035, max: 0.03, land: 0.05, rate: 13, damping: 0.55 },
   /** Extra push on the recoil spring per shot, on top of the clip: metres/s back, degrees/s up, degrees/s roll. */
-  kick: { revolver: [1.5, 330, 70], shotgun: [2.6, 420, 110], smg: [0.45, 40, 45], machete: [0, 0, 0] } as Record<WeaponId, readonly [number, number, number]>,
+  kick: { revolver: [1.5, 330, 70], shotgun: [2.6, 420, 110], smg: [0.65, 65, 60], machete: [0, 0, 0] } as Record<WeaponId, readonly [number, number, number]>,
   /** Share of the upward kick and roll left when fully aimed. The sights jump, then settle before the next shot. */
   kickAimed: 0.3,
   kickSpring: { rate: 26, damping: 0.6 },
   /** Camera punch per shot, which never moves the aim: degrees of roll, metres back, and FOV widening as a fraction. */
-  punch: { revolver: [0.9, 0.025, 0.02], shotgun: [2, 0.07, 0.05], smg: [0.3, 0.006, 0.006], machete: [0, 0, 0] } as Record<WeaponId, readonly [number, number, number]>,
+  punch: { revolver: [0.9, 0.025, 0.02], shotgun: [2, 0.07, 0.05], smg: [0.45, 0.01, 0.009], machete: [0, 0, 0] } as Record<WeaponId, readonly [number, number, number]>,
   punchSpring: { rate: 20, damping: 0.6 },
   /** Muzzle light on the gun and hands: seconds and intensity. */
   flash: { time: 0.06, power: 2.2 },
