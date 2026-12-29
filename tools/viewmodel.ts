@@ -262,7 +262,7 @@ if (!q.has('stop')) {
     acc += dt;
     while (acc >= DT) {
       acc -= DT;
-      step(input.poll());
+      step(input.poll(1 / 120));
     }
     draw(dt);
   });

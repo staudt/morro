@@ -25,6 +25,7 @@ const ROWS: Row[] = [
   { kind: 'range', key: 'brightness', min: 0.6, max: 2, step: 0.05, format: percent },
   { kind: 'range', key: 'motion', min: 0, max: 1, step: 0.05, format: percent },
   { kind: 'check', key: 'toggleAds' },
+  { kind: 'check', key: 'toggleSprint' },
   { kind: 'check', key: 'toggleCrouch' },
   { kind: 'select', key: 'look', options: TEXT.lookOptions },
   { kind: 'select', key: 'quality', options: TEXT.qualityOptions },

@@ -10,8 +10,9 @@ const DEFAULTS = {
   brightness: 1,
   /** Camera shake, bob, tilt and FOV kick: 0 off, 1 full. */
   motion: 1,
-  /** Hold to aim and crouch, or toggle. */
+  /** Hold to aim, sprint and crouch, or toggle. */
   toggleAds: false,
+  toggleSprint: true,
   toggleCrouch: false,
   /** 'crisp' native resolution, 'pixel' about 400 lines. */
   look: 'crisp' as 'crisp' | 'pixel',

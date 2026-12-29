@@ -122,7 +122,7 @@ export class Game {
   }
 
   step() {
-    this.sim.step(this.driven ? this.input.frame : this.input.poll());
+    this.sim.step(this.driven ? this.input.frame : this.input.poll(1 / SIM_HZ));
   }
 
   private readonly onEvent = (e: GameEvent) => {

@@ -17,7 +17,10 @@ Each round ends with a deployed build and the owner's playtest. The next one sta
 
 ## Where we left off
 
-Round 1 is deployed at https://staudt.github.io/morro/ and waits for the owner's feedback on feel. Don't start round 2 before it.
+Round 1 is deployed at https://staudt.github.io/morro/. First feedback: feels great, wanted more kick, a stronger shotgun and
+toggled sprint. Those are in and wait for another playtest. Don't start round 2 before the owner signs off.
+
+Asked for later: a dive.
 
 Known gaps:
 - Lamps don't cast shadows and shine through walls. Baked lighting in M2 fixes both. Only the moon casts shadows.

@@ -8,6 +8,7 @@ import { clamp, lerp, smooth } from '../core/math';
 import { AIMED_CLIPS, KICK, SLOTS, VIEW, type Pose } from '../data/weapons';
 import type { Player } from '../sim/player';
 import type { WeaponAnim, Weapons } from '../sim/weapons';
+import { Spring } from './spring';
 
 export interface ViewmodelState {
   weapons: Weapons;
@@ -28,24 +29,6 @@ const DEG = Math.PI / 180;
 /** Floats per bone in a pose: position, quaternion, scale. */
 const STRIDE = 10;
 const SIDES = ['L', 'R'] as const;
-
-// ------------------------------------------------------------------ springs
-
-/** A damped spring that chases a target. Fixed substeps keep it the same at any frame rate. */
-class Spring {
-  x = 0;
-  v = 0;
-  constructor(private readonly rate: number, private readonly damping: number) {}
-  update(target: number, dt: number) {
-    const n = Math.max(1, Math.ceil(dt * 240));
-    const h = dt / n;
-    for (let i = 0; i < n; i++) {
-      this.v += ((target - this.x) * this.rate * this.rate - 2 * this.damping * this.rate * this.v) * h;
-      this.x += this.v * h;
-    }
-    return this.x;
-  }
-}
 
 // ------------------------------------------------------------------ clips
 
@@ -428,7 +411,7 @@ export class Viewmodels {
     this.fallSpeed = Math.max(0, -player.vel.y);
     s[1] += this.lift.update(player.grounded ? 0 : clamp(-player.vel.y * f.lift, -f.max, f.max) * motion, dt) * free;
 
-    // Shots: a shove on springs. Aimed, only the push along the barrel is left.
+    // Shots: a shove on springs, weaker when aimed so the sights stay usable.
     if (weapons.shots !== this.shots) {
       const [back, up, roll] = VIEW.kick[id];
       const flip = weapons.shots % 2 ? 1 : -1;
@@ -439,8 +422,9 @@ export class Viewmodels {
       this.shots = weapons.shots;
     }
     s[2] += this.kickBack.update(0, dt) * lerp(1, 0.6, aim);
-    s[3] += this.kickUp.update(0, dt) * free;
-    s[5] += this.kickRoll.update(0, dt) * free;
+    const share = lerp(1, VIEW.kickAimed, aim);
+    s[3] += this.kickUp.update(0, dt) * share;
+    s[5] += this.kickRoll.update(0, dt) * share;
 
     // There is one swing clip. The back swing leans the other way.
     const swinging = id === 'machete' && weapons.anim.clip === 'Swing';

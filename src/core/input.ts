@@ -1,5 +1,7 @@
 import { clamp } from './math';
+import { MOVEMENT } from '../data/movement';
 import { settings } from './settings';
+import { SprintToggle } from './sprintToggle';
 
 export const BUTTONS = [
   'jump', 'sprint', 'crouch', 'fire', 'ads', 'reload', 'melee', 'kick', 'plate', 'use', 'inspect',
@@ -38,6 +40,7 @@ export class BrowserInput {
   private readonly held = new Set<Button>();
   private readonly tapped = new Set<Button>();
   private readonly toggled = new Set<Button>();
+  private readonly sprint = new SprintToggle(() => MOVEMENT.tac.doubleTap);
   /** Multiplies mouse movement, set by the game while aiming down sights. */
   aimScale = 1;
 
@@ -85,7 +88,8 @@ export class BrowserInput {
     }
     if (b === 'jump' || b === 'sprint') this.toggled.delete('crouch');
     this.held.add(b);
-    this.tapped.add(b);
+    if (b === 'sprint' && settings.toggleSprint) this.sprint.press();
+    else this.tapped.add(b);
   }
 
   clear() {
@@ -93,6 +97,7 @@ export class BrowserInput {
     this.held.clear();
     this.tapped.clear();
     this.toggled.clear();
+    this.sprint.clear();
   }
 
   get locked() {
@@ -109,12 +114,13 @@ export class BrowserInput {
   }
 
   /** Call once per sim step. */
-  poll(): InputFrame {
+  poll(dt: number): InputFrame {
     const d = this.down;
     const f = this.frame;
     f.moveY = (d.has('KeyW') || d.has('ArrowUp') ? 1 : 0) - (d.has('KeyS') || d.has('ArrowDown') ? 1 : 0);
     f.moveX = (d.has('KeyD') || d.has('ArrowRight') ? 1 : 0) - (d.has('KeyA') || d.has('ArrowLeft') ? 1 : 0);
     for (const b of BUTTONS) f[b] = this.held.has(b) || this.tapped.has(b) || this.toggled.has(b);
+    if (settings.toggleSprint) f.sprint = this.sprint.update(dt, f.moveY > 0, this.held.has('sprint'));
     this.tapped.clear();
     return f;
   }

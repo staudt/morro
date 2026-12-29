@@ -26,7 +26,7 @@ export const TEXT = {
   reset: 'Reset to defaults',
   controls: 'Controls',
   controlList: [
-    ['Move', 'W A S D'], ['Aim / Fire', 'Mouse / LMB'], ['Aim down sights', 'RMB'], ['Tactical sprint', 'Shift'],
+    ['Move', 'W A S D'], ['Aim / Fire', 'Mouse / LMB'], ['Aim down sights', 'RMB'], ['Sprint', 'Shift'], ['Tactical sprint', 'Shift x2'],
     ['Jump / Mantle', 'Space'], ['Crouch / Slide', 'C / Ctrl'], ['Reload', 'R'], ['Machete', 'V'],
     ['Kick', 'E'], ['Insert plate', 'X'], ['Use', 'F'], ['Inspect', 'I'],
     ['Weapons', '1–4 / Wheel'], ['Pause', 'Esc'],
@@ -39,6 +39,7 @@ export const TEXT = {
   brightness: 'Brightness',
   motion: 'Camera motion',
   toggleAds: 'Toggle aim',
+  toggleSprint: 'Toggle sprint',
   toggleCrouch: 'Toggle crouch',
   look: 'Look',
   lookOptions: { crisp: 'Crisp', pixel: 'Pixel' },

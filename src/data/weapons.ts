@@ -92,7 +92,7 @@ const LEG = 0.6;
 
 /**
  * Tuned from death-grid, one of its units being 2.7 m. Against a 60 HP Possessed: revolver 2 body shots or 1 head shot
- * (0.34 s), shotgun 1 shell up close, SMG 5 body shots (0.30 s) or 3 to the head, machete 2 swings or 1 charged chop.
+ * (0.34 s), shotgun 1 shell within 10 m from the hip and 14 m aimed, SMG 5 body shots (0.30 s) or 3 to the head, machete 2 swings or 1 charged chop.
  */
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   machete: {
@@ -132,7 +132,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     range: 110,
     spread: { hip: 0.6, ads: 0.05, move: 0.7, air: 1.4, slide: 0.5, crouch: 0.75, adsKeep: 0.25 },
     bloom: { perShot: 0.5, max: 1, recover: 2.4 },
-    recoil: { pattern: [[2.1, 0]], jitter: 0.25, ads: 0.75, rise: 45, delay: 0.09, recover: 9, reset: 0.3 },
+    recoil: { pattern: [[4.4, -0.4]], jitter: 0.4, ads: 0.8, rise: 45, delay: 0.09, recover: 6.5, reset: 0.3 },
     interval: 0.34,
     auto: false,
     adsTime: 0.18,
@@ -147,7 +147,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 'mag',
     force: 3.4,
     knockdown: 0.15,
-    shake: 0.16,
+    shake: 0.42,
     tracers: { every: 1, perShot: 1 },
     sounds: {
       fire: 'revolver_fire',
@@ -156,14 +156,14 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
   shotgun: {
     name: 'SHOTGUN',
-    damage: 11,
+    damage: 17,
     zone: { head: 1.5, body: 1, leg: LEG },
     pellets: 8,
-    falloff: { near: 8, far: 40, min: 0.18 },
+    falloff: { near: 10, far: 40, min: 0.25 },
     range: 80,
-    spread: { hip: 3.2, ads: 2, move: 0.5, air: 0.8, slide: 0.3, crouch: 0.9, adsKeep: 0.3 },
+    spread: { hip: 2.8, ads: 1.7, move: 0.5, air: 0.8, slide: 0.3, crouch: 0.9, adsKeep: 0.3 },
     bloom: { perShot: 0, max: 0, recover: 1 },
-    recoil: { pattern: [[3.4, 0]], jitter: 0.5, ads: 0.75, rise: 38, delay: 0.12, recover: 7, reset: 0.3 },
+    recoil: { pattern: [[8.5, -0.6]], jitter: 0.8, ads: 0.8, rise: 38, delay: 0.12, recover: 5, reset: 0.3 },
     interval: 0.85,
     auto: false,
     adsTime: 0.24,
@@ -176,9 +176,9 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reserveMax: 48,
     reserveStart: 24,
     reload: 'shells',
-    force: 1.9,
+    force: 3,
     knockdown: 0.9,
-    shake: 0.5,
+    shake: 0.8,
     tracers: { every: 1, perShot: 2 },
     sounds: { fire: 'shotgun_fire', reload: [{ t: 0.2292, sound: 'shell_insert' }] },
   },
@@ -192,15 +192,15 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     spread: { hip: 1, ads: 0.12, move: 0.9, air: 1.6, slide: 0.4, crouch: 0.75, adsKeep: 0.2 },
     bloom: { perShot: 0.12, max: 1.3, recover: 5 },
     recoil: {
-      // Climbs, pulls right, sweeps left, then corrects to the right. About 8.5 degrees up over a magazine.
+      // Climbs, pulls right, sweeps left, then corrects to the right. About 20 degrees up over a magazine.
       pattern: [
-        [0.55, 0.04], [0.55, -0.04], [0.52, -0.04],
-        [0.48, -0.22], [0.44, -0.24], [0.4, -0.24], [0.36, -0.22], [0.32, -0.2], [0.28, -0.16], [0.26, -0.1],
-        [0.24, 0.1], [0.22, 0.2], [0.22, 0.26], [0.22, 0.28], [0.22, 0.28], [0.22, 0.28], [0.22, 0.26], [0.22, 0.24],
-        [0.22, 0.2], [0.22, 0.16], [0.22, 0.08],
-        [0.2, -0.1], [0.2, -0.18], [0.2, -0.2], [0.2, -0.2], [0.2, -0.2], [0.2, -0.18], [0.2, -0.16], [0.2, -0.12], [0.2, -0.1],
+        [0.8, 0.05], [0.95, -0.05], [1, -0.05],
+        [1, -0.24], [0.95, -0.28], [0.9, -0.28], [0.85, -0.26], [0.8, -0.22], [0.75, -0.18], [0.7, -0.1],
+        [0.65, 0.1], [0.65, 0.22], [0.6, 0.3], [0.6, 0.32], [0.6, 0.32], [0.6, 0.32], [0.6, 0.3], [0.58, 0.26],
+        [0.58, 0.22], [0.58, 0.16], [0.56, 0.08],
+        [0.55, -0.1], [0.55, -0.2], [0.55, -0.24], [0.55, -0.24], [0.55, -0.24], [0.55, -0.2], [0.55, -0.18], [0.55, -0.14], [0.55, -0.1],
       ],
-      jitter: 0.05, ads: 0.85, rise: 60, delay: 0.11, recover: 9, reset: 0.18,
+      jitter: 0.09, ads: 0.88, rise: 60, delay: 0.11, recover: 7, reset: 0.18,
     },
     interval: 0.075,
     auto: true,
@@ -216,7 +216,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     reload: 'mag',
     force: 1.2,
     knockdown: 0,
-    shake: 0.05,
+    shake: 0.18,
     tracers: { every: 3, perShot: 1 },
     sounds: {
       fire: 'smg_fire',
@@ -232,8 +232,8 @@ export const SLOTS: readonly WeaponId[] = ['machete', 'revolver', 'shotgun', 'sm
 export const HANDLING = {
   /** Seconds a click waits for the gun to be ready. */
   fireBuffer: 0.12,
-  /** Seconds sprint stays refused after the last shot, so tapping fire doesn't flicker in and out of it. */
-  sprintBlock: 0.25,
+  /** Seconds sprint stays refused after the last shot, so the gun stays up between shots while sprint is latched. */
+  sprintBlock: 0.6,
   /** Seconds of sprinting until the gun is fully lowered. */
   sprintIn: 0.2,
   /** Seconds from interrupting a shell reload to the shot. */
@@ -401,8 +401,13 @@ export const VIEW = {
   /** Vertical speed to lift: metres per m/s, limit, and the knock per m/s of landing speed. */
   fall: { lift: 0.0035, max: 0.03, land: 0.05, rate: 13, damping: 0.55 },
   /** Extra push on the recoil spring per shot, on top of the clip: metres/s back, degrees/s up, degrees/s roll. */
-  kick: { revolver: [0.35, 60, 30], shotgun: [0.7, 80, 40], smg: [0.16, 14, 20], machete: [0, 0, 0] } as Record<WeaponId, readonly [number, number, number]>,
+  kick: { revolver: [1.5, 330, 70], shotgun: [2.6, 420, 110], smg: [0.45, 40, 45], machete: [0, 0, 0] } as Record<WeaponId, readonly [number, number, number]>,
+  /** Share of the upward kick and roll left when fully aimed. The sights jump, then settle before the next shot. */
+  kickAimed: 0.3,
   kickSpring: { rate: 26, damping: 0.6 },
+  /** Camera punch per shot, which never moves the aim: degrees of roll, metres back, and FOV widening as a fraction. */
+  punch: { revolver: [0.9, 0.025, 0.02], shotgun: [2, 0.07, 0.05], smg: [0.3, 0.006, 0.006], machete: [0, 0, 0] } as Record<WeaponId, readonly [number, number, number]>,
+  punchSpring: { rate: 20, damping: 0.6 },
   /** Muzzle light on the gun and hands: seconds and intensity. */
   flash: { time: 0.06, power: 2.2 },
 };

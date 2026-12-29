@@ -2,7 +2,12 @@ import { PerspectiveCamera } from 'three';
 import type { GameEvent } from '../core/events';
 import { damp, lerp } from '../core/math';
 import { settings } from '../core/settings';
+import { VIEW } from '../data/weapons';
 import type { Player } from '../sim/player';
+import { Spring } from './spring';
+
+/** Peak of a spring with punchSpring's damping per unit of starting speed, times its rate. */
+const PEAK = 0.5;
 
 /** Turns the player's sim state into the camera: interpolation, bob, tilt, shake and FOV kicks. */
 export class CameraRig {
@@ -11,12 +16,20 @@ export class CameraRig {
   private time = 0;
   private fovKick = 0;
   private fall = 0;
+  private readonly punch = [0, 1, 2].map(() => new Spring(VIEW.punchSpring.rate, VIEW.punchSpring.damping));
+  private side = 1;
 
   constructor() {
     this.camera.rotation.order = 'YXZ';
   }
 
   handle(e: GameEvent) {
+    if (e.type === 'shot') {
+      this.side = -this.side;
+      VIEW.punch[e.weapon].forEach((peak, i) => {
+        this.punch[i].v += (peak * (i === 0 ? this.side : 1) * VIEW.punchSpring.rate) / PEAK;
+      });
+    }
     if (e.type === 'shake') this.shake = Math.min(1, this.shake + e.amount);
     if (e.type === 'hurt') this.shake = Math.min(1, this.shake + 0.1 + e.damage / 80);
   }
@@ -30,12 +43,14 @@ export class CameraRig {
     const s = this.shake * this.shake * m;
     const wobble = (f: number, o: number) => Math.sin(this.time * f + o) * s;
 
+    const [roll, back, widen] = this.punch.map((p) => p.update(0, dt) * m);
+
     const target = player.state === 'slide' ? 1 : player.tacSprint ? 0.8 : player.sprinting ? 0.45 : 0;
     this.fovKick = damp(this.fovKick, target, 8, dt);
     // Settings hold the horizontal FOV at 16:9; wider screens see more, as shooters do.
     const h = (settings.fov * Math.PI) / 180;
     const vertical = 2 * Math.atan(Math.tan(h / 2) * (9 / 16));
-    const zoom = lerp(1, aimZoom, aim) * (1 + 0.07 * this.fovKick * m);
+    const zoom = lerp(1, aimZoom, aim) * (1 + 0.07 * this.fovKick * m + widen);
     const fov = (2 * Math.atan(Math.tan(vertical / 2) * zoom) * 180) / Math.PI;
     if (Math.abs(fov - c.fov) > 0.01) {
       c.fov = fov;
@@ -54,8 +69,9 @@ export class CameraRig {
     c.rotation.set(
       pitch + wobble(47, 0) * 0.035,
       yaw + wobble(41, 2) * 0.03,
-      player.roll * m + wobble(37, 4) * 0.04 + this.fall * 0.9,
+      player.roll * m + (roll * Math.PI) / 180 + wobble(37, 4) * 0.04 + this.fall * 0.9,
     );
+    c.translateZ(back);
     c.updateMatrixWorld();
   }
 }
