@@ -5,8 +5,8 @@ export const ARENA = {
   /** Walking distance from the player at which they appear, metres. */
   nearest: 14,
   farthest: 38,
-  /** Random places looked at per call. */
-  tries: 600,
+  /** Random places looked at per enemy. */
+  tries: 1500,
   /** No more than this many alive at once. */
   maxAlive: 25,
 };

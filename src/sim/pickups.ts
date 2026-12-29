@@ -114,6 +114,11 @@ export class Pickups {
     return health.heal(n);
   }
 
+  /** What the map placed is back at once. */
+  restock() {
+    for (const i of this.items) if (i.placed) i.away = 0;
+  }
+
   /** Removes drops and restocks what the map placed. */
   reset() {
     for (let i = this.items.length - 1; i >= 0; i--) {

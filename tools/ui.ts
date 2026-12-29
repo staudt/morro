@@ -42,6 +42,9 @@ const state = {
   regenCap: HEALTH.regenCap,
   platePoints: HEALTH.platePoints,
   kills: 0,
+  wave: 3,
+  foes: 6,
+  rest: 0,
   fps: 144,
 } satisfies HudState;
 

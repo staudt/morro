@@ -176,11 +176,11 @@ test('only so many shoot at once, and they do not start together', () => {
   expect(most).toBe(CROWD.shooters);
 });
 
-test('in Laje a Bruiser gets a line of fire on the yard and the terrace', () => {
+test('in Laje a Bruiser gets a line of fire wherever the player stands', () => {
   const sim = new Sim(new CollisionWorld(compileMap(laje).solids), laje.entities);
   sim.health.godMode = true;
-  // Not on the house's upper floor: he doesn't fit up the stairs, which makes it a refuge from him.
-  for (const goal of [v3(-10, 0, 7.5), v3(4, 6, 9)]) {
+  // The yard, the terrace, and near a window of the upper floor, where he doesn't fit up the stairs.
+  for (const goal of [v3(-10, 0, 7.5), v3(4, 6, 9), v3(3, 3, 5)]) {
     sim.enemies.clear();
     sim.player.spawn(goal, 0);
     const left = new Set([v3(-27, 0, -18), v3(18, 0, 10)].map((at) => sim.enemies.spawn('bruiser', at, 0, { hunting: true })!));

@@ -31,5 +31,9 @@ export interface HudState {
   x: number;
   z: number;
   kills: number;
+  /** The current wave, 0 without waves, how many of it are left, and seconds until it starts while they rest. */
+  wave: number;
+  foes: number;
+  rest: number;
   fps: number;
 }

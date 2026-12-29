@@ -1,13 +1,12 @@
-import { v3 } from '../core/math';
+import { v3, type Vec3 } from '../core/math';
 import { ARENA } from '../data/arena';
+import { WAVES } from '../data/waves';
+import type { Enemy } from './enemy';
 import { ENEMIES, SIZES, type BodySize, type EnemyKind } from '../data/enemies';
 import { FlowField } from '../world/nav';
 import type { Sim } from './sim';
 
-/**
- * Sends enemies at the player in the practice arena: somewhere they can walk from, not too near, and out of sight.
- * Waves with pacing replace this in round 4.
- */
+/** Sends enemies at the player: from somewhere they can walk from, not too near, and out of sight. */
 export class Arena {
   private readonly fields: Record<BodySize, FlowField>;
 
@@ -16,23 +15,45 @@ export class Arena {
     this.fields = { man: new FlowField(man.nav), giant: new FlowField(giant.nav) };
   }
 
-  /** Returns how many found a place. */
+  /** From all sides. Returns how many found a place. */
   spawn(kind: EnemyKind, count: number): number {
+    const room = Math.min(count, ARENA.maxAlive - this.sim.enemies.alive);
+    let placed = 0;
+    if (room > 0) this.measure(kind);
+    while (placed < room && this.place(kind)) placed++;
+    return placed;
+  }
+
+  /** A group from one side. Returns those who found no place. */
+  squad(kinds: readonly EnemyKind[]): EnemyKind[] {
+    let first: Enemy | null = null;
+    for (const kind of kinds) this.measure(kind);
+    return kinds.filter((kind) => {
+      const e = this.place(kind, first?.pos);
+      first ??= e;
+      return !e;
+    });
+  }
+
+  /** Walking distances to where the player is now. */
+  private measure(kind: EnemyKind) {
+    const field = this.fields[ENEMIES[kind].size];
+    field.setGoal(this.sim.player.pos);
+    field.finish();
+  }
+
+  private place(kind: EnemyKind, near?: Vec3): Enemy | null {
     const { rng, player, world, enemies } = this.sim;
     const { size } = ENEMIES[kind];
     const { nav } = enemies.ways[size];
     const field = this.fields[size];
-    const room = Math.min(count, ARENA.maxAlive - enemies.alive);
-    if (room <= 0) return 0;
-    field.setGoal(player.pos);
-    field.finish();
     const at = v3(), chest = v3();
     const eye = v3(player.pos.x, player.pos.y + player.eye, player.pos.z);
-    let placed = 0;
-    for (let tries = 0; tries < ARENA.tries && placed < room; tries++) {
+    for (let tries = 0; tries < ARENA.tries; tries++) {
       const node = rng.int(0, nav.size - 1);
-      if (!nav.roomy(node)) continue;
       nav.position(node, at);
+      if (near && Math.hypot(at.x - near.x, at.y - near.y, at.z - near.z) > WAVES.together) continue;
+      if (!nav.roomy(node)) continue;
       const far = field.distance(at);
       if (far < ARENA.nearest || far > ARENA.farthest) continue;
       chest.x = at.x;
@@ -41,8 +62,9 @@ export class Arena {
       // The last tries accept a visible spot rather than nothing.
       if (tries < ARENA.tries * 0.7 && world.clear(eye, chest)) continue;
       const yaw = Math.atan2(at.x - player.pos.x, at.z - player.pos.z);
-      if (enemies.spawn(kind, at, yaw, { hunting: true })) placed++;
+      const e = enemies.spawn(kind, at, yaw, { hunting: true });
+      if (e) return e;
     }
-    return placed;
+    return null;
   }
 }

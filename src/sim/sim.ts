@@ -14,6 +14,7 @@ import { Pickups } from './pickups';
 import { Player } from './player';
 import { Target } from './targets';
 import { Turret } from './turret';
+import { Waves } from './waves';
 import type { Actor, Noise, PlayerHit, SimContext } from './types';
 import { Weapons } from './weapons';
 
@@ -31,6 +32,7 @@ export class Sim implements SimContext {
   readonly enemies: Enemies;
   readonly pickups: Pickups;
   readonly arena: Arena;
+  readonly waves: Waves;
   readonly turrets: Turret[] = [];
   readonly input: InputFrame = emptyInput();
   noises: Noise[] = [];
@@ -52,6 +54,7 @@ export class Sim implements SimContext {
     this.enemies = new Enemies(this);
     this.pickups = new Pickups(this);
     this.arena = new Arena(this);
+    this.waves = new Waves(this);
     this.start = entities.find((e) => e.type === 'player_start')!;
     for (const e of entities) {
       if (e.type === 'target') this.targets.push(new Target(this.nextId++, e.kind, xyz(e.at), rad(e.yaw), e.travel));
@@ -65,6 +68,7 @@ export class Sim implements SimContext {
   /** Everything back to how the map starts. */
   restart() {
     this.respawn();
+    this.waves.stop();
     this.enemies.clear();
     this.pickups.reset();
     this.kills = 0;
@@ -119,8 +123,10 @@ export class Sim implements SimContext {
     for (const a of this.actors) a.prevPos.copy(a.pos);
     for (const t of this.targets) t.update(dt, this);
     this.enemies.update(dt);
+    this.waves.update(dt);
     this.pickups.update(dt);
-    for (const t of this.turrets) t.update(dt, this);
+    // The practice turret keeps out of real fights.
+    if (this.waves.state === 'off') for (const t of this.turrets) t.update(dt, this);
     if (this.player.fellOut) this.player.spawn(xyz(this.start.at), rad(this.start.yaw));
     Object.assign(this.prev, f);
   }

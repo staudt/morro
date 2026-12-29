@@ -1,13 +1,17 @@
 import { Vector3 } from 'three';
 import type { SoundName } from '../data/sounds';
 import { clamp, copy3, damp, lerp, v3, wrapAngle, type Vec3 } from '../core/math';
-import { BODY, CROWD, ENEMIES, ENEMY_CLIPS, PATHING, REACTION as R, SEARCH, SENSES, SIZES, type BodySize, type EnemyDef, type EnemyKind } from '../data/enemies';
+import {
+  BODY, CROWD, ENEMIES, ENEMY_CLIPS, PATHING, REACTION as R, SEARCH, SENSES, SIZES, VANTAGE,
+  type BodySize, type EnemyDef, type EnemyKind,
+} from '../data/enemies';
 import { MOVEMENT } from '../data/movement';
 import type { FlowField, NavGrid, PointFields } from '../world/nav';
 import { EnemyBody } from './enemyBody';
 import { EnemyGuide } from './enemyGuide';
 import { EnemyHitboxes } from './enemyHitboxes';
 import { EnemySearch } from './enemySearch';
+import { EnemyVantage } from './enemyVantage';
 import { EnemySenses } from './enemySenses';
 import type { AttackSlots } from './enemySlots';
 import { spill, strike } from './enemyStrike';
@@ -102,6 +106,7 @@ export abstract class Enemy implements Actor {
   private goX = 0;
   private goZ = 0;
   private going = 0;
+  private readonly vantage: EnemyVantage | null;
   /** Velocity was set directly this step. */
   private driven = false;
   private holding = false;
@@ -142,6 +147,7 @@ export abstract class Enemy implements Actor {
     this.guide = new EnemyGuide(ctx, this.body, this.def, this.ways.nav);
     this.senses = new EnemySenses(ctx, this.def);
     this.search = new EnemySearch(ctx, this);
+    this.vantage = this.def.gun ? new EnemyVantage(ctx, this) : null;
     this.pose = new EnemyHitboxes(kind);
     this.hp = this.def.hp;
     this.yaw = wrapAngle(yaw);
@@ -400,6 +406,12 @@ export abstract class Enemy implements Actor {
       this.askedSince = Math.min(this.askedSince, ctx.time);
       horde.slots.ask(this, delay);
     } else this.askedSince = Infinity;
+    const post = rival ? null : this.vantage?.update(dt);
+    if (post) {
+      guide.steer(dt, post, this.ways.points.get(post, ctx.time));
+      if (guide.sees || Math.hypot(post.x - this.pos.x, post.z - this.pos.z) < VANTAGE.arrive) return this.jostle(dt);
+      return this.walkSpread(guide.dirX, guide.dirZ, this.speed);
+    }
     guide.steer(dt, p, rival ? this.ways.points.get(rival.pos, ctx.time) : this.ways.field);
     this.approach(dt);
   }

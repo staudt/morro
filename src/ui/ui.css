@@ -267,6 +267,18 @@
   text-align: center;
   opacity: 0;
 }
+.m-wave {
+  position: absolute;
+  top: 1.6vh;
+  left: var(--edge);
+  opacity: 0;
+  letter-spacing: 0.12em;
+}
+.m-wave b {
+  display: block;
+  font-size: 1.7em;
+}
+.m-wave span { color: var(--amber); }
 .m-fps,
 .m-speed {
   position: absolute;

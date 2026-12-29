@@ -122,7 +122,8 @@ export class Menus {
     });
   }
 
-  show(screen: Screen) {
+  /** `note`: what the death screen says instead of its usual line. */
+  show(screen: Screen, note = '') {
     this.screen = screen;
     this.inSettings = false;
     this.el.hidden = screen === null;
@@ -132,6 +133,7 @@ export class Menus {
     }
     this.el.dataset.screen = screen;
     this.view(screen);
+    if (screen === 'dead') this.views.dead.querySelector('p')!.textContent = note || TEXT.deadText;
   }
 
   private openSettings(open: boolean) {

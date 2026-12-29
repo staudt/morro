@@ -32,7 +32,7 @@ doesn't grow with the number of enemies. Each body size in `SIZES` has its own g
 
 `enemies.ts` owns the crowd. `enemy.ts` is one enemy's state machine, and each kind is a subclass that only decides and
 performs its attacks. `enemySlots.ts` hands out permission to attack. The other `enemy*.ts` files hold one job each:
-senses, search, path following, body, strikes, shots, hitboxes. `orbs.ts` flies the Electricians' lightning balls, the only
+senses, search, path following, places to shoot from, body, strikes, shots, hitboxes. `orbs.ts` flies the Electricians' lightning balls, the only
 projectiles that take time to arrive.
 
 The sim owns the animation clock (`ActorAnim.time`), and the renderer shows that moment, so hitboxes can't drift from the drawn

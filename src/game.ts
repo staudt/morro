@@ -9,6 +9,7 @@ import { HEALTH } from './data/health';
 import { laje } from './data/maps/laje';
 import { WEAPONS } from './data/weapons';
 import { ARENA_KEYS } from './data/arena';
+import { WAVE_KEY } from './data/waves';
 import { ActorViews } from './render/actors';
 import { CameraRig } from './render/cameraRig';
 import { Effects } from './render/fx';
@@ -17,7 +18,7 @@ import { PickupViews } from './render/pickups';
 import { Stage, textureLoader } from './render/scene';
 import { Viewmodels } from './render/viewmodel';
 import { Sim, SIM_HZ } from './sim/sim';
-import { Hud } from './ui/hud';
+import { Hud, TEXT } from './ui/hud';
 import type { HudState } from './ui/hudState';
 import { Menus } from './ui/menus';
 import { compileMap } from './world/compile';
@@ -100,10 +101,14 @@ export class Game {
     this.loop.start();
   }
 
-  /** Practice arena: number keys call enemies. */
+  /** Practice arena: a key starts the waves, number keys call enemies. */
   private callEnemies(key: string) {
     const call = ARENA_KEYS[key];
-    if (call === 'clear') this.sim.enemies.clear();
+    if (key === WAVE_KEY) this.sim.waves.start();
+    else if (call === 'clear') {
+      this.sim.waves.stop();
+      this.sim.enemies.clear();
+    }
     else call?.forEach((c) => this.sim.arena.spawn(c.kind, c.count));
   }
 
@@ -125,7 +130,8 @@ export class Game {
     if (!this.playing) return;
     this.playing = false;
     this.input.clear();
-    this.menus.show(this.sim.health.alive ? 'pause' : 'dead');
+    const { health, waves, kills } = this.sim;
+    this.menus.show(health.alive ? 'pause' : 'dead', waves.number ? TEXT.reached(waves.number, kills) : '');
   }
 
   private resize() {
@@ -200,7 +206,7 @@ export class Game {
   }
 
   private updateHud(dt: number, def: (typeof WEAPONS)[keyof typeof WEAPONS]) {
-    const { player: p, weapons: w, health: h, kills } = this.sim;
+    const { player: p, weapons: w, health: h, kills, waves } = this.sim;
     const s = this.hudState;
     s.health = h.health;
     s.healthMax = HEALTH.max;
@@ -225,6 +231,9 @@ export class Game {
     s.x = p.pos.x;
     s.z = p.pos.z;
     s.kills = kills;
+    s.wave = waves.number;
+    s.foes = waves.left;
+    s.rest = waves.state === 'rest' ? waves.timer : 0;
     s.fps = Math.round(this.fps);
     this.hud.update(s, dt);
   }

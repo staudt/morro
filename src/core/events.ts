@@ -44,4 +44,6 @@ export type GameEvent =
   | { type: 'hitstop'; time: number }
   /** Camera shake, 0..1. */
   | { type: 'shake'; amount: number }
+  /** A wave is announced, starts, or has been beaten. */
+  | { type: 'wave'; number: number; state: 'coming' | 'start' | 'cleared' }
   | { type: 'message'; text: string };

@@ -130,6 +130,8 @@ export interface EnemyDef {
   climb: number;
   /** Where it waits for its turn to attack, metres from the target. */
   ring: number;
+  /** Height a shooter shoots from. The others have none. */
+  gun?: number;
 }
 
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
@@ -149,14 +151,14 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     size: 'man', girth: 1.05, topple: 1, kneels: false,
     hp: 105, speed: [3, 3.4], searchSpeed: 0.55, wanderSpeed: 0.75, turn: 7, accel: 7,
     damage: 14, push: 1.5, knock: 0.9, flinchAt: 26, tripAt: 38, hearing: 1.1, pitch: 0.9, groan: [5, 10],
-    stepCue: 12, stride: 1, direct: 10, climb: 3, ring: 1.7,
+    stepCue: 12, stride: 1, direct: 10, climb: 3, ring: 1.7, gun: 1.5,
   },
   // Damage and push are the kick's.
   bruiser: {
     size: 'giant', girth: 1.45, topple: 0.5, kneels: true,
     hp: 260, speed: [2.1, 2.3], searchSpeed: 0.6, wanderSpeed: 0.8, turn: 5, accel: 5,
     damage: 15, push: 11, knock: 0.25, flinchAt: 70, tripAt: 56, hearing: 0.9, pitch: 0.68, groan: [5, 11],
-    stepCue: 18, stride: 0.95, direct: 12, climb: 0, ring: 6,
+    stepCue: 18, stride: 0.95, direct: 12, climb: 0, ring: 6, gun: 1.05,
   },
 };
 
@@ -506,6 +508,20 @@ export const VOLT = {
   blastPush: 6,
 };
 
+/** Shooters with no way to the player look for a place to shoot from. */
+export const VANTAGE = {
+  /** Seconds between checks, and without a way to the player before looking for one. */
+  every: 0.3,
+  patience: 0.9,
+  /** This close to the place counts as being there. */
+  arrive: 0.35,
+  /** Metres from the player. */
+  nearest: 4,
+  farthest: 24,
+  /** Random places looked at per check. */
+  tries: 60,
+};
+
 /** His touch: holds on and hurts in quick ticks until the target gets away. */
 export const SHOCK = {
   range: 2.1,
@@ -529,7 +545,7 @@ export const ROTARY = {
   /** Rounds per burst and seconds between them. */
   shots: 48,
   every: 1 / 14,
-  damage: 4,
+  damage: 3,
   /** Spread in radians: every third round flies wide. */
   core: 0.9 * DEG,
   wide: 4.2 * DEG,

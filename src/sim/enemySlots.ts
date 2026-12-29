@@ -8,6 +8,8 @@ import type { SimContext } from './types';
  * asks every step, and the best placed one gets to go. Shooters have slots of their own, so they can cover the others.
  */
 export class AttackSlots {
+  /** How many may strike at once. Waves raise it. */
+  attackers = CROWD.attackers;
   private readonly asking: Enemy[] = [];
   private readonly busy: Enemy[] = [];
   private lastBlow = -Infinity;
@@ -62,7 +64,7 @@ export class AttackSlots {
     this.grantShot();
     let best: Enemy | null = null;
     let score = Infinity;
-    if (busy.length < CROWD.attackers) {
+    if (busy.length < this.attackers) {
       for (const e of asking) {
         if (e.aims || !this.clearAt(ctx.time + e.blowDelay, e)) continue;
         const front = this.inFront(e);

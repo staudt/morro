@@ -13,6 +13,12 @@ export const TEXT = {
   noAmmo: 'NO AMMO',
   kill: 'KILL',
   headshotKill: 'HEADSHOT',
+  wave: 'WAVE',
+  foesLeft: 'LEFT',
+  nextWave: 'NEXT IN',
+  waveKey: 'G TO START',
+  waveComing: 'They are coming',
+  waveCleared: 'cleared',
   pickup: { smg_ammo: 'SMG ROUNDS', shells: 'SHELLS', plate: 'PLATE', medkit: 'HEALTH' },
   title: 'MORRO',
   subtitle: 'Night on the hill. Something got out.',
@@ -22,6 +28,8 @@ export const TEXT = {
   restart: 'Restart',
   dead: 'You died',
   deadText: 'The hill keeps what it takes.',
+  /** The death screen after waves. */
+  reached: (wave: number, kills: number) => `You made it to wave ${wave}. ${kills} killed.`,
   settings: 'Settings',
   back: 'Back',
   reset: 'Reset to defaults',
@@ -31,7 +39,8 @@ export const TEXT = {
     ['Jump / Mantle', 'Space'], ['Crouch / Slide', 'C / Ctrl'], ['Reload', 'R'], ['Machete', 'V'],
     ['Kick', 'E'], ['Insert plate', 'X'], ['Use', 'F'], ['Inspect', 'I'],
     ['Weapons', '1–4 / Wheel'], ['Pause', 'Esc'],
-    ['Call a Possessed', '5'], ['Call a Sprinter', '6'], ['Call five', '7'], ['Call a mixed group', '8'], ['Send them away', '9'],
+    ['Start waves / Next wave', 'G'], ['Call a Possessed', '5'], ['Call a Sprinter', '6'], ['Call an Electrician', '7'], ['Call a Bruiser', '8'],
+    ['Call a mixed group', '9'], ['Send them away', '0'],
   ],
   sensitivity: 'Sensitivity',
   adsSensitivity: 'ADS sensitivity',
@@ -109,6 +118,7 @@ const HTML = `
   <div class="m-confirm"></div>
 </div>
 <div class="m-toast"></div>
+<div class="m-wave"><b></b><span></span></div>
 <div class="m-fps"></div>
 <div class="m-speed"></div>
 <div class="m-vitals">
@@ -291,6 +301,7 @@ export class Hud {
   update(s: HudState, dt: number) {
     if (this.dead && s.health > 0) this.revive();
     this.crosshair(s, dt);
+    this.wave(s);
     this.vitals(s);
     this.ammo(s);
     this.dying(s);
@@ -339,8 +350,10 @@ export class Hud {
       if (near <= 0) return;
       this.noises.follow(playerPos.x, playerPos.z, playerYaw);
       this.noises.add(e.pos, near);
-    } else if (e.type === 'message' || e.type === 'pickup') {
-      this.q('.m-toast').textContent = e.type === 'message' ? e.text : `+${Math.round(e.amount)} ${TEXT.pickup[e.kind]}`;
+    } else if (e.type === 'message' || e.type === 'pickup' || e.type === 'wave') {
+      this.q('.m-toast').textContent = e.type === 'message' ? e.text
+        : e.type === 'pickup' ? `+${Math.round(e.amount)} ${TEXT.pickup[e.kind]}`
+          : e.state === 'coming' ? TEXT.waveComing : `${TEXT.wave} ${e.number}${e.state === 'cleared' ? ` ${TEXT.waveCleared}` : ''}`;
       restart(this.toast);
     } else if (e.type === 'died') {
       this.dead = true;
@@ -414,6 +427,17 @@ export class Hud {
       const el = this.q('.m-tac');
       el.style.opacity = tac < 100 ? '1' : '0';
       (el.firstElementChild as HTMLElement).style.transform = `scaleX(${tac / 100})`;
+    }
+  }
+
+  private wave(s: HudState) {
+    if (this.changed('wave', s.wave)) {
+      this.q('.m-wave').style.opacity = s.wave ? '1' : '0';
+      this.q('.m-wave b').textContent = `${TEXT.wave} ${s.wave}`;
+    }
+    const rest = Math.ceil(s.rest);
+    if (this.changed('foes', rest > 0 ? -rest : s.foes)) {
+      this.q('.m-wave span').textContent = rest > 0 ? `${TEXT.nextWave} ${rest} · ${TEXT.waveKey}` : `${s.foes} ${TEXT.foesLeft}`;
     }
   }
 

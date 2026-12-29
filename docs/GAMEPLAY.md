@@ -61,7 +61,7 @@ plate in 1 s.
 | Possessed | 60 | 2.4 to 3.5 m/s | Raises both arms, then claws for 12 |
 | Sprinter | 120 | 5.9 to 6.5 m/s | Crouches and leaps from up to 5 m, slashes for 8 each, hops away and circles |
 | Electrician | 105 | 3 to 3.4 m/s | Throws volleys of 2 or 3 lightning balls for 14 each, runs to another spot. Up close he holds on and shocks |
-| Bruiser | 260 | 2.1 to 2.3 m/s | Spins up a minigun for 0.6 s, then fires 48 rounds of 4 in 3.4 s. Kicks whoever comes close for 15 and throws them back |
+| Bruiser | 260 | 2.1 to 2.3 m/s | Spins up a minigun for 0.6 s, then fires 48 rounds of 3 in 3.4 s. Kicks whoever comes close for 15 and throws them back |
 
 - **Dodging:** attacks aim where the player is heading, then commit. Walking straight on gets hit, changing direction after
   the wind-up starts doesn't.
@@ -76,6 +76,8 @@ plate in 1 s.
   spot for 0.8 s when the player takes cover, then rests about 2 s. Nothing throws him over: 56 leg damage, or half the
   knockdown chance of a shell or kick, puts him on one knee for 1.4 s, and then not again for 3.5 s. He doesn't climb and
   doesn't fit up the house stairs.
+- **No way to the player:** Electricians and Bruisers look for a place to shoot from, such as across from a window. Deep inside
+  the house's upper floor nothing reaches the player but the ones who fit up the stairs.
 - **Bodies stop shots:** bullets and balls hit the first body in the way, friend or not. Whoever gets hit fights back.
 - **Senses:** calm enemies see in a cone and hear shots, steps and impacts, less through walls. They come to look, search
   around the clue and calm down after 25 s. Crouching makes the player harder to spot. Shouts, deaths and bodies alert others.
@@ -88,6 +90,20 @@ plate in 1 s.
 
 Kills drop SMG rounds, shells, plates or medkits: 70% of the Possessed, every Sprinter and Electrician, three from a Bruiser, and always after two kills without
 one. What the player lacks is likelier. Drops vanish after 60 s. The ones placed in the map return after 20 s.
+
+## Waves
+
+G starts them, with full health and plates, and also cuts a rest short. 0 stops them.
+
+- Eight waves are listed in `src/data/waves.ts`. Sprinters come from wave 2, Electricians from 3, Bruisers from 5. After
+  the eighth they go on growing, up to 24 alive at once.
+- Enemies arrive in groups of 3 to 5 from one side, every 3 to 6 s, out of sight. The next group hurries when two or fewer
+  are left, waits while the wave's limit is alive, and comes at half the pace while the player has under 35% of health and
+  plates.
+- From wave 4, three enemies strike at once instead of two.
+- 15 s of rest between waves. What the map placed is back at once, and the practice turret is off throughout.
+- A test bot that aims well but never takes cover dies between waves 5 and 9, mostly to the minigun. Waves 1 to 3 cost it
+  little.
 
 ## Practice arena
 
