@@ -17,7 +17,8 @@ const DEFAULTS = {
   /** 'crisp' native resolution, 'pixel' about 400 lines. */
   look: 'crisp' as 'crisp' | 'pixel',
   quality: 'high' as 'low' | 'medium' | 'high',
-  showFps: false,
+  /** Was `showFps`, off by default. The new name keeps old saves from hiding the counter. */
+  fpsCounter: true,
   /** Grey arcs pointing to sounds other people make. */
   soundRing: true,
 };

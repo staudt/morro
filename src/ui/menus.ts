@@ -38,7 +38,7 @@ const ROWS: Row[] = [
   { kind: 'select', key: 'look', options: TEXT.lookOptions },
   { kind: 'select', key: 'quality', options: TEXT.qualityOptions },
   { kind: 'check', key: 'soundRing' },
-  { kind: 'check', key: 'showFps' },
+  { kind: 'check', key: 'fpsCounter' },
 ];
 
 /** Own stencil letterforms, so the wordmark looks the same without any installed font. */

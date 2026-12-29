@@ -57,6 +57,19 @@ from `fx/flashes.ts`. The number of lights only changes with the quality setting
 materials. Corner darkness is baked into vertex colours by `mapMesh.ts`. The colour grade in `grade.ts` replaces three's
 tone-mapping function, so it runs inside every material without an extra pass.
 
+## Dirt, blood and marks
+
+`grime.ts` adds dirt to the map materials by world position, from one small noise texture made at startup, so it hides that
+the pictures repeat. `stains.ts` scatters old stains over a map when it opens, the same ones every time, in one draw call.
+What a surface looks like up close is set by `GRIME` and `STAINS` in `src/data/fx.ts`.
+
+`fx/decals.ts` is a ring of marks in one draw call. Bullet marks and blood have one each, so a fight's blood doesn't push out
+the holes. `fx/surface.ts` lifts marks onto thin floor coverings, which bullets don't collide with, and keeps them off wire
+fences. Bodies carry their own blood, which grows as they lose health.
+
+Marks and bodies use the plain matt material on purpose. Shine is paid for once per lamp and per layer: on blood it cost four
+times the blood itself.
+
 ## What came from death-grid
 
 | System | Decision |

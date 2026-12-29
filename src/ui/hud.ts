@@ -83,7 +83,7 @@ export const TEXT = {
   lookOptions: { crisp: 'Crisp', pixel: 'Pixel' },
   quality: 'Quality',
   qualityOptions: { low: 'Low', medium: 'Medium', high: 'High' },
-  showFps: 'Show FPS',
+  fpsCounter: 'FPS counter',
   soundRing: 'Sound direction ring',
 };
 
@@ -353,7 +353,7 @@ export class Hud {
     }
     if (this.changed('soundRing', settings.soundRing ? 1 : 0)) this.q('.m-noises').hidden = !settings.soundRing;
 
-    const fps = settings.showFps ? Math.round(s.fps) : -1;
+    const fps = settings.fpsCounter ? Math.round(s.fps) : -1;
     if (this.changed('fps', fps)) this.q('.m-fps').textContent = fps < 0 ? '' : `${fps} ${TEXT.fps}`;
     const speed = this.showSpeed ? Math.round(s.speed * 10) : -1;
     if (this.changed('speed', speed)) this.q('.m-speed').textContent = speed < 0 ? '' : `${(speed / 10).toFixed(1)} ${TEXT.speedUnit}`;

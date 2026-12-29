@@ -130,6 +130,10 @@ export interface EnemyDef {
   climb: number;
   /** Where it waits for its turn to attack, metres from the target. */
   ring: number;
+  /** How fast the player can shoulder it aside, m/s. */
+  yields: number;
+  /** Waiting its turn, it steps into the way of a player who tries to leave, this fast. 0: doesn't. */
+  bars: number;
   /** Height a shooter shoots from. The others have none. */
   gun?: number;
 }
@@ -139,26 +143,26 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
     size: 'man', girth: 1, topple: 1, kneels: false,
     hp: 60, speed: [3, 4.4], searchSpeed: 0.55, wanderSpeed: 0.8, turn: 7, accel: 6,
     damage: 12, push: 2.5, knock: 1, flinchAt: 24, tripAt: 38, hearing: 1, pitch: 1, groan: [3, 8],
-    stepCue: 11, stride: 1, direct: 8, climb: 3, ring: 1.7,
+    stepCue: 11, stride: 1, direct: 8, climb: 3, ring: 1.7, yields: 1.2, bars: 2.6,
   },
   sprinter: {
     size: 'man', girth: 1, topple: 1, kneels: false,
     hp: 120, speed: [7.6, 8.3], searchSpeed: 0.5, wanderSpeed: 2.6, turn: 10, accel: 7,
     damage: 14, push: 3, knock: 1.15, flinchAt: 20, tripAt: 38, hearing: 1.25, pitch: 1.25, groan: [4, 9],
-    stepCue: 14, stride: 1.4, direct: 14, climb: 4.5, ring: 4.5,
+    stepCue: 14, stride: 1.4, direct: 14, climb: 4.5, ring: 4.5, yields: 1, bars: 0,
   },
   electrician: {
     size: 'man', girth: 1.05, topple: 1, kneels: false,
     hp: 105, speed: [3.7, 4.2], searchSpeed: 0.55, wanderSpeed: 0.75, turn: 7, accel: 7,
     damage: 14, push: 1.5, knock: 0.9, flinchAt: 26, tripAt: 38, hearing: 1.1, pitch: 0.9, groan: [5, 10],
-    stepCue: 12, stride: 1, direct: 10, climb: 3, ring: 1.7, gun: 1.5,
+    stepCue: 12, stride: 1, direct: 10, climb: 3, ring: 1.7, yields: 1.2, bars: 0, gun: 1.5,
   },
   // Damage and push are the kick's.
   bruiser: {
     size: 'giant', girth: 1.45, topple: 0.5, kneels: true,
     hp: 260, speed: [2.6, 2.9], searchSpeed: 0.6, wanderSpeed: 0.8, turn: 5, accel: 5,
     damage: 15, push: 11, knock: 0.25, flinchAt: 70, tripAt: 56, hearing: 0.9, pitch: 0.68, groan: [5, 11],
-    stepCue: 18, stride: 0.95, direct: 12, climb: 0, ring: 6, gun: 1.05,
+    stepCue: 18, stride: 0.95, direct: 12, climb: 0, ring: 6, yields: 0.3, bars: 0, gun: 1.05,
   },
 };
 
@@ -177,7 +181,7 @@ export const BODY = {
   /** Bodies are pushed apart when their centres are closer than both half widths and this, at most this fast. */
   apart: 0.02,
   apartSpeed: 2.5,
-  /** Closest an enemy gets to the player, on top of its half width, and how fast the player shoulders it aside. */
+  /** Closest an enemy gets to the player, on top of its half width, and how fast it is moved out again when it got closer. */
   playerGap: 0.45,
   playerShove: 6,
   /** Below this it has fallen out of the map and goes back to where it last stood. */
@@ -368,6 +372,13 @@ export const CROWD = {
   /** Slack around the waiting ring before it moves again, and how fast it shuffles there. */
   ringSlack: 0.45,
   shuffle: 0.85,
+  /**
+   * Getting in the way: a player moving faster than `leaves`, whose path passes within `barReach` of a waiting enemy that isn't
+   * behind them, is headed off, until it is within `barClose` of the path.
+   */
+  leaves: 1.5,
+  barReach: 1.7,
+  barClose: 0.15,
   /** Gathers this close below a player on a perch nobody can climb. */
   perch: 2.4,
   /** Blows reach targets whose feet are this much higher or lower. */

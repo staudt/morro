@@ -324,3 +324,44 @@ test('in Laje they reach the player on every floor', () => {
     expect([...left].map((e) => e.pos.toArray())).toEqual([]);
   }
 });
+
+describe('in the way', () => {
+  /** Seconds a sprinting player needs to get 4 m from the middle. */
+  function escape(others: number, seed: number) {
+    const g = rig([], seed);
+    for (let i = 0; i < others; i++) {
+      const a = (i / others) * Math.PI * 2;
+      g.add('possessed', Math.sin(a) * 5, Math.cos(a) * 5);
+    }
+    g.run(4);
+    Object.assign(g.input, { moveY: 1, sprint: true });
+    const from = g.sim.time;
+    expect(g.run(8, () => Math.hypot(g.sim.player.pos.x, g.sim.player.pos.z) > 4)).toBe(true);
+    return g.sim.time - from;
+  }
+
+  test('breaking out of a ring takes at least half as long again as running free, but works', () => {
+    const free = escape(0, 1);
+    for (let seed = 1; seed <= 4; seed++) expect(escape(6, seed)).toBeGreaterThan(free * 1.5);
+  });
+
+  test.each(['possessed', 'bruiser'] as const)('a %s is never walked through, even with its back to a wall', (kind) => {
+    const g = rig([boxSolid(v3(-5, 0, -4), v3(5, 3, -3))]);
+    const e = g.add(kind, 0, -2.5);
+    Object.assign(g.input, { moveY: 1, sprint: true });
+    let nearest = Infinity;
+    g.run(3, () => {
+      nearest = Math.min(nearest, Math.hypot(e.pos.x - g.sim.player.pos.x, e.pos.z - g.sim.player.pos.z));
+      return false;
+    });
+    expect(nearest).toBeGreaterThan(e.radius + 0.2);
+  });
+
+  test('one that is down can be walked over', () => {
+    const g = rig();
+    const e = g.add('possessed', 0, -1.2);
+    g.hit(e, { knockdown: 2, force: 0 });
+    Object.assign(g.input, { moveY: 1, sprint: true });
+    expect(g.run(0.8, () => g.sim.player.pos.z < -4)).toBe(true);
+  });
+});

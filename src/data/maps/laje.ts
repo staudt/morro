@@ -283,10 +283,10 @@ export const laje: MapDef = {
   version: 1,
   name: 'laje',
   sky: 'favela_sky',
-  ambient: { sky: '#8794b8', ground: '#5c5048', intensity: 0.95 },
+  ambient: { sky: '#7f8ba6', ground: '#463d36', intensity: 0.68 },
   // The moon in the panorama hangs in the east.
-  sun: { color: '#b4c6ee', intensity: 2.5, dir: [-0.55, -0.75, -0.35] },
-  fog: { color: '#10131f', near: 25, far: 110 },
+  sun: { color: '#a9bbdc', intensity: 1.75, dir: [-0.55, -0.75, -0.35] },
+  fog: { color: '#0c0f13', near: 14, far: 90 },
   prefabs,
   blocks: [...groundBlocks, ...perimeter, ...range, ...yard, ...course, ...terrace, ...alley, ...house, ...backCourt, ...stripes],
   entities,

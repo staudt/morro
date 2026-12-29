@@ -4,8 +4,9 @@ import {
   type Texture,
 } from 'three';
 import type { Vec3 } from '../core/math';
-import { CUTOUT, GLOSSY, GLOWING } from '../data/textures';
+import { CUTOUT, GLOSSY, GLOWING, SCATTERED } from '../data/textures';
 import type { ConvexSolid, Face } from '../world/convex';
+import { addGrime } from './grime';
 
 /**
  * Render meshes for a compiled map: faces merged by texture, world-aligned UVs and ambient occlusion baked into
@@ -23,9 +24,9 @@ const DEFAULT_SCALE = 2;
 /** Faces are cut on this world grid, so lighting has vertices to work with and neighbours share their cuts. */
 const CUT = 1.5;
 /** Darkest baked vertex. */
-const AO_MIN = 0.22;
+const AO_MIN = 0.14;
 /** How quickly blocked samples darken: 1 / this fraction blocked reaches AO_MIN. */
-const AO_GAIN = 1.9;
+const AO_GAIN = 2;
 const EPS = 1e-4;
 
 type Loader = (name: string) => Texture;
@@ -234,6 +235,7 @@ function material(name: string, loadTexture: Loader, anisotropy: number) {
     };
     m.customProgramCacheKey = () => 'map-glow';
   }
+  if (!CUTOUT.has(name)) addGrime(m, SCATTERED.has(name));
   return m;
 }
 
@@ -388,7 +390,7 @@ export function buildSky(name: string, loadTexture: Loader): Mesh {
         if (v > 0.85) c = mix(c, rowColour(0.998), smoothstep(0.85, 1.15, v));
         if (v < 0.08) c = mix(c, rowColour(0.002), smoothstep(0.08, -0.12, v));
         // The painted sky is far bluer than anything lit by it. Muted here, so the texture stays as drawn.
-        c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.6) * 0.75;
+        c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.38) * 0.5;
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

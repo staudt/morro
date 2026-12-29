@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { GRID } from './atlas';
 
-export const MAX_PARTICLES = 700;
+export const MAX_PARTICLES = 1500;
 /** Instance layout: position 3, size 2, roll 1, cell 1, colour 3, alpha 1, glow 1. */
 const STRIDE = 12;
 /** State: velocity 3, age, life, size, growth, roll, spin, gravity, drag, floor, bounce, stretch, alpha. */

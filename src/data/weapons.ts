@@ -179,7 +179,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     force: 3,
     knockdown: 0.9,
     shake: 0.8,
-    tracers: { every: 1, perShot: 4 },
+    tracers: { every: 1, perShot: 99 },
     sounds: { fire: 'shotgun_fire', reload: [{ t: 0.2292, sound: 'shell_insert' }] },
   },
   smg: {
@@ -217,7 +217,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     force: 1.2,
     knockdown: 0,
     shake: 0.18,
-    tracers: { every: 2, perShot: 1 },
+    tracers: { every: 1, perShot: 1 },
     sounds: {
       fire: 'smg_fire',
       reload: [{ t: 0.24, sound: 'smg_mag_out' }, { t: 0.86, sound: 'smg_mag_in' }, { t: 1.235, sound: 'smg_bolt' }],

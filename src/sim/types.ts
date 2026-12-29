@@ -82,6 +82,8 @@ export interface Actor {
   hp: number;
   /** Absent for things without a rigged body. */
   readonly anim?: ActorAnim;
+  /** In the player's way, and shouldered aside at this many m/s. Absent or undefined: can be walked through. */
+  readonly yields?: number;
   /** Bleeds, or rings like steel. */
   readonly material: 'flesh' | 'metal';
   hitboxes(): readonly Hitbox[];

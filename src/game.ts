@@ -21,6 +21,7 @@ import { buildMapMeshes, buildSky } from './render/mapMesh';
 import { PickupViews } from './render/pickups';
 import { RaidViews } from './render/raid';
 import { Stage, textureLoader } from './render/scene';
+import { buildStains } from './render/stains';
 import { Viewmodels } from './render/viewmodel';
 import { Sim, SIM_HZ } from './sim/sim';
 import { Hud, TEXT } from './ui/hud';
@@ -28,6 +29,9 @@ import type { HudState } from './ui/hudState';
 import { Menus, type Report } from './ui/menus';
 import { compileMap } from './world/compile';
 import { CollisionWorld } from './world/trace';
+
+/** Milliseconds between two readings of the frame counter. */
+const FPS_EVERY = 500;
 
 /** Wires input, sim, rendering, sound and UI together. Holds no gameplay rules. */
 export class Game {
@@ -61,6 +65,9 @@ export class Game {
   private lastYaw = 0;
   private lastPitch = 0;
   private fps = 60;
+  /** Frames drawn since `fpsFrom`. */
+  private frames = 0;
+  private fpsFrom = 0;
   private frameMs = 0;
 
   /** `seed`: for the finds and everything else left to chance. */
@@ -125,13 +132,13 @@ export class Game {
     scene.add(level);
     this.stage.setMap(def, world, level);
     this.sky = buildSky(def.sky, this.loadTexture);
-    level.add(buildMapMeshes(map.solids, this.loadTexture), this.sky);
+    level.add(buildMapMeshes(map.solids, this.loadTexture), this.sky, buildStains(world, this.sim.nav).mesh);
     this.actors = new ActorViews(level, this.models, this.sim, this.loadTexture('lab_panel'));
     this.pickups = new PickupViews(level);
     this.raid = new RaidViews(level, this.sim.raid);
     if (this.fx) this.fx.setWorld(world);
     else this.fx = new Effects(scene, world);
-    this.fx.ambient.set(def.ambient.sky).lerp(new Color(1, 1, 1), 0.35);
+    this.fx.ambient.set(def.ambient.sky).lerp(new Color(1, 1, 1), 0.35).multiplyScalar(def.ambient.intensity);
     this.hudState.exits = this.sim.raid.exits.map((e) => ({ name: e.name, x: 0, y: 0, far: 0, shown: false }));
     this.faceStart();
   }
@@ -289,7 +296,14 @@ export class Game {
     const t = performance.now();
     this.stage.render(cam, sim.health.alive ? this.viewmodels : undefined);
     this.frameMs += (performance.now() - t - this.frameMs) * 0.05;
-    if (dt > 0) this.fps += (1 / dt - this.fps) * 0.05;
+    // Counted, not averaged from single frames: that reads too high when frames are uneven.
+    this.frames++;
+    const span = t - this.fpsFrom;
+    if (span >= FPS_EVERY) {
+      this.fps = (this.frames * 1000) / span;
+      this.frames = 0;
+      this.fpsFrom = t;
+    }
   }
 
   private updateHud(dt: number, def: (typeof WEAPONS)[keyof typeof WEAPONS]) {

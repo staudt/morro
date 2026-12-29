@@ -273,8 +273,8 @@ export class Viewmodels {
   /** Smoothed clip time between sim steps. */
   private time = 0;
 
-  private readonly hemi = new HemisphereLight(0xaab4cc, 0x3a322e, 1.1);
-  private readonly key = new DirectionalLight(0xffe9cf, 2.3);
+  private readonly hemi = new HemisphereLight(0xaab4cc, 0x3a322e, 0.8);
+  private readonly key = new DirectionalLight(0xffe9cf, 1.6);
   private readonly flashLight = new PointLight(0xffa040, 0, 4);
   private readonly hemiBase = this.hemi.color.clone();
   private readonly keyBase = this.key.color.clone();

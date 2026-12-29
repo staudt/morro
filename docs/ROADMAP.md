@@ -24,6 +24,10 @@ notes (faster movement, higher climbs, wider spread, a stronger Sprinter, noise)
 it, at https://staudt.github.io/morro/. Every push to `main` runs the tests and deploys.
 [GAMEPLAY.md](GAMEPLAY.md) describes how everything behaves.
 
+Built after that, on the owner's request: more blood, dirt and old stains on walls and floors, a darker picture, glowing
+bullet streaks, and enemies who stand in the way. It costs no more frame time than before (12 enemies at 1080p: 6.4 ms before,
+6.5 ms after), because the bodies got a cheaper material. Waiting for the owner's playtest.
+
 Choices made without the owner, all easy to change:
 - Weapons and ammo are free every raid, and death costs only the backpack. Losing gear needs a loadout screen first.
 - The backpack swaps out the cheapest find by itself. An inventory screen is the alternative.
@@ -32,6 +36,8 @@ Choices made without the owner, all easy to change:
 - The stash is only a number so far. Traders or contracts would give it a purpose.
 
 Worth asking the owner:
+- Is it too dark, and do the bodies block too much or too little? Levers: `ambient` in the maps, `yields` and `bars` in
+  `enemies.ts`.
 - Is the district the right size, and are 38 enemies too many? The spawns are at the end of `sereno.ts`.
 - Does the alarm come too soon? Levers: `RAID.alarm.rise` and `squads`.
 - Is holding out 25 s at the exit tense or too much? Levers: `RAID.exit`.

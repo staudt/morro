@@ -1,14 +1,27 @@
 /** How shots, hits and lamps look. Metres and seconds. Nothing here changes the rules of the game. */
 export const FX = {
   tracer: {
-    /** Metres per second, and the longest visible streak. */
-    speed: 260,
-    length: 7,
+    /**
+     * Bullets hit at once; the streak only shows where they went. It flies this fast, slow enough to be seen, but always lands
+     * within `latest` seconds. Dust, holes and blood wait for it.
+     */
+    speed: 130,
+    latest: 0.16,
+    /** Speeds differ by up to this share, so pellets don't fly in a row. */
+    uneven: 0.14,
+    /** The longest visible streak. */
+    length: 2.6,
+    /** Half the width of the glow, in metres and at least in pixels. The bright core is about a third of it. */
+    glow: 0.19,
+    glowPixels: 9,
     /** Shorter paths are not worth drawing. */
     minPath: 1.5,
     /** The line a bullet leaves behind along its whole path: seconds it takes to fade and its opacity at first. */
-    trail: 0.32,
-    trailAlpha: 0.75,
+    trail: 0.26,
+    trailAlpha: 0.4,
+    /** Core and glow of the player's bullets and of everybody else's. The colour grade leaves them alone. */
+    player: { core: 0xfff2b8, glow: 0xffa22e },
+    enemy: { core: 0xffdcae, glow: 0xff4d1a },
   },
   impact: {
     /** The bright blink where a bullet lands: size and seconds. Tells the eye where to look before the dust does. */
@@ -19,6 +32,42 @@ export const FX = {
     most: 2.4,
     /** Sparks on stone. Metal has its own. */
     sparks: 5,
+  },
+  blood: {
+    /** Fresh and dark blood. Everything bloody mixes the two. */
+    red: 0x9a0808,
+    dark: 0x5e0404,
+    /** Counts for a plain body hit at full quality. Heads, blades, shells and kills multiply them. */
+    mist: 9,
+    drops: 42,
+    /** Splats thrown at the walls and floor behind, how far they fly, how wide they scatter and how large they are. */
+    splats: 5,
+    reach: 3.6,
+    scatter: 0.42,
+    size: [0.3, 0.85],
+    /** A kill also throws this many more, chunks of flesh, and leaves a pool that spreads this wide in `poolTime` seconds. */
+    killSplats: 7,
+    chunks: 12,
+    pool: [1.1, 1.9],
+    poolTime: 5,
+    /** Seconds after the kill before the pool starts: the body has to land first. */
+    poolAfter: 0.6,
+    /** Chance that a splat on a wall runs down, how far, and for how long. */
+    run: 0.6,
+    runLength: [0.35, 1.1],
+    runTime: 2.5,
+    /** Metres per second the splats need to get there. */
+    speed: 10,
+    /** Splats when the player bleeds, for a hit of 10. */
+    own: 2,
+    /** Marks kept on screen, by quality. The oldest dissolve first. */
+    kept: { low: 160, medium: 360, high: 640 },
+    /** How bloody an enemy's body is when it dies, 0..1: 0.6 covers about two thirds of it, 0.85 nearly all. Builds up slowly at first. */
+    gore: 0.6,
+    /** Share of the blood on bodies that is dark, roughly. */
+    goreDark: 0.45,
+    /** Metres before the blood on a body repeats. Smaller: finer spatter. */
+    goreSize: 1,
   },
   /** Short-lived lights: colour, intensity, radius and seconds. */
   light: {
@@ -32,6 +81,40 @@ export const FX = {
     spark: { color: 0x78c8ff, power: 14, radius: 9, time: 0.2 },
     blast: { color: 0x9ad8ff, power: 40, radius: 16, time: 0.35 },
   },
+};
+
+/** Light along the outline of enemies, so they stand out in the dark: colour and strength. */
+export const RIM = { color: 0x8fa6c8, power: 0.07 };
+
+/** Dirt on every wall and floor, painted by the map's own materials. It doesn't repeat with the textures under it. */
+export const GRIME = {
+  /** Metres one repeat of the fine pattern covers, and of the wide one that decides where it is dirty. */
+  fine: 5.12,
+  wide: 27,
+  /** How much is covered on floors, walls and ceilings, 0..1. */
+  floor: 0.62,
+  wall: 0.5,
+  ceiling: 0.55,
+  /** Extra in corners and along the foot of walls, where the baked darkness is. */
+  corners: 0.55,
+  /** What the picture is multiplied by where it is dirtiest. */
+  dirt: [0.3, 0.27, 0.22],
+  /** Water stains running down walls: strength. */
+  streaks: 0.6,
+  /** Whole areas are lighter or darker by up to this share. */
+  uneven: 0.3,
+};
+
+/** Old stains placed on floors and walls when a map opens: blood, cracks, leaks and litter. */
+export const STAINS = {
+  /** One for every this many square metres of floor, and at most this many. */
+  every: 7,
+  most: 520,
+  /** Share that goes on a wall nearby, looked for within `reach`. */
+  walls: 0.55,
+  reach: 5,
+  /** Share that is dried blood. */
+  blood: 0.3,
 };
 
 /** The Electrician's lightning balls. */

@@ -1,14 +1,16 @@
 import {
   AnimationMixer, BoxGeometry, CylinderGeometry, Group, LoopOnce, LoopRepeat, Mesh, MeshLambertMaterial, Sphere, Vector3,
-  type AnimationAction, type AnimationClip, type Object3D, type SkinnedMesh, type Texture,
+  type AnimationAction, type AnimationClip, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Texture,
 } from 'three';
 import type { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { damp, smooth } from '../core/math';
+import { FX } from '../data/fx';
 import { ANIM_FADE, ENEMY_KINDS, type EnemyKind } from '../data/enemies';
 import { TURRET } from '../data/targets';
 import type { Sim } from '../sim/sim';
 import type { Actor } from '../sim/types';
+import { addGore } from './grime';
 
 /** A rigged body that follows an ActorAnim. */
 class Body {
@@ -19,12 +21,20 @@ class Body {
   private seq = -1;
   private pace = 1;
   private target!: Actor;
+  private fullHp = 1;
+  /** How bloody it is. Its own copy of the material carries it, still one program for everybody. */
+  private readonly gore = { value: 0 };
 
   constructor(readonly model: EnemyKind, gltf: GLTF) {
     this.root = clone(gltf.scene);
     this.root.traverse((o) => {
       if ((o as Mesh).isMesh) {
         o.castShadow = o.receiveShadow = true;
+        // The files ask for a physical material. Skin and cloth are matt, so the plain one looks alike and costs far less near lamps.
+        const { map, color, emissive, emissiveMap, emissiveIntensity, vertexColors, side, alphaTest } = (o as Mesh).material as MeshStandardMaterial;
+        const skin = new MeshLambertMaterial({ map, color, emissive, emissiveMap, emissiveIntensity, vertexColors, side, alphaTest });
+        addGore(skin, this.gore);
+        (o as Mesh).material = skin;
         // Animated poses leave the bind-pose bounds: lying down, thrown back, blade raised.
         if ((o as SkinnedMesh).isSkinnedMesh) (o as SkinnedMesh).boundingSphere = new Sphere(new Vector3(0, 0.9, 0), 1.9);
       }
@@ -36,6 +46,8 @@ class Body {
   /** Bodies are reused, so an enemy appearing costs nothing. */
   follow(target: Actor) {
     this.target = target;
+    this.fullHp = target.hp;
+    this.gore.value = 0;
     this.seq = -1;
     this.current = undefined;
     this.mixer.stopAllAction();
@@ -47,6 +59,9 @@ class Body {
 
   update(dt: number) {
     const a = this.target.anim!;
+    // Dummies get up again, clean.
+    const hurt = this.target.alive ? 1 - this.target.hp / this.fullHp : 1;
+    this.gore.value = hurt <= 0 ? 0 : damp(this.gore.value, hurt * FX.blood.gore, 9, dt);
     if (a.seq !== this.seq) {
       this.seq = a.seq;
       const next = this.actions.get(a.clip) ?? this.actions.get('Idle')!;

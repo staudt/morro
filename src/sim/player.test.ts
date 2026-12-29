@@ -40,6 +40,7 @@ class Rig {
   readonly input: InputFrame = emptyInput();
   readonly events: GameEvent[] = [];
   readonly noises: number[] = [];
+  readonly actors = [];
   readonly world: CollisionWorld;
   private readonly prev = emptyInput();
   time = 0;

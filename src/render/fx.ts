@@ -4,16 +4,17 @@
  */
 import * as THREE from 'three';
 import type { GameEvent, Surface } from '../core/events';
-import { clamp, type Vec3 } from '../core/math';
+import { clamp, copy3, type Vec3 } from '../core/math';
 import { FX, ORB } from '../data/fx';
 import type { Orb } from '../sim/orbs';
 import { newHit } from '../world/trace';
-import { D, P, decalAtlas, particleAtlas } from './fx/atlas';
+import { B, D, P, bloodAtlas, decalAtlas, particleAtlas } from './fx/atlas';
 import { Casings, type RayWorld } from './fx/casings';
-import { Decals, MAX_DECALS } from './fx/decals';
+import { Decals } from './fx/decals';
 import { Flashes } from './fx/flashes';
 import { MAX_PARTICLES, Particles, spec } from './fx/particles';
 import { OrbViews } from './fx/orbs';
+import { Surfaces } from './fx/surface';
 import { Tracers } from './fx/tracers';
 
 export interface FxView {
@@ -41,15 +42,21 @@ const MARK: Record<Surface, RGB> = {
   concrete: lin(0xa29a8c), brick: lin(0xb0725a), metal: lin(0xc4c8cc), wood: lin(0xc79a62),
   tile: lin(0xd6d6d0), dirt: lin(0x6e5238), glass: lin(0xe0f4f8),
 };
-const BLOOD = lin(0x8e0a0a);
-const BLOOD_DARK = lin(0x5c0606);
+const BLOOD = lin(FX.blood.red);
+const BLOOD_DARK = lin(FX.blood.dark);
 const QUALITY: Record<FxQuality, number> = { low: 0.4, medium: 0.7, high: 1 };
 /** Lights for flashes, the muzzle's included. */
 const FLASHES: Record<FxQuality, number> = { low: 1, medium: 2, high: 4 };
 
+/** Bullet holes and other marks kept, by quality. Blood has its own. */
+const MARKS: Record<FxQuality, number> = { low: 80, medium: 150, high: 220 };
+
 const NOWHERE: Vec3 = { x: 0, y: 0, z: 0 };
+const DOWN: Vec3 = { x: 0, y: -1, z: 0 };
 
 const rnd = (a: number, b: number) => a + Math.random() * (b - a);
+const within = (range: readonly number[]) => rnd(range[0], range[1]);
+const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)];
 
 export class Effects {
   /** Light falling on dust and blood. Set it darker at night. Sparks and tracers ignore it. */
@@ -58,26 +65,34 @@ export class Effects {
   private readonly pixel = { value: 0.0015 };
   private readonly particles: Particles;
   private readonly decals: Decals;
+  private readonly gore: Decals;
   private readonly tracers: Tracers;
   private readonly casings: Casings;
   private readonly orbs: OrbViews;
   private orbSparks = 0;
   private readonly flashes: Flashes;
   private readonly eye = new THREE.Vector3();
+  private surfaces: Surfaces;
   private amount = 1;
   private readonly hit = newHit();
   private readonly end: Vec3 = { x: 0, y: 0, z: 0 };
   private readonly down: Vec3 = { x: 0, y: 0, z: 0 };
+  /** Things that wait for a bullet or a drop of blood to arrive. */
+  private readonly waiting: { left: number; run: () => void }[] = [];
+  /** Where this frame's bullets ended and when their streaks get there. */
+  private readonly arrivals: { at: Vec3; time: number }[] = [];
 
   constructor(scene: THREE.Scene, private world: RayWorld) {
+    this.surfaces = new Surfaces(world.solids);
     this.particles = new Particles(particleAtlas(), this.ambient, this.pixel);
-    this.decals = new Decals(decalAtlas(), this.ambient);
+    this.decals = new Decals(decalAtlas(), this.ambient, { max: MARKS.high });
+    this.gore = new Decals(bloodAtlas(), this.ambient, { max: FX.blood.kept.high, own: 0.3 });
     this.tracers = new Tracers(this.pixel);
     this.casings = new Casings(scene);
     this.flashes = new Flashes(scene);
     this.orbs = new OrbViews(scene);
     this.flashes.resize(FLASHES.high);
-    scene.add(this.particles.mesh, this.decals.mesh, this.tracers.mesh);
+    scene.add(this.particles.mesh, this.decals.mesh, this.gore.mesh, this.tracers.mesh);
 
     const viewport = new THREE.Vector4();
     const measure = (renderer: THREE.WebGLRenderer, _s: THREE.Scene, camera: THREE.Camera) => {
@@ -91,17 +106,20 @@ export class Effects {
   handle(e: GameEvent, view: FxView): void {
     switch (e.type) {
       case 'tracer':
-        this.tracers.add(e.owner === 'player' ? view.muzzle : e.from, e.to);
+        this.arrivals.push({ at: e.to, time: this.tracers.add(e.owner === 'player' ? view.muzzle : e.from, e.to, e.owner === 'enemy') });
         if (e.owner === 'enemy') this.flashes.add('gunfire', e.from.x, e.from.y, e.from.z);
         break;
       case 'impact':
-        this.impact(e);
+        this.onArrival(e.pos, () => this.impact(e));
         break;
       case 'spark':
         this.spark(e.pos, e.power);
         break;
       case 'blood':
-        this.blood(e);
+        this.onArrival(e.pos, () => this.blood(e));
+        break;
+      case 'hurt':
+        if (e.from && !e.plate) this.ownBlood(e.from, e.damage);
         break;
       case 'casing':
         // The revolver keeps its brass until reload, and the machete has none.
@@ -119,10 +137,31 @@ export class Effects {
   update(dt: number, camera: THREE.Camera): void {
     camera.updateMatrixWorld();
     this.eye.setFromMatrixPosition(camera.matrixWorld);
+    this.arrivals.length = 0;
+    // What runs may queue more, which then waits its turn at the end.
+    for (let i = 0, n = this.waiting.length; i < n; i++) {
+      const w = this.waiting[i];
+      if ((w.left -= dt) > 0) continue;
+      w.left = -Infinity;
+      w.run();
+    }
+    for (let i = this.waiting.length - 1; i >= 0; i--) if (this.waiting[i].left === -Infinity) this.waiting.splice(i, 1);
+    this.gore.update(dt);
     this.particles.update(dt, camera);
     this.tracers.update(dt);
     this.casings.update(dt, this.world);
     this.flashes.update(dt);
+  }
+
+  private later(seconds: number, run: () => void): void {
+    this.waiting.push({ left: seconds, run });
+  }
+
+  /** At once, unless a streak drawn this frame is on its way there. */
+  private onArrival(at: Vec3, run: () => void): void {
+    const a = this.arrivals.find((x) => x.at.x === at.x && x.at.y === at.y && x.at.z === at.z);
+    if (a && a.time > 0) this.later(a.time, run);
+    else run();
   }
 
   /** Lightning balls in flight. `alpha`: how far this frame is from the previous sim step to the last one. */
@@ -178,19 +217,23 @@ export class Effects {
     this.amount = QUALITY[q];
     this.clear();
     this.particles.cap = Math.round(MAX_PARTICLES * this.amount);
-    this.decals.cap = q === 'low' ? 80 : q === 'medium' ? 150 : MAX_DECALS;
+    this.decals.cap = MARKS[q];
+    this.gore.cap = FX.blood.kept[q];
     this.casings.setScale(this.amount);
     this.flashes.resize(FLASHES[q]);
   }
 
   setWorld(world: RayWorld): void {
     this.world = world;
+    this.surfaces = new Surfaces(world.solids);
     this.clear();
   }
 
   clear(): void {
     this.particles.clear();
     this.decals.clear();
+    this.gore.clear();
+    this.waiting.length = this.arrivals.length = 0;
     this.tracers.clear();
     this.casings.clear();
     this.flashes.clear();
@@ -296,6 +339,7 @@ export class Effects {
     const floor = this.floorUnder(pos.x + normal.x * 0.1, pos.y + normal.y * 0.1, pos.z + normal.z * 0.1);
     const colour = DUST[surface];
     const mark = MARK[surface];
+    const at = this.surfaces.settle(pos, normal);
     if (kind === 'boot') {
       this.dust(pos, normal, colour, this.n(6), 1.1, floor);
       return;
@@ -310,7 +354,7 @@ export class Effects {
     if (kind === 'blade') {
       // A slash: mostly diagonal, either way.
       const roll = rnd(0.35, 0.8) * (Math.random() < 0.5 ? 1 : -1);
-      this.decals.add(pos, normal, D.scratch, rnd(0.45, 0.6), 0.13, roll, mark[0], mark[1], mark[2]);
+      this.decals.add(at, normal, D.scratch, rnd(0.45, 0.6), 0.13, roll, mark[0], mark[1], mark[2]);
     } else {
       const cell = surface === 'metal' ? D.dent
         : surface === 'wood' ? D.woodHole
@@ -319,7 +363,7 @@ export class Effects {
       const size = (surface === 'tile' || surface === 'glass' ? 0.24 : surface === 'metal' ? 0.14 : 0.17) * (kind === 'pellet' ? 0.65 : 1);
       // Wood grain stays upright.
       const roll = cell === D.woodHole ? rnd(-0.12, 0.12) : rnd(0, 6.28);
-      this.decals.add(pos, normal, cell, size, size, roll, mark[0], mark[1], mark[2]);
+      this.decals.add(at, normal, cell, size, size, roll, mark[0], mark[1], mark[2]);
     }
     switch (surface) {
       case 'metal':
@@ -359,64 +403,149 @@ export class Effects {
   }
 
   private blood(e: Blood): void {
-    const { pos, dir, zone, lethal } = e;
-    const power = (zone === 'head' ? 1.5 : zone === 'leg' ? 0.8 : 1) * (lethal ? 1.5 : 1);
+    const { pos, dir, zone, lethal, amount } = e;
+    const G = FX.blood;
+    const power = (zone === 'head' ? 1.5 : zone === 'leg' ? 0.8 : 1) * (lethal ? 1.5 : 1) * clamp(0.9 + amount * 0.08, 1, 1.5);
     const far = this.reach(pos);
     const floor = this.floorUnder(pos.x, pos.y, pos.z);
     // Mist where it went in and out.
-    for (let i = this.n(5 * power); i > 0; i--) {
-      this.at(pos, dir, rnd(-0.05, 0.2), floor);
-      this.velocity(dir, rnd(0.3, 2.2), 0.6);
+    for (let i = this.n(G.mist * power); i > 0; i--) {
+      this.at(pos, dir, rnd(-0.05, 0.25), floor);
+      this.velocity(dir, rnd(0.3, 2.6), 0.8);
       spec.cell = P.mist;
-      spec.size = rnd(0.07, 0.12) * far;
-      spec.grow = rnd(0.1, 0.18) * power * far;
-      spec.life = rnd(0.15, 0.3);
-      spec.alpha = 0.75;
-      spec.gravity = 1;
+      spec.size = rnd(0.08, 0.15) * far;
+      spec.grow = rnd(0.14, 0.26) * power * far;
+      spec.life = rnd(0.18, 0.4);
+      spec.alpha = 0.8;
+      spec.gravity = 1.5;
       spec.drag = 5;
       this.tint(BLOOD, rnd(0.8, 1.2));
       this.particles.spawn();
     }
-    for (let i = this.n(22 * power); i > 0; i--) {
+    for (let i = this.n(G.drops * power); i > 0; i--) {
       this.at(pos, dir, rnd(0, 0.15), floor);
-      this.velocity(dir, rnd(1, 6.5) * (lethal ? 1.2 : 1), 1);
-      spec.vy += rnd(0, 1.4);
+      this.velocity(dir, rnd(1, 7) * (lethal ? 1.2 : 1), 1.5);
+      spec.vy += rnd(0, 2);
       spec.cell = P.drop;
-      spec.size = rnd(0.022, 0.05) * (lethal ? 1.15 : 1) * Math.sqrt(far);
-      spec.stretch = 0.024;
-      spec.life = rnd(0.5, 1);
+      spec.size = rnd(0.022, 0.058) * (lethal ? 1.15 : 1) * Math.sqrt(far);
+      spec.stretch = 0.028;
+      spec.life = rnd(0.5, 1.1);
       spec.drag = 1;
       this.tint(Math.random() < 0.6 ? BLOOD : BLOOD_DARK, rnd(0.85, 1.25));
       this.particles.spawn();
     }
-    this.splatter(pos, dir, 3, 0.05, rnd(0.34, 0.46) * Math.sqrt(power));
-    if (power >= 1.4) this.splatter(pos, dir, 3, 0.3, rnd(0.18, 0.3));
-    // And what drips to the floor a little way on.
-    for (let i = lethal ? 3 : 1; i > 0; i--) {
-      const along = rnd(0.2, 1.1);
-      const x = pos.x + dir.x * along + rnd(-0.2, 0.2);
-      const z = pos.z + dir.z * along + rnd(-0.2, 0.2);
-      const from = this.end, to = this.down;
-      from.x = to.x = x;
-      from.z = to.z = z;
-      from.y = pos.y;
-      to.y = pos.y - 4;
-      const h = this.world.ray(from, to, this.hit);
-      if (!h.hit || h.startSolid) continue;
-      const size = rnd(0.22, 0.38) * Math.min(1.6, power);
-      const c = i === 1 ? BLOOD : BLOOD_DARK;
-      this.decals.add(h.end, h.normal, Math.random() < 0.5 ? D.poolA : D.poolB, size, size, rnd(0, 6.28), c[0], c[1], c[2]);
+    this.fling(pos, dir, 0.06, within(G.size) * 1.3 * Math.sqrt(power), G.reach);
+    for (let i = this.n((G.splats + (lethal ? G.killSplats : 0)) * Math.min(1.4, power)); i > 0; i--) {
+      this.fling(pos, dir, G.scatter * (lethal ? 1.7 : 1), within(G.size) * Math.sqrt(power), G.reach * rnd(0.25, 1));
     }
+    if (!lethal) return;
+    for (let i = this.n(G.chunks * power); i > 0; i--) {
+      this.at(pos, dir, rnd(0, 0.1), floor);
+      this.velocity(dir, rnd(0.5, 4.5), 1.8);
+      spec.vy += rnd(0.5, 3);
+      spec.cell = P.chip;
+      spec.size = rnd(0.035, 0.085);
+      spec.spin = rnd(-14, 14);
+      spec.life = rnd(1.2, 2.6);
+      spec.bounce = 0.25;
+      this.tint(Math.random() < 0.5 ? BLOOD : BLOOD_DARK, rnd(0.7, 1.4));
+      this.particles.spawn();
+    }
+    // Bodies fall about half their height along the blow.
+    const x = pos.x + dir.x * 0.6, z = pos.z + dir.z * 0.6;
+    this.later(G.poolAfter, () => {
+      this.drop({ x, y: pos.y, z }, DOWN, pick(B.pool), within(G.pool), BLOOD_DARK, G.poolTime);
+    });
   }
 
-  /** A splat on whatever is behind the target. */
-  private splatter(pos: Vec3, dir: Vec3, reach: number, scatter: number, size: number): void {
+  /** The player bleeds away from whatever hit them, onto the ground and walls behind, never into the picture. */
+  private ownBlood(from: Vec3, damage: number): void {
+    const pos = { x: this.eye.x, y: this.eye.y - 0.5, z: this.eye.z };
+    const l = Math.hypot(pos.x - from.x, pos.z - from.z) || 1;
+    const dir = { x: (pos.x - from.x) / l, y: -0.25, z: (pos.z - from.z) / l };
+    for (let i = this.n(clamp((FX.blood.own * damage) / 10, 1, 6)); i > 0; i--) this.fling(pos, dir, 0.6, within(FX.blood.size) * 0.7, rnd(0.5, 2.5));
+  }
+
+  /** Blood that flies `reach` metres and then drops, and marks whatever it meets first. */
+  private fling(pos: Vec3, dir: Vec3, scatter: number, size: number, reach: number): void {
+    const go = { x: dir.x + rnd(-scatter, scatter), y: dir.y + rnd(-scatter, scatter * 0.6), z: dir.z + rnd(-scatter, scatter) };
+    const l = Math.hypot(go.x, go.y, go.z) || 1;
+    go.x /= l;
+    go.y /= l;
+    go.z /= l;
     const to = this.end;
-    to.x = pos.x + (dir.x + rnd(-scatter, scatter)) * reach;
-    to.y = pos.y + (dir.y + rnd(-scatter, scatter * 0.5)) * reach;
-    to.z = pos.z + (dir.z + rnd(-scatter, scatter)) * reach;
+    to.x = pos.x + go.x * reach;
+    to.y = pos.y + go.y * reach;
+    to.z = pos.z + go.z * reach;
     const h = this.world.ray(pos, to, this.hit);
-    if (!h.hit || h.startSolid) return;
-    this.decals.add(h.end, h.normal, Math.random() < 0.5 ? D.splatA : D.splatB, size, size, rnd(0, 6.28), BLOOD[0], BLOOD[1], BLOOD[2]);
+    if (h.startSolid) return;
+    const dist = reach * h.fraction;
+    if (!h.hit) {
+      const land = { x: to.x, y: to.y, z: to.z };
+      // Still has some of its speed when it lands, so it leaves a streak.
+      this.later(dist / FX.blood.speed + 0.2, () => this.drop(land, { x: go.x * 0.7, y: -0.7, z: go.z * 0.7 }, -1, size));
+      return;
+    }
+    if (this.surfaces.open(h.solid)) return;
+    const at = copy3(h.end), normal = copy3(h.normal);
+    this.later(dist / FX.blood.speed, () => this.stain(at, normal, go, size));
+  }
+
+  /** Falls straight down from here and marks the floor. `cell` -1: whatever suits the angle. */
+  private drop(from: Vec3, dir: Vec3, cell: number, size: number, colour: RGB = Math.random() < 0.5 ? BLOOD : BLOOD_DARK, spread = 0): void {
+    const to = this.down;
+    to.x = from.x;
+    to.y = from.y - 6;
+    to.z = from.z;
+    const h = this.world.ray(from, to, this.hit);
+    if (h.hit && !h.startSolid && !this.surfaces.open(h.solid)) this.stain(copy3(h.end), copy3(h.normal), dir, size, cell, colour, spread);
+  }
+
+  private stain(at: Vec3, normal: Vec3, dir: Vec3, wanted: number, cell = -1, colour: RGB = Math.random() < 0.7 ? BLOOD : BLOOD_DARK, spread = 0): void {
+    const G = FX.blood;
+    const [r, g, b] = colour;
+    const size = this.fit(at, normal, wanted);
+    const straight = -(dir.x * normal.x + dir.y * normal.y + dir.z * normal.z);
+    let roll = rnd(0, 6.28);
+    if (cell < 0) {
+      const kind = Math.random();
+      // Glancing drops draw streaks the way they were going.
+      if (straight < 0.8 && kind < 0.55) {
+        cell = pick(B.burst);
+        roll = this.gore.rollAlong(normal, dir);
+      } else cell = kind < 0.85 ? pick(B.splat) : pick(B.dots);
+    }
+    this.gore.add(this.surfaces.settle(at, normal), normal, cell, size, size, roll, r, g, b, spread);
+    if (Math.abs(normal.y) > 0.4 || size < 0.25 || Math.random() > G.run) return;
+    const length = within(G.runLength);
+    const below = { x: at.x, y: at.y - length / 2, z: at.z };
+    if (this.fit(below, normal, length) < length) return;
+    this.gore.add(below, normal, pick(B.run), size * 0.6, length, 0, r, g, b, G.runTime * rnd(0.7, 1.3), true);
+  }
+
+  /** The largest size up to `size` whose corners all lie on the surface, so nothing hangs over an edge. */
+  private fit(at: Vec3, n: Vec3, size: number): number {
+    const flat = Math.abs(n.y) > 0.99, l = flat ? 1 : Math.hypot(n.x, n.z);
+    const ux = flat ? 1 : n.z / l, uz = flat ? 0 : -n.x / l;
+    const vx = n.y * uz, vy = n.z * ux - n.x * uz, vz = -n.y * ux;
+    const from = this.end, to = this.down;
+    for (const k of [1, 0.6, 0.35]) {
+      const half = size * k * 0.38;
+      let whole = true;
+      for (let i = 0; i < 4 && whole; i++) {
+        const u = i & 1 ? half : -half, v = i & 2 ? half : -half;
+        const x = at.x + ux * u + vx * v, y = at.y + vy * v, z = at.z + uz * u + vz * v;
+        from.x = x + n.x * 0.05;
+        from.y = y + n.y * 0.05;
+        from.z = z + n.z * 0.05;
+        to.x = x - n.x * 0.05;
+        to.y = y - n.y * 0.05;
+        to.z = z - n.z * 0.05;
+        const h = this.world.ray(from, to, this.hit);
+        whole = h.hit && !h.startSolid;
+      }
+      if (whole) return size * k;
+    }
+    return size * 0.2;
   }
 }

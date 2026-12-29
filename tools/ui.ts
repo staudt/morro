@@ -150,12 +150,12 @@ action('die', () => {
 });
 action('sound ring', () => setSetting('soundRing', !settings.soundRing));
 action('message', () => send({ type: 'message', text: 'Plate picked up' }));
-action('show fps', () => setSetting('showFps', !settings.showFps));
+action('show fps', () => setSetting('fpsCounter', !settings.fpsCounter));
 action('show speed', () => (hud.showSpeed = !hud.showSpeed));
 for (const s of ['title', 'pause', 'dead', 'out'] as const) action(s, () => show(s));
 action('hide menu', () => show(null));
 
-if (params.has('fps')) settings.showFps = true;
+if (params.has('fps')) settings.fpsCounter = true;
 hud.showSpeed = params.has('speed');
 
 let last = performance.now();

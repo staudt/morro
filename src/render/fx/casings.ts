@@ -1,9 +1,11 @@
 /** Spent brass and shotgun shells: thrown from the port, bounced off the world, left lying for a while. */
 import * as THREE from 'three';
 import type { Vec3 } from '../../core/math';
+import type { ConvexSolid } from '../../world/convex';
 import { newHit, type TraceHit } from '../../world/trace';
 
 export interface RayWorld {
+  readonly solids?: readonly ConvexSolid[];
   ray(a: Vec3, b: Vec3, out: TraceHit): TraceHit;
 }
 

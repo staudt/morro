@@ -55,6 +55,20 @@ export const MOVEMENT = {
     pushAirFriction: 3,
   },
 
+  /**
+   * Enemies are in the way. Walking into one only goes as fast as it gives way (`yields` in enemies.ts), and rubbing past slows
+   * down, so a crowd has to be shot, kicked or cut open.
+   */
+  bodies: {
+    /** Contact begins this close to touching. */
+    skin: 0.06,
+    /** Pushed this deep into one that can't give way, it becomes a wall. */
+    soft: 0.18,
+    /** Top speed while in contact, and how fast anything above it is lost, per second. */
+    brush: 3.4,
+    grip: 14,
+  },
+
   tac: {
     /** Longest gap between two Shift presses, or between sprinting and pressing it again. */
     doubleTap: 0.35,

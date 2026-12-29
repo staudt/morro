@@ -10,7 +10,14 @@ edits them live and copies the changes as text.
 - Crisp low-poly look by default. The pixel look is a setting.
 - Plenty of feedback: hit markers, tracers, a ring with grey arcs for sounds and red arcs for hits taken, and a vignette
   that makes dying obvious.
-- Gritty, not cartoony: deep shadows, muted colours, dark corners.
+- Gritty, not cartoony: deep shadows, muted colours, dark corners, dirty walls and floors. Made darker and grimmer at the
+  owner's request.
+- A lot of blood in the air, on the floor and on the walls. Less on the bodies, which soon looked painted: patches of red and
+  dark red that leave skin and clothes visible until near death. Levers: `gore`, `goreDark` and `goreSize` in `fx.ts`.
+- A frame counter in the top right corner, on by default. It can be switched off in the settings.
+- Bullets draw short, fat, glowing streaks, as in Escape from Duckov.
+- Enemies stand in the way. Being surrounded has to mean trouble.
+- Better looks must not need better hardware.
 - Guns must kick. The revolver and above all the shotgun jolt the whole view, and the SMG climbs hard, as in Modern
   Warfare (raised twice at the owner's request). The shotgun has to feel like the strongest gun up close.
 - Sprint is a toggle: it runs until the player stops or presses again.
@@ -48,8 +55,10 @@ gun mostly stays up between shots, or at once when Shift is pressed again. A pre
 - Legs take 60% damage. Arms count as the body.
 - **What looks like a hit is one.** Hitboxes follow the drawn body, arms and feet included. Shots at moving enemies are also
   tried where the enemy was up to 0.04 s ago, since the picture is always a little old, and grazes within 3.5 cm count.
-- Every bullet blinks and lights up the spot it lands on, and the effects grow with distance. Tracers leave a line that
-  fades in 0.3 s. There is no smoke at the muzzle: beside the crosshair it read as a hit.
+- Every bullet blinks and lights up the spot it lands on, and the effects grow with distance. Every bullet
+  and pellet draws a glowing streak, yellow for the player's and red for the enemies'. Hits are still decided at once: the
+  streak only shows them, and the mark and the blood wait until it gets there. There is no smoke at the muzzle: beside the
+  crosshair it read as a hit.
 - Guarding with the machete lets 20% of a blow from the front through and staggers the attacker.
 
 ## Health
@@ -70,6 +79,11 @@ plate in 1 s.
   the wind-up starts doesn't.
 - **Crowd:** two enemies attack at once, with 0.4 s between blows. The rest surround the player and wait. One that attacks
   from out of view growls first.
+- **In the way:** nobody walks through an enemy who is standing. Brushing past one slows the player to 3.4 m/s. Most can
+  be shouldered aside at about 1 m/s, a Bruiser hardly at all. A Possessed waiting for a turn also steps into the path of a
+  player who tries to leave. Getting 4 m out of a ring of three takes about 0.6 s, of five to seven 1 to 2 s, and running
+  straight into one costs 2 s or more. A kick or a kill opens the way, and the ones lying down can be walked over. Levers:
+  `yields` and `bars` for each enemy, `CROWD.leaves`, `MOVEMENT.bodies`.
 - **Shooters:** at most two shoot at once, on top of the two who strike, and the second starts 0.9 s after the first. The
   charge and the barrels are heard from anywhere in range, so they don't growl.
 - **Electrician:** the first ball goes where the player is, the second where they are heading. Changing direction dodges the

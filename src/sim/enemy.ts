@@ -177,6 +177,8 @@ export abstract class Enemy implements Actor {
   get speed() { return lerp(this.def.speed[0], this.def.speed[1], this.roll); }
   /** Placed, and hasn't seen the player yet or has lost them. */
   get unaware() { return !this.hunting && this.senses.awareness !== 'combat'; }
+  /** Only those on their feet are in the way. */
+  get yields() { return this.standing ? this.def.yields : undefined; }
   get standing() { return this.alive && this.state !== 'fall' && this.state !== 'lie' && this.state !== 'rise'; }
   protected get targetPos(): Vec3 { return this.rival ? this.rival.pos : this.ctx.player.pos; }
   protected get targetVel(): { x: number; z: number } {
@@ -467,6 +469,7 @@ export abstract class Enemy implements Actor {
   /** Waiting for a turn: face the target and shuffle away from the neighbours. */
   protected jostle(dt: number) {
     this.faceTarget(dt);
+    if (this.bar(dt)) return;
     const { guide } = this;
     const around = clamp(this.around, -1, 1);
     const x = this.spreadX + guide.dirZ * around, z = this.spreadZ - guide.dirX * around;
@@ -475,6 +478,25 @@ export abstract class Enemy implements Actor {
     const speed = Math.min(1, l) * CROWD.shuffle;
     this.goX = (x / l) * speed;
     this.goZ = (z / l) * speed;
+  }
+
+  /** Sidesteps into the path of a player who is trying to get past. True while it does. */
+  private bar(dt: number): boolean {
+    const { def, guide, rival } = this;
+    if (def.bars === 0 || rival) return false;
+    const p = this.targetPos, v = this.targetVel;
+    const speed = Math.hypot(v.x, v.z);
+    if (speed < CROWD.leaves) return false;
+    const vx = v.x / speed, vz = v.z / speed;
+    const x = this.pos.x - p.x, z = this.pos.z - p.z;
+    // How far it stands to the side of the player's path. The path's side is (vz, -vx).
+    const off = x * vz - z * vx;
+    if (x * vx + z * vz < 0 || Math.abs(off) > CROWD.barReach || Math.abs(off) < CROWD.barClose) return false;
+    const side = off > 0 ? -1 : 1;
+    if (!guide.open(dt, vz * side, -vx * side)) return false;
+    this.goX = vz * side * def.bars;
+    this.goZ = -vx * side * def.bars;
+    return true;
   }
 
   /** There is no clip for it: a quick scramble straight up, then over the edge. */

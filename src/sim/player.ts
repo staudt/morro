@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { PITCH_LIMIT } from '../core/input';
 import { clamp, damp, lerp, v3 } from '../core/math';
+import { BODY } from '../data/enemies';
 import { MOVEMENT as M } from '../data/movement';
 import { newHit, type CollisionWorld } from '../world/trace';
 import type { SimContext } from './types';
@@ -70,6 +71,8 @@ export class Player {
   /** Height of the last ground stood on, which limits how high a jump can mantle. */
   private groundY = 0;
   private stuck = true;
+  /** Rubbing against an enemy since the last step. */
+  private crowded = false;
 
   private coyote = 0;
   private jumpBuffer = 0;
@@ -176,6 +179,7 @@ export class Player {
       else if (this.grounded) this.walkAccelerate(dt, mx, my);
       else this.airAccelerate(dt);
       this.capOwn();
+      this.squeeze(dt, ctx);
       this.move(dt, ctx);
     }
 
@@ -281,6 +285,7 @@ export class Player {
         * lerp(M.speed.strafeMul, f > 0 ? 1 : M.speed.backMul, Math.abs(f));
       if (mx === 0 && my === 0) top = 0;
     }
+    if (this.crowded) top = Math.min(top, M.bodies.brush);
     const tx = this.wishX * top, tz = this.wishZ * top;
     const dx = tx - this.ownX, dz = tz - this.ownZ;
     const gap = Math.hypot(dx, dz);
@@ -374,6 +379,37 @@ export class Player {
     }
     if (ctx.input.crouch && this.crouchMuted <= 0 && this.ownSpeed >= M.slide.minStart) this.startSlide(ctx, this.hopping, real);
     this.hopping = false;
+  }
+
+  /** Enemies in the way take the speed that goes into them, except for what they give way. */
+  private squeeze(dt: number, ctx: SimContext) {
+    const { pos } = this;
+    this.crowded = false;
+    // Twice, so that clearing one doesn't push into another.
+    for (let pass = 0; pass < 2; pass++) {
+      for (const a of ctx.actors) {
+        const yields = a.yields;
+        if (yields === undefined) continue;
+        const x = a.pos.x - pos.x, z = a.pos.z - pos.z;
+        const gap = BODY.playerGap + a.radius;
+        const d2 = x * x + z * z;
+        if (d2 > (gap + M.bodies.skin) ** 2 || d2 < 1e-6 || a.pos.y - pos.y > this.height || pos.y - a.pos.y > a.height) continue;
+        const d = Math.sqrt(d2), nx = x / d, nz = z / d;
+        const allowed = yields * clamp(1 - (gap - d) / M.bodies.soft, 0, 1);
+        const own = this.ownX * nx + this.ownZ * nz;
+        if (own > allowed) {
+          this.crowded = true;
+          this.ownX -= (own - allowed) * nx;
+          this.ownZ -= (own - allowed) * nz;
+        }
+        const push = this.pushX * nx + this.pushZ * nz;
+        if (push > allowed) {
+          this.pushX -= (push - allowed) * nx;
+          this.pushZ -= (push - allowed) * nz;
+        }
+      }
+    }
+    if (this.crowded && this.ownSpeed > M.bodies.brush) this.scaleOwn(damp(this.ownSpeed, M.bodies.brush, M.bodies.grip, dt));
   }
 
   // Moving through the world ------------------------------------------------------------------------------------------
