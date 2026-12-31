@@ -21,16 +21,28 @@ def pavement():
     for name, mask, colour in [
         ("aero_taxi", abs(x - 63.5) < 5, yellow),
         ("aero_threshold", abs(x - 63.5) < 29, white),
+        ("aero_center", (abs(x - 63.5) < 10) & (abs(y - 63.5) < 40), white),
+        ("aero_hold", (abs((y - 24) % 20 - 9.5) < 5) & (abs(y - 63.5) < 40)
+         & ((y >= 64) | (x % 64 < 32)), yellow),
         ("road_double", abs(abs(x - 63.5) - 7) < 3, yellow),
         ("road_edge", abs(x - 63.5) < 4, white),
     ]:
         ink = np.clip(2 * wear + .46, 0, .94) * mask
         save(name, base + tint(np.array(colour) - base, ink))
 
+    # Same asphalt along both edges, so landing rubber can sit beside a clean strip.
+    rubber = np.clip(1 - abs(abs(x - 63.5) - 28) / 19, 0, 1)
+    streaks = .62 + .32 * (grain[:1] - .5) + .35 * wear
+    save("aero_rubber", tint(base, 1 - rubber * np.clip(streaks, .2, .83)))
+
     slab = plain(S, S, (149, 142, 129), .42, .18)
     joint = np.minimum(abs(x - 63.5), abs(y - 63.5))
     chip = noise(S, S, 26) * 3
-    save("aero_apron", tint(slab, np.select([joint < 1, joint < 2 + chip, joint < 3 + chip], [.24, .63, 1.16], 1)))
+    apron = tint(slab, np.select([joint < 1, joint < 2 + chip, joint < 3 + chip], [.24, .63, 1.16], 1))
+    save("aero_apron", apron)
+    # Offset from the expansion joint and preserve its shadow under the paint.
+    stripe = (abs(x - 31.5) < 4) * np.clip(.63 + wear, 0, .94)
+    save("aero_limit", apron * (1 - stripe[..., None] * np.array([0, .83, .85])))
 
 
 def ribs():
@@ -106,9 +118,28 @@ def city():
     save("cidade_plate", tint(a, np.select([ridge < 3, ridge < 5], [1.46, .91 - (u + v) * .13], 1)))
 
 
+def airport():
+    # Baggage belt slats and aluminium louvres follow the moving or folded geometry.
+    belt = plain(S, S, (49, 52, 54), .32, .19)
+    groove = np.select([y % 16 == 0, y % 16 == 1, y % 16 == 15], [.21, 1.54, .6], 1)
+    save("aero_belt", tint(belt, groove * (.88 + .15 * (x % 4 != 0))))
+    louvre = plain(S, S, (120, 131, 132), .26, .09)
+    blade = np.array([.23, .34, .47, .73, .84, .96, 1, 1.32])
+    save("aero_louvre", tint(louvre, blade[y % 8]))
+
+    # Red and white paint for the sides of airfield structures.
+    enamel = plain(S, S, (216, 211, 196), .24, .15)
+    red = (x // 32 + y // 32) % 2 == 0
+    enamel[red] *= (.84, .22, .16)
+    chip = noise(S, S, 22) + .27 * grain
+    enamel[chip > .52] = (93, 87, 78)
+    save("aero_check", tint(enamel, 1 - .23 * noise(S, 1, 24)))
+
+
 if __name__ == "__main__":
     pavement()
     ribs()
     market()
     floors()
     city()
+    airport()

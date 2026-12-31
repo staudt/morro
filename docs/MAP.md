@@ -67,6 +67,9 @@ Build stalls, shop interiors, seats and vehicles in 3D. Keep the roofs and awnin
 | Tide line | `praia_wet` on damp sand (2 m), `praia_shallows` and `praia_surf` on scenic water (3 m). Wrap boulders in `praia_granite` above and `praia_algae` below (2 m). |
 | Pier and shelters | `praia_deck` on boardwalks (1.5 m), `praia_timber` along posts (1 m), `praia_rust` on steelwork (1 m). Run `praia_sheet` ribs, `praia_canvas` stripes and `praia_thatch` fronds down roof slopes (2 m). |
 | Airport | `aero_runway` and yellow `aero_taxi` at 2 m. Use parallel 2 m strips of `aero_threshold` at runway ends. Use `aero_apron` for concrete slabs (4 m) and `aero_panel` for metal cladding (3 m). |
+| Airfield | Run `aero_center` and `aero_rubber` along the runway (2 m). Place a single row of `aero_hold` across a taxiway with solid lines facing approaching aircraft (2 m). Align `aero_limit` with the apron grid (4 m). Use `aero_infield` on dry grass (2 m). |
+| Hangars and cargo | `aero_hangar` on ribbed walls (2 m), `aero_epoxy` on workshop floors (2 m), `aero_check` on airfield structures (4 m). Wrap `aero_skin` around the cargo plane and `aero_fuel` around tanks (2 m). |
+| Terminal | `aero_terrazzo` on concourses (2 m), `aero_louvre` on ventilation panels (1 m) and `aero_belt` along baggage conveyors (1 m, slats across the belt). |
 | Container yard | `porto_blue`, `porto_red` and `porto_gold` on container sides (2.5 m, ribs vertical). Fit `porto_doors` once across the end of a blue container. |
 | Stadium | `estadio_turf` on the pitch and `estadio_track` on the running surface (2 m). Place field lines separately. |
 

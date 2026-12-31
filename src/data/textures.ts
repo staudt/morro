@@ -5,6 +5,10 @@ import type { Surface } from '../core/events';
  * and sounds. To add one: drop the PNG in the folder and put its name here. A test keeps the two in step.
  */
 const LIST: [Surface, string][] = [
+  ['concrete', 'aero_center aero_hold aero_rubber aero_limit aero_epoxy'],
+  ['metal', 'aero_hangar aero_skin aero_fuel aero_check aero_louvre aero_belt'],
+  ['tile', 'aero_terrazzo'],
+  ['dirt', 'aero_infield'],
   ['concrete', 'cidade_precast cidade_stone cidade_calcada cidade_hex cidade_guide cidade_warning cidade_acoustic'],
   ['tile', 'cidade_pastilha cidade_marble'],
   ['glass', 'cidade_spandrel'],
@@ -49,12 +53,14 @@ export const GLOSSY: Record<string, number> = {
   shopping_inlay: 0.45, praia_sea: 0.9, // Polished stone and wave crests catch the light.
   praia_wet: 0.35, praia_shallows: 0.9, praia_surf: 0.6, // Damp sand reflects less than open water.
   cidade_marble: 0.5, cidade_parquet: 0.2, // Polished lobby stone and worn varnish.
+  aero_terrazzo: 0.4, aero_epoxy: 0.2, // Terminal polish and scuffed workshop finish.
 };
 /** Ground without joints: on floors, patches of it are turned and shifted, so the picture's puddles and stains don't line up. */
 export const SCATTERED = new Set([
   'favela_wet', 'favela_cement', 'favela_concrete', 'concrete', 'asphalt', 'wet_asphalt',
   'praia_sand', 'praia_wet', 'estadio_turf', 'estadio_track',
   'centro_dirt', 'centro_gravel', 'centro_asphalt', 'centro_rain',
+  'aero_infield', 'aero_epoxy', 'aero_terrazzo',
 ]);
 /** Parts of these glow at night. */
 export const GLOWING = new Set(['favela_window_lit', 'favela_ceiling_lamp', 'ceiling_light_panel', 'favela_lamp', 'centro_metro', 'teleferico']);
