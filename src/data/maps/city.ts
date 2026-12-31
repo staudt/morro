@@ -2,7 +2,7 @@ import type { EnemyKind } from '../enemies';
 import type { ContainerKind } from '../loot';
 import type { PickupKind } from '../pickups';
 import type { Block, MapEntity, TexSet } from '../../world/mapFormat';
-import { box, find as searchable, light, panel, stairs, wallEW, wallNS, type Dir, type Hole, type Tex } from './kit';
+import { box, find as searchable, flight as stairway, light, panel, wallEW, wallNS, type Dir, type Hole, type Tex } from './kit';
 
 /** Tools for building city districts: walls with windows, towers, stairs, rubble. Shared by the downtown of the old map and by the new one. */
 
@@ -114,9 +114,12 @@ export function cityKit(G: number) {
       for (const [a, b, c, d] of minus([x0, x1, z0, z1], gone[i] ?? [])) put(box(a, b, y + tall, y + h, c, d, { all: 'concrete', top, bottom: 'favela_ceiling' }));
     });
   }
-  const inner = { all: 'favela_concrete', top: 'favela_cement', pz: 'favela_riser' };
-  /** A flight up one storey. (x, z) is the middle of its footprint. */
-  const flight = (up: Dir, x: number, y: number, z: number, h: number, w = 1.5) => put(stairs(up, x, z, w, h, inner, y));
+  /** A flight up one storey with a lamp over its foot. (x, z) is the middle of its footprint. */
+  function flight(up: Dir, x: number, y: number, z: number, h: number, w = 1.5) {
+    put(...stairway(up, x, z, w, h, y));
+    const [dx, dz] = { n: [0, 1], s: [0, -1], e: [-1, 0], w: [1, 0] }[up], off = h / 2 + 0.6;
+    bulb(x + dx * off, y, z + dz * off, h, 8);
+  }
   /** Hole in the ceiling above such a flight. */
   const well = (up: Dir, x: number, z: number, h: number, w = 1.5): Rect => (up === 'n' || up === 's' ? [x - w / 2, x + w / 2, z - h / 2, z + h / 2] : [x - h / 2, x + h / 2, z - w / 2, z + w / 2]);
   /** A ceiling lamp that still works. */

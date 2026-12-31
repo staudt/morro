@@ -3,6 +3,7 @@ import type { HumanKind } from '../data/enemies';
 import { HUMAN_GEAR, HUMAN_GUNS, HUMANS as H, type HumanGun, type HumanGunDef } from '../data/humans';
 import { Enemy, type Horde } from './enemy';
 import { Aim, friendAhead, shoot } from './enemyShot';
+import { newItem } from './inventory';
 import type { SimContext } from './types';
 
 /** Somebody with a gun: aims, fires a few shots, moves, does it again. Subclasses decide when to fight at all. */
@@ -31,7 +32,7 @@ export abstract class Human extends Enemy {
       let roll = rng.next() * guns.reduce((sum, [, w]) => sum + w, 0);
       this.dress = { gun: (guns.find(([, w]) => (roll -= w) < 0) ?? guns[0])[0], look: rng.int(0, gear.looks! - 1) };
     }
-    if (rng.chance(gear.chance)) this.carried.push(rng.pick(gear.finds));
+    if (rng.chance(gear.chance)) this.carried.push(newItem(rng.pick(gear.finds)));
   }
 
   protected get gun(): HumanGunDef { return HUMAN_GUNS[this.dress!.gun]; }

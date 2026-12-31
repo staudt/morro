@@ -1,7 +1,9 @@
 import { wrapAngle, type Vec3 } from '../core/math';
-import { CONTAINERS, LOOT, type ContainerKind, type LootId } from '../data/loot';
+import { INVENTORY } from '../data/items';
+import { CONTAINERS, type ContainerKind, type LootId } from '../data/loot';
 import { RAID } from '../data/raid';
 import type { MapEntity, V3 } from '../world/mapFormat';
+import { newItem, type Item } from './inventory';
 import type { Sim } from './sim';
 
 export interface Container {
@@ -10,9 +12,21 @@ export interface Container {
   readonly pos: Vec3;
   /** Which way its front faces. */
   readonly yaw: number;
-  readonly finds: LootId[];
+  readonly items: (Item | null)[];
+  /** Something for the player's own needs is in there as well, decided when it is opened. */
   supplies: boolean;
-  searched: boolean;
+  /** The player has searched it, so it opens at once. */
+  opened: boolean;
+  /** Nothing is left in it. */
+  readonly searched: boolean;
+}
+
+/** Takes everything out, as Scavengers do. */
+export function emptyOut(c: Container): Item[] {
+  const all = c.items.filter((it) => it !== null);
+  c.items.fill(null);
+  c.supplies = false;
+  return all;
 }
 
 export interface Exit {
@@ -21,16 +35,15 @@ export interface Exit {
   readonly size: V3;
 }
 
-/** One trip into a district: searching, the backpack, the alarm and the way out. Off on maps without an exit. */
+/** One trip into a district: searching, the alarm and the way out. Off on maps without an exit. */
 export class Raid {
   /** 'out': got away. A dead player leaves it 'on'. */
   state: 'off' | 'on' | 'out' = 'off';
   readonly containers: Container[] = [];
   readonly exits: Exit[] = [];
-  readonly backpack: LootId[] = [];
   /** Seconds since the raid began. */
   time = 0;
-  /** The container within reach that can still be searched, and how far the search is, 0..1. */
+  /** The container within reach that still holds something, and how far the search is, 0..1. */
   near: Container | null = null;
   searching = 0;
   /** The exit the player stands in, the one that has been called, and the seconds until it opens. */
@@ -49,37 +62,30 @@ export class Raid {
     for (const e of entities) {
       if (e.type === 'container') {
         this.containers.push({
-          kind: e.kind, pos: { x: e.at[0], y: e.at[1], z: e.at[2] }, yaw: ((e.yaw ?? 0) * Math.PI) / 180, finds: [], supplies: false, searched: false,
+          kind: e.kind, pos: { x: e.at[0], y: e.at[1], z: e.at[2] }, yaw: ((e.yaw ?? 0) * Math.PI) / 180, items: Array(INVENTORY.box).fill(null), supplies: false, opened: false,
+          get searched() { return !this.supplies && this.items.every((it: Item | null) => !it); },
         });
       }
       if (e.type === 'extraction') this.exits.push({ name: e.name, pos: { x: e.at[0], y: e.at[1], z: e.at[2] }, size: e.size });
     }
   }
 
-  /** What the backpack is worth. */
-  get worth() {
-    let sum = 0;
-    for (const id of this.backpack) sum += LOOT[id].value;
-    return sum;
-  }
-
   /** A fresh raid with new finds. */
   restart() {
     this.state = this.exits.length ? 'on' : 'off';
-    this.backpack.length = 0;
     this.time = this.searching = this.left = this.alarm = this.raised = this.sent = 0;
     this.near = this.at = this.called = null;
     const { rng } = this.sim;
     for (const c of this.containers) {
       const def = CONTAINERS[c.kind];
-      c.searched = false;
+      c.opened = false;
       c.supplies = rng.chance(def.supplies);
-      c.finds.length = 0;
+      c.items.fill(null);
       const odds = Object.entries(def.odds) as [LootId, number][];
       const total = odds.reduce((sum, [, w]) => sum + w, 0);
-      for (let n = rng.int(def.finds[0], def.finds[1]); n > 0; n--) {
+      for (let i = rng.int(def.finds[0], def.finds[1]) - 1; i >= 0; i--) {
         let roll = rng.next() * total;
-        c.finds.push((odds.find(([, w]) => (roll -= w) < 0) ?? odds[0])[0]);
+        c.items[i] = newItem((odds.find(([, w]) => (roll -= w) < 0) ?? odds[0])[0]);
       }
     }
   }
@@ -101,12 +107,17 @@ export class Raid {
     const { sim } = this;
     const { player, input } = sim;
     const S = RAID.search;
+    // Something on the ground comes first, unless there is no room for it.
+    if (sim.inventory.usedKey || (sim.inventory.target && sim.inventory.fits)) {
+      this.near = null;
+      this.searching = 0;
+      return;
+    }
     let near: Container | null = null, best = S.reach;
     for (const c of this.containers) {
-      if (c.searched) continue;
       const x = c.pos.x - player.pos.x, z = c.pos.z - player.pos.z;
       const dist = Math.hypot(x, z);
-      if (dist > best || Math.abs(c.pos.y - player.pos.y) > S.height) continue;
+      if (dist > best || Math.abs(c.pos.y - player.pos.y) > S.height || c.searched) continue;
       // Only from the front, which also rules out the other side of the wall behind it.
       if (x * Math.sin(c.yaw) + z * Math.cos(c.yaw) <= 0) continue;
       if (Math.abs(wrapAngle(Math.atan2(-x, -z) - player.yaw)) > S.look) continue;
@@ -115,7 +126,8 @@ export class Raid {
     }
     if (near !== this.near || !input.use || input.fire) this.searching = this.noiseIn = 0;
     this.near = near;
-    if (!near || !input.use || input.fire) return;
+    if (near?.opened && sim.pressed('use')) return this.openUp(near);
+    if (!near || near.opened || !input.use || input.fire) return;
     const def = CONTAINERS[near.kind];
     if ((this.noiseIn -= dt) <= 0) {
       this.noiseIn += S.every;
@@ -125,27 +137,18 @@ export class Raid {
     this.searching += dt / def.time;
     if (this.searching < 1) return;
     this.searching = 0;
-    near.searched = true;
-    this.near = null;
-    for (const id of near.finds) this.take(id);
-    if (near.supplies) {
-      const { x, y, z } = near.pos;
-      sim.pickups.leave({ x: x - Math.sin(near.yaw) * 0.8, y: y + 0.9, z: z - Math.cos(near.yaw) * 0.8 });
-    }
+    this.openUp(near);
   }
 
-  /** Into the backpack. When it is full the cheapest thing stays behind, which may be the new one. */
-  take(id: LootId) {
-    const { backpack, sim } = this;
-    let left: LootId | null = null;
-    backpack.push(id);
-    if (backpack.length > RAID.slots) {
-      let worst = backpack.length - 1;
-      for (let i = 0; i < backpack.length; i++) if (LOOT[backpack[i]].value < LOOT[backpack[worst]].value) worst = i;
-      left = backpack.splice(worst, 1)[0];
+  /** Shows what is inside. Supplies are chosen now, by what the player lacks. */
+  private openUp(c: Container) {
+    if (c.supplies) {
+      c.supplies = false;
+      c.items[c.items.indexOf(null)] = this.sim.pickups.roll();
     }
-    sim.emit({ type: 'loot', item: id, left });
-    if (left !== id) sim.emit({ type: 'sound', name: 'loot' });
+    c.opened = true;
+    this.near = null;
+    this.sim.inventory.look(c);
   }
 
   private leave(dt: number) {
@@ -157,7 +160,7 @@ export class Raid {
       const [w, h, d] = e.size;
       if (Math.abs(pos.x - e.pos.x) < w / 2 && Math.abs(pos.z - e.pos.z) < d / 2 && pos.y > e.pos.y - 0.5 && pos.y < e.pos.y + h) this.at = e;
     }
-    if (this.at && this.at !== this.called && !this.near && sim.pressed('use')) {
+    if (this.at && this.at !== this.called && !this.near && !sim.inventory.usedKey && sim.pressed('use')) {
       this.called = this.at;
       this.left = E.time;
       this.hornIn = this.sent = 0;

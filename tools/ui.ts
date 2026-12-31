@@ -52,6 +52,7 @@ const state = {
   bagSize: 8,
   worth: 640,
   alarm: num('alarm', 0.4),
+  looting: false,
   prompt: 'HOLD F: SEARCH DRAWERS',
   doing: 0.4,
   exits: [{ name: 'Kombi', x: 300, y: 200, far: 63, shown: true }],

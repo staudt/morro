@@ -42,7 +42,11 @@ edits them live and copies the changes as text.
 - **The final map starts at the beach**, inspired by Rio: sea, promenade, avenue, city. It grows north from there and replaces Morro do Sereno, which stays for testing.
 - **Day and night:** each raid is one or the other, at random, and stays that way until it ends.
 - The sea can be waded to about the waist, slower and slower, and no farther.
-- Later: a dive.
+- **Looting works as in Call of Duty's DMZ:** Tab opens the backpack, a searched container opens beside it, and things are dragged, clicked or dropped with
+  the right mouse button. Money, ammo and armour are collected without asking, and are always seen on their way. Everything else on the ground takes F.
+- **Two guns and a blade.** A raid begins with the revolver, 18 rounds in all, and the marksman rifle, which is there for testing. Later the player chooses from the stash.
+- **The same things share a slot:** 4 coffees, 2 medkits. A container fills up a started slot without asking.
+- Later: a dive. Vests that hold plates, and other things to wear.
 
 ## Movement
 
@@ -66,7 +70,7 @@ gun mostly stays up between shots, or at once when Shift is pressed again. A pre
 | Weapon | Against 60 HP | Role |
 |---|---|---|
 | Machete | 2 swings or 1 charged chop | Quiet, 2.5 times the damage to an enemy that hasn't noticed. Right mouse guards |
-| Revolver | 2 body, 1 head | Accurate, unlimited spare rounds |
+| Revolver | 2 body, 1 head | Accurate. Starts with three loads of 6, the one in the gun included, and carries 36 spare |
 | Shotgun | 1 shell within 7 m, 10 m aimed | Knocks down. Reloads shell by shell, firing interrupts it |
 | SMG | 5 body, 3 head | Recoil follows a fixed pattern, so it can be learned |
 | Marksman rifle | 1 body, 1 head | One headshot for anybody, exact when aimed and hopeless from the hip. A shot every 1.2 s, the bolt in between |
@@ -74,6 +78,8 @@ gun mostly stays up between shots, or at once when Shift is pressed again. A pre
 - The marksman rifle loads like a Kar98k. Empty, five rounds go in at once from a stripper clip, in 2.4 s. The last case stays in
   until that reload opens the bolt. With rounds left, or fewer than five spare, they go in one by one, and a click closes the
   bolt (0.6 s) and then fires. Working the bolt doesn't end the aim. It holds 5 and 40 spare, 20 at the start.
+- Two guns are carried, on keys 1 and 2, and the machete on 3, which can't be dropped. A gun keeps its rounds wherever it is put. Spare rounds belong to the kind of
+  gun and stay with the player.
 - V swings the machete from any gun. E kicks: little damage, always knocks light enemies down.
 - A kick shows the player's left leg, after death-grid's. The weapon drops out of view and can fire again after 0.72 s, with a
   click in between kept. It stops a reload, aiming, a machete swing and the guard. Rounds already loaded stay in, an empty gun
@@ -92,6 +98,8 @@ gun mostly stays up between shots, or at once when Shift is pressed again. A pre
 - Guarding with the machete lets 20% of a blow from the front through and staggers the attacker.
 
 ## Health
+
+A medkit restores 35, past the 50 below. It is carried in the backpack and used with 4 or by clicking it.
 
 100 HP and three plates of 50 that absorb damage first. After 5 s without damage, health returns up to 50. X inserts a
 plate in 1 s.
@@ -149,7 +157,7 @@ Tuning is in `src/data/humans.ts`.
   shots. They hold fire when a friend is in the way, and a stray bullet doesn't split a gang. They leave the possessed alone
   unless one comes within 5 m, or is after somebody within 14 m.
 - **Scavengers** walk from container to container and empty up to three each, never the safes. They are heard searching from 9 m, and an emptied
-  one has lost its light strip. A Scavenger who notices the player makes no sound. He hides out of sight, waits and creeps
+  one no longer glows when aimed at. A Scavenger who notices the player makes no sound. He hides out of sight, waits and creeps
   closer. He shoots only at an advantage: when somebody who hasn't found him comes within 16 m of his hiding place, or
   looks the other way within 30 m. The owner wanted these distances to suit the rifle. After one attack he runs to hide somewhere else.
 - **Running:** a Scavenger who is hit, or whom the player has had in view for 0.7 s, runs out of sight, away from them, and tries
@@ -174,8 +182,8 @@ Tuning is in `src/data/humans.ts`.
   closer, and hitting it gets its attention back.
 - The factions only notice each other within 45 m of the player. Otherwise they would wipe each other out before
   anybody gets there. Lever: `FOES.nearPlayer`.
-- **What they carry:** ammo for their gun, except the revolver's, and a bag with their finds. Every Scavenger has at least one, and what
-  he took from containers. 40% of the Gangsters have cash, a phone or a gold chain, half of the Militia a radio, a watch, cash or a police file, and often a plate. Bags don't vanish.
+- **What they carry:** their gun with some rounds in it, ammo for it, and their finds, all lying around the body. The Militia's guns can't be taken yet. Every Scavenger has at least one, and what
+  he took from containers. 40% of the Gangsters have cash, a phone or a gold chain, half of the Militia a radio, a watch, cash or a police file, and often a plate. Only money, ammo and plates vanish.
 
 ## Noise
 
@@ -207,14 +215,25 @@ the district, enemies and ways out below describe the old map.
 - **Enemies:** 86, 16 of them in the forest and 32 downtown, all calm: 52 possessed, 15 Gangsters in five gangs (the lane on level 3, the
   court, the boss's house, the bank and the police station) and 9 Scavengers (4 in the favela, 2 in the forest, 3 downtown), and 10 of the Militia: three in
   the first lane, three by the jeep and four on the square above the metro. They stroll around where they were placed, so a quiet corner doesn't stay quiet.
-- **Searching:** hold F in front of a container with a lit strip. It makes noise. The safes take 5 s, carry 26 m and
+- **Searching:** a container that still holds something glows while the player aims at it, from up to 14 m. Otherwise nothing marks it, as the owner wanted. Hold F in front of it. It makes noise. The safes take 5 s, carry 26 m and
   hold the best finds. Some containers also hold ammo, a plate or a medkit. Pickups in the map don't come back during a raid.
-- **Backpack:** 8 finds. When it is full a better find replaces the cheapest one, so there is no inventory screen.
+- **Stairs** inside buildings look the same everywhere: red sides, a yellow edge on every step, and in the town a lamp over the lowest one.
+- **An open container** shows its 8 slots above the loadout and the backpack. Money, ammo and plates fly to their counters one by one. The rest is taken with a click or
+  dragged. What is left stays, and F opens it again at once while it still glows. Things can also be put in. It closes with Tab, F, Esc or by walking away.
+- **Backpack:** 8 slots, for finds, medkits and guns. Tab opens it. Money has a counter of its own and takes no slot. The game goes on meanwhile: the player can walk, but not shoot.
+- **Sharing a slot:** 4 coffees, cans or batteries, 3 copper wires, medicines, phones, chains or watches, 2 medkits, tools, radios, cameras, police files, nuggets or bonds.
+  Laptops, saints, pelts, ledgers, gold bars and guns need one each. If a started slot has room, an open container fills it by itself, one flight after the other, but never with
+  what the player put in there. On the ground F is still needed. Dropping drops the whole slot. Levers: `stack` in `src/data/loot.ts`, `INVENTORY.medkits`.
+- **Prices:** every slot shows the worth of everything in it, and so does the line about something on the ground. The card also has the price of one. Guns and
+  medkits have a price too, but only money and finds count towards the haul until those can be brought home. Money, ammo, plates and the machete show none. Levers: `value` in
+  `src/data/loot.ts`, `PRICES` in `src/data/items.ts`.
+- **On the ground:** F takes what the player looks at, or what lies at their feet. With two guns a third replaces the one in hand, which stays there. In a raid
+  nothing but money, ammo and plates vanishes. Levers: `INVENTORY` in `src/data/items.ts`.
 - **Alarm:** gunshots fill it, running doesn't. Full, it brings a group that knows where the player is, larger each time.
 - **Getting out:** the Kombi on the street, the water tower on the hilltop, the jeep at the far corner of the forest or the metro under downtown. F signals, then hold out 25 s in the zone while a
   horn calls everyone within 65 m and two groups arrive. Outside the zone the clock runs backwards.
-- **The end:** getting out moves the backpack into the stash, which is saved in the browser. Dying, restarting or leaving
-  loses it. Weapons and ammo are always given back in full.
+- **The end:** getting out moves money and finds into the stash, which is saved in the browser. Guns and medkits aren't kept yet. Dying, restarting or leaving
+  loses everything. Every raid begins with the same two guns.
 
 Measured before the human factions came, with a bot that loots level 1 without fighting: 3 to 8 enemies end up in the fight when it walks, 6 to 16 when it
 sprints, 23 to 29 when it also fires a shotgun shell every 5 s.
@@ -287,8 +306,8 @@ stood on. The map's outer edges are still closed.
 
 ## Drops
 
-Kills drop SMG rounds, shells, rifle rounds, plates or medkits: 70% of the Possessed, every Sprinter and Electrician, three from a Bruiser, and always after two kills without
-one. What the player lacks is likelier. Drops vanish after 60 s. The ones placed in the arena return after 20 s.
+Kills drop rounds, only for guns the player carries, plates or medkits: 70% of the Possessed, every Sprinter and Electrician, three from a Bruiser, and always after two kills without
+one. What the player lacks is likelier. Drops vanish after 60 s. The ones placed in the arena return after 20 s, and so do the SMG and the shotgun near its start.
 
 ## Waves
 

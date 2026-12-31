@@ -1,11 +1,11 @@
 import {
-  Color, DirectionalLight, Euler, HemisphereLight, Matrix4, NearestFilter, NearestMipmapLinearFilter, Object3D, PerspectiveCamera, PointLight,
-  Quaternion, Scene, Vector3, type AnimationClip, type Bone, type Camera, type ColorRepresentation, type Interpolant, type Material, type Mesh, type Texture,
+  BufferGeometry, Color, DirectionalLight, Euler, HemisphereLight, Matrix4, NearestFilter, NearestMipmapLinearFilter, Object3D, PerspectiveCamera, PointLight,
+  MeshLambertMaterial, Quaternion, Scene, Vector3, type AnimationClip, type Bone, type Camera, type ColorRepresentation, type Interpolant, type Material, type Mesh, type SkinnedMesh, type Texture,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { WeaponId } from '../core/events';
 import { clamp, lerp, smooth } from '../core/math';
-import { AIMED_CLIPS, KICK, SLOTS, VIEW, type Pose } from '../data/weapons';
+import { AIMED_CLIPS, KICK, VIEW, WEAPON_IDS, type Pose } from '../data/weapons';
 import type { Player } from '../sim/player';
 import type { WeaponAnim, Weapons } from '../sim/weapons';
 import { Spring } from './spring';
@@ -368,7 +368,7 @@ export class Viewmodels {
       });
       return gltf;
     };
-    const guns = SLOTS.map(async (id) => {
+    const guns = WEAPON_IDS.map(async (id) => {
       const gltf = await read(id);
       const model = new Model(id, gltf.scene, gltf.animations);
       model.root.visible = false;
@@ -380,6 +380,26 @@ export class Viewmodels {
       this.scene.add(this.leg.root);
     });
     await Promise.all([...guns, kick]);
+  }
+
+  /** The weapon alone, without hands or loose rounds, for lying on the ground and for its icon. Points along -Z. */
+  still(id: WeaponId): { geometry: BufferGeometry; material: MeshLambertMaterial } {
+    let skin: SkinnedMesh | undefined;
+    this.models.get(id)!.root.traverse((o) => {
+      if ((o as SkinnedMesh).isSkinnedMesh && o.name.endsWith('_Weapon')) skin = o as SkinnedMesh;
+    });
+    const { geometry, skeleton, material } = skin!;
+    const part = skeleton.bones.map((b) => {
+      for (let o: Object3D | null = b; o; o = o.parent) if (o.name === 'weapon') return true;
+      return false;
+    });
+    const bones = geometry.attributes.skinIndex, index = geometry.index!, keep: number[] = [];
+    for (let i = 0; i < index.count; i += 3) if (part[bones.getX(index.getX(i))]) keep.push(index.getX(i), index.getX(i + 1), index.getX(i + 2));
+    const shape = new BufferGeometry();
+    for (const name of ['position', 'normal', 'uv']) shape.setAttribute(name, geometry.attributes[name]);
+    shape.setIndex(keep);
+    const { map } = material as MeshLambertMaterial;
+    return { geometry: shape, material: new MeshLambertMaterial({ map, emissive: 0xffffff, emissiveMap: map, emissiveIntensity: 0.12 }) };
   }
 
   resize(aspect: number) {

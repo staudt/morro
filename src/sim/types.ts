@@ -1,16 +1,16 @@
 import type { Vector3 } from 'three';
-import type { DamageSource, GameEvent, HitZone } from '../core/events';
+import type { DamageSource, GameEvent, HitZone, WeaponId } from '../core/events';
 import type { InputFrame } from '../core/input';
 import type { Vec3 } from '../core/math';
 import type { Rng } from '../core/rng';
 import type { EnemyKind, Faction } from '../data/enemies';
 import type { HumanGun } from '../data/humans';
-import type { LootId } from '../data/loot';
 import type { PickupKind } from '../data/pickups';
 import type { SeaDef } from '../world/mapFormat';
 import type { NavGrid } from '../world/nav';
 import type { CollisionWorld } from '../world/trace';
 import type { Undergrowth } from '../world/undergrowth';
+import type { Item } from './inventory';
 import type { Player } from './player';
 import type { Container } from './raid';
 
@@ -137,7 +137,7 @@ export interface SimContext {
   hurtPlayer(hit: PlayerHit): 'hit' | 'guarded' | 'none';
   /** Everything that can be searched on this map. */
   readonly containers?: readonly Container[];
-  /** An enemy just died: the owner decides what it drops. `ammo` and `carried`: what it had on it. */
-  enemyDied(kind: EnemyKind, pos: Vec3, ammo?: PickupKind, carried?: readonly LootId[]): void;
+  /** An enemy just died: the owner decides what it drops. The rest is what it had on it. */
+  enemyDied(kind: EnemyKind, pos: Vec3, ammo?: PickupKind, carried?: readonly Item[], gun?: WeaponId): void;
   nextAttackId(): number;
 }

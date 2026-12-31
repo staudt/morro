@@ -1,4 +1,5 @@
 /** Tuning of the human factions, on top of what they share with every enemy in enemies.ts. Metres, seconds, radians and m/s. */
+import type { WeaponId } from '../core/events';
 import type { HumanKind } from './enemies';
 import type { LootId } from './loot';
 import type { PickupKind } from './pickups';
@@ -20,6 +21,8 @@ export interface HumanGunDef {
   pitch?: number;
   /** Left behind by whoever carried it. */
   ammo?: PickupKind;
+  /** The player's version of it, which lies beside him. The Militia's guns have none. */
+  drops?: WeaponId;
   /** Comes this close before shooting at leisure, and shoots from up to `range` after having had the target in sight for a while. */
   hold: number;
   range: number;
@@ -53,17 +56,17 @@ export interface HumanGunDef {
 export const HUMAN_GUNS: Record<HumanGun, HumanGunDef> = {
   // Every 0.1 s, like the muzzle flashes in the clip.
   smg: {
-    prefix: '', clip: 'FireAuto', sound: 'smg_fire', ready: 'smg_bolt', ammo: 'smg_ammo',
+    prefix: '', clip: 'FireAuto', sound: 'smg_fire', ready: 'smg_bolt', ammo: 'smg_ammo', drops: 'smg',
     hold: 12, range: 32, shots: 6, every: 0.1, pellets: 1, damage: 6, toOthers: 13, push: 0, spread: 2 * DEG,
     aim: 0.6, commit: 0, track: 4.6, after: 0.25, rest: [1.1, 1.9], cue: 45, noise: 30, muzzle: { right: 0.07, up: 1.36, ahead: 0.7 },
   },
   shotgun: {
-    prefix: '', clip: 'FirePump', sound: 'shotgun_fire', ready: 'shotgun_pump', ammo: 'shells',
+    prefix: '', clip: 'FirePump', sound: 'shotgun_fire', ready: 'shotgun_pump', ammo: 'shells', drops: 'shotgun',
     hold: 7, range: 15, shots: 1, every: 0.9, pellets: 8, damage: 6, toOthers: 11, push: 3, spread: 4 * DEG,
     aim: 0.65, commit: 0.2, track: 5.5, after: 0.75, rest: [1.1, 1.8], cue: 50, noise: 34, muzzle: { right: 0.07, up: 1.36, ahead: 0.8 },
   },
   revolver: {
-    prefix: 'Pistol', clip: 'PistolFire', sound: 'revolver_fire', ready: 'revolver_close',
+    prefix: 'Pistol', clip: 'PistolFire', sound: 'revolver_fire', ready: 'revolver_close', ammo: 'pistol_ammo', drops: 'revolver',
     hold: 11, range: 30, shots: 2, every: 0.6, pellets: 1, damage: 17, toOthers: 32, push: 1, spread: 1.2 * DEG,
     aim: 0.65, commit: 0.15, track: 5, after: 0.3, rest: [1.2, 2], cue: 45, noise: 32, muzzle: { right: 0.03, up: 1.43, ahead: 0.68 },
   },
@@ -71,7 +74,7 @@ export const HUMAN_GUNS: Record<HumanGun, HumanGunDef> = {
   // `cue` is that long so that getting ready, heard half as far, still warns somebody he shoots from `PROWL.behind`.
   // The sounds start a little before the hand moves, since each one covers a stroke of it.
   rifle: {
-    prefix: '', clip: 'FireBolt', sound: 'rifle_fire', ready: 'rifle_close', ammo: 'rifle_ammo',
+    prefix: '', clip: 'FireBolt', sound: 'rifle_fire', ready: 'rifle_close', ammo: 'rifle_ammo', drops: 'rifle',
     hold: 16, range: 45, shots: 1, every: 1, pellets: 1, damage: 45, toOthers: 95, push: 3, spread: 0.4 * DEG,
     aim: 0.8, commit: 0.25, track: 5, after: 0.85, cues: [{ t: 0.3, sound: 'rifle_open' }, { t: 0.5, sound: 'rifle_close' }],
     rest: [1.4, 2.2], cue: 64, noise: 40, muzzle: { right: 0.15, up: 1.34, ahead: 1.06 },
@@ -95,7 +98,7 @@ export const HUMAN_GUNS: Record<HumanGun, HumanGunDef> = {
     aim: 0.8, commit: 0, track: 3.6, after: 0.4, rest: [1.8, 2.8], cue: 52, noise: 36, muzzle: { right: 0.07, up: 1.36, ahead: 0.8 },
   },
   pistol: {
-    prefix: 'Pistol', clip: 'PistolFire', sound: 'revolver_fire', ready: 'revolver_close', pitch: 1.3,
+    prefix: 'Pistol', clip: 'PistolFire', sound: 'revolver_fire', ready: 'revolver_close', pitch: 1.3, ammo: 'pistol_ammo',
     hold: 12, range: 28, shots: 3, every: 0.45, pellets: 1, damage: 10, toOthers: 20, push: 0, spread: 1.3 * DEG,
     aim: 0.55, commit: 0.1, track: 5, after: 0.3, rest: [1, 1.7], cue: 42, noise: 30, muzzle: { right: 0.03, up: 1.43, ahead: 0.62 },
   },

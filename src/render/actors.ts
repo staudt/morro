@@ -6,6 +6,7 @@ import type { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { damp, smooth } from '../core/math';
 import { FX, SHADOW_REACH } from '../data/fx';
+import { HUMAN_GUNS } from '../data/humans';
 import { ANIM_FADE, ENEMY_KINDS, type EnemyKind } from '../data/enemies';
 import { TURRET } from '../data/targets';
 import type { Sim } from '../sim/sim';
@@ -72,6 +73,9 @@ class Body {
     for (const clip of gltf.animations) this.add(clip);
   }
 
+  /** He has a gun in his hands. */
+  private armed = false;
+
   /** Bodies are reused, so an enemy appearing costs nothing. */
   follow(target: Actor) {
     this.target = target;
@@ -81,6 +85,7 @@ class Body {
     this.current = undefined;
     this.mixer.stopAllAction();
     const { dress } = target;
+    this.armed = !!dress;
     if (!dress) return;
     // Look0 to Look2 are what each of the Militia wears on top. GunSmg, GunShotgun and GunShotgunPump, GunRevolver, GunRifle and GunRifleBolt.
     const gun = `_gun${dress.gun}`;
@@ -95,8 +100,16 @@ class Body {
     this.actions.set(clip.name.slice(clip.name.indexOf('_') + 1), this.mixer.clipAction(clip));
   }
 
+  /** The gun he dropped lies beside him now. */
+  private disarm() {
+    this.armed = false;
+    if (!HUMAN_GUNS[this.target.dress!.gun].drops) return;
+    for (const p of this.parts) if (/_Gun/.test(p.name)) p.visible = false;
+  }
+
   update(dt: number) {
     const a = this.target.anim!;
+    if (this.armed && !this.target.alive) this.disarm();
     // Dummies get up again, clean.
     const hurt = this.target.alive ? 1 - this.target.hp / this.fullHp : 1;
     this.gore.value = hurt <= 0 ? 0 : damp(this.gore.value, hurt * FX.blood.gore, 9, dt);

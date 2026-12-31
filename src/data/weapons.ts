@@ -73,7 +73,7 @@ export interface WeaponDef {
   magSize: number;
   /** Most spare rounds the player can carry. -1 is unlimited. */
   reserveMax: number;
-  /** Spare rounds after a reset. */
+  /** Spare rounds at the start for whoever carries the gun. */
   reserveStart: number;
   /** 'clip': all at once into an empty gun when the spare rounds fill it, else one by one like 'shells'. */
   reload: 'none' | 'mag' | 'shells' | 'clip';
@@ -145,8 +145,9 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     sprintOut: 0.13,
     noise: 75,
     magSize: 6,
-    reserveMax: -1,
-    reserveStart: -1,
+    // Three full loads with the one in the gun.
+    reserveMax: 36,
+    reserveStart: 12,
     reload: 'mag',
     force: 3.4,
     knockdown: 0.15,
@@ -271,8 +272,8 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
 };
 
-/** Weapon order for the number keys and the wheel. */
-export const SLOTS: readonly WeaponId[] = ['machete', 'revolver', 'shotgun', 'smg', 'rifle'];
+/** Every weapon there is. */
+export const WEAPON_IDS: readonly WeaponId[] = ['machete', 'revolver', 'shotgun', 'smg', 'rifle'];
 
 /** Handling shared by all weapons. */
 export const HANDLING = {

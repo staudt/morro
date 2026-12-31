@@ -1,9 +1,11 @@
 import { availableParallelism } from 'node:os';
 import { defineConfig } from 'vitest/config';
+import { prepareMaps } from './tools/prepareMaps';
 
 export default defineConfig({
   // Relative base, so the build works under https://staudt.github.io/morro/ and anywhere else.
   base: './',
+  plugins: [prepareMaps()],
   server: { port: 5180, strictPort: true },
   build: { target: 'es2022', chunkSizeWarningLimit: 1200 },
   test: {

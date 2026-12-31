@@ -47,6 +47,19 @@ const FOOTING = 0.05;
 
 const { step } = NAV.body;
 
+/** A finished grid without the world it belongs to. */
+export interface NavData {
+  /** First column and number of columns: x0, z0, nx, nz. */
+  frame: [number, number, number, number];
+  y: Float64Array<ArrayBuffer>;
+  column: Int32Array<ArrayBuffer>;
+  open: Uint8Array<ArrayBuffer>;
+  /** As in the grid, but links are counted from their own node, 0 for none. Neighbours then look alike and compress well. */
+  link: Int32Array<ArrayBuffer>;
+  kind: Uint8Array<ArrayBuffer>;
+  cost: Uint16Array<ArrayBuffer>;
+}
+
 function bounds(s: ConvexSolid) {
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
   for (const f of s.faces) for (const p of f.points) {
@@ -99,10 +112,23 @@ export class NavGrid {
   private readonly halfWidth: number;
   private readonly height: number;
 
-  /** `body`: what has to fit. `climbs`: whether it can get onto ledges. */
-  constructor(readonly world: CollisionWorld, body: { halfWidth: number; height: number } = NAV.body, private readonly climbs = true) {
+  /** `body`: what has to fit. `climbs`: whether it can get onto ledges. `ready`: the same grid, worked out earlier. */
+  constructor(readonly world: CollisionWorld, body: { halfWidth: number; height: number } = NAV.body, private readonly climbs = true, ready?: NavData) {
     this.halfWidth = body.halfWidth;
     this.height = body.height;
+    if (ready) {
+      [this.x0, this.z0, this.nx, this.nz] = ready.frame;
+      this.columnStart = new Int32Array(this.nx * this.nz + 1);
+      this.y = ready.y;
+      this.column = ready.column;
+      this.open = ready.open;
+      this.kind = ready.kind;
+      this.cost = ready.cost;
+      this.link = ready.link.map((to, l) => (to ? (l >> 3) + to : -1));
+      this.indexColumns();
+      this.indexLinks();
+      return;
+    }
     let x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
     for (const s of world.solids) {
       if (s.collide === false) continue;
@@ -128,6 +154,11 @@ export class NavGrid {
   }
 
   get size() { return this.y.length; }
+
+  data(): NavData {
+    const { x0, z0, nx, nz, y, column, open, kind, cost } = this;
+    return { frame: [x0, z0, nx, nz], y, column, open, kind, cost, link: this.link.map((to, l) => (to < 0 ? 0 : to - (l >> 3))) };
+  }
 
   /** Feet position of a node. */
   position(node: number, out: Vec3): Vec3 {

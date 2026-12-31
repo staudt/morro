@@ -1,7 +1,7 @@
 import { v3, wrapAngle, type Vec3 } from '../core/math';
 import { BODY, CROWD, ENEMIES, SIZES, type BodySize, type EnemyKind } from '../data/enemies';
 import { NAV } from '../data/nav';
-import { FlowField, NavGrid, PointFields } from '../world/nav';
+import { FlowField, NavGrid, PointFields, type NavData } from '../world/nav';
 import { ActorGrid } from './actorGrid';
 import type { Enemy, Horde, Ways } from './enemy';
 import { Bruiser } from './enemyBruiser';
@@ -46,9 +46,9 @@ export class Enemies implements Horde {
   /** Those right around the player. */
   private readonly close: Enemy[] = [];
 
-  constructor(private readonly ctx: SimContext) {
+  constructor(private readonly ctx: SimContext, giants?: NavData) {
     const ways = (nav: NavGrid): Ways => ({ nav, field: new FlowField(nav), points: new PointFields(nav), near: new PointFields(nav, NAV.near.count, NAV.near.reach) });
-    this.ways = { man: ways(ctx.nav), giant: ways(new NavGrid(ctx.world, SIZES.giant, SIZES.giant.climbs)) };
+    this.ways = { man: ways(ctx.nav), giant: ways(new NavGrid(ctx.world, SIZES.giant, SIZES.giant.climbs, giants)) };
     this.slots = new AttackSlots(ctx);
     this.orbs = new Orbs(ctx, this.list);
   }

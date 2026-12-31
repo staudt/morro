@@ -1,5 +1,5 @@
 import {
-  BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, LinearFilter, Mesh, MeshLambertMaterial, MeshPhongMaterial, NearestFilter,
+  BufferAttribute, BufferGeometry, Color, DoubleSide, Group, LinearFilter, Mesh, MeshLambertMaterial, MeshPhongMaterial, NearestFilter,
   NearestMipmapLinearFilter, RepeatWrapping, ShaderMaterial, SphereGeometry, SRGBColorSpace, ClampToEdgeWrapping, BackSide,
   type Material, type Object3D, type Texture, type Vector3,
 } from 'three';
@@ -245,11 +245,13 @@ function cut(points: Vec3[]): Vec3[][] {
   return pieces;
 }
 
-interface Bucket {
-  position: number[];
-  normal: number[];
-  uv: number[];
-  color: number[];
+type Bucket = Record<'position' | 'normal' | 'uv' | 'light' | 'index', number[]>;
+
+/** A map ready to be drawn, but for the pictures. */
+export interface MapShape {
+  /** `normal` in 1/127, `light` in 1/255: what is left of the light in a corner. */
+  meshes: { tex: string; chunk: string; position: Float32Array; normal: Int8Array; uv: Float32Array; light: Uint8Array; index: Uint16Array | Uint32Array }[];
+  shadows: { chunk: string; position: Float32Array }[];
 }
 
 interface Piece {
@@ -320,7 +322,7 @@ const UNSEEN = new ShaderMaterial({
  * What casts the shadows of all solid faces: one mesh per chunk, whatever their textures. Lamps draw the scene six times, so
  * this saves far more draw calls than the ones it adds. Faces are whole here, as there is no shading to work out.
  */
-function shadowMeshes(faces: readonly { face: Face }[], minX: number, minZ: number, chunkSize: number): Mesh[] {
+function shadowShapes(faces: readonly { face: Face }[], minX: number, minZ: number, chunkSize: number): MapShape['shadows'] {
   const chunks = new Map<string, number[]>();
   for (const { face: { tex, points } } of faces) {
     if (CUTOUT.has(tex)) continue;
@@ -336,14 +338,7 @@ function shadowMeshes(faces: readonly { face: Face }[], minX: number, minZ: numb
       for (const p of [points[0], points[i], points[i + 1]]) position.push(p.x, p.y, p.z);
     }
   }
-  return [...chunks].map(([key, position]) => {
-    const g = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(position, 3));
-    g.computeBoundingSphere();
-    const mesh = new Mesh(g, UNSEEN);
-    mesh.name = `shadow:${key}`;
-    mesh.castShadow = true;
-    return mesh;
-  });
+  return [...chunks].map(([chunk, position]) => ({ chunk, position: Float32Array.from(position) }));
 }
 
 /** Leaves out the pieces that are behind the mist as a whole. */
@@ -354,8 +349,9 @@ export function hideFar(map: Group, eye: Vector3, sight: number) {
   }
 }
 
-export function buildMapMeshes(solids: readonly ConvexSolid[], loadTexture: Loader, opts: MapMeshOptions = {}): Group {
-  const { chunkSize = 24, minChunkTriangles = 2000, fullChunk = 260, anisotropy = 8 } = opts;
+/** The slow part, which needs neither pictures nor a browser. */
+export function shapeMap(solids: readonly ConvexSolid[], opts: MapMeshOptions = {}): MapShape {
+  const { chunkSize = 24, minChunkTriangles = 2000, fullChunk = 260 } = opts;
   const inFrontOf = occluder(solids);
   /** By direction, then by place to the centimetre. */
   const aoCache = new Map<string, Map<number, number>>();
@@ -420,8 +416,7 @@ export function buildMapMeshes(solids: readonly ConvexSolid[], loadTexture: Load
     }
   }
 
-  const group = new Group();
-  group.name = 'map';
+  const meshes: MapShape['meshes'] = [];
   let minX = Infinity;
   let minZ = Infinity;
   for (const s of solids) {
@@ -442,35 +437,91 @@ export function buildMapMeshes(solids: readonly ConvexSolid[], loadTexture: Load
     for (const piece of pieces) {
       const chunk = chunkOf(piece);
       let b = buckets.get(chunk);
-      if (!b) buckets.set(chunk, (b = { position: [], normal: [], uv: [], color: [] }));
-      for (let i = 1; i + 1 < piece.points.length; i++) {
-        for (const k of [0, i, i + 1]) {
-          const p = piece.points[k];
-          b.position.push(p.x, p.y, p.z);
-          b.normal.push(piece.plane.nx, piece.plane.ny, piece.plane.nz);
-          b.uv.push(piece.uvs[k * 2], piece.uvs[k * 2 + 1]);
-          b.color.push(piece.ao[k], piece.ao[k], piece.ao[k]);
-        }
-      }
+      if (!b) buckets.set(chunk, (b = { position: [], normal: [], uv: [], light: [], index: [] }));
+      const first = b.light.length;
+      piece.points.forEach((p, k) => {
+        b.position.push(p.x, p.y, p.z);
+        b.normal.push(Math.round(piece.plane.nx * 127), Math.round(piece.plane.ny * 127), Math.round(piece.plane.nz * 127));
+        b.uv.push(piece.uvs[k * 2], piece.uvs[k * 2 + 1]);
+        b.light.push(Math.round(piece.ao[k] * 255));
+      });
+      for (let i = 1; i + 1 < piece.points.length; i++) b.index.push(first, first + i, first + i + 1);
     }
-    const m = material(tex, pixelArt(loadTexture(tex), anisotropy), GRAPHICS.surface.full);
     for (const [chunk, b] of buckets) {
-      const g = new BufferGeometry();
-      g.setAttribute('position', new Float32BufferAttribute(b.position, 3));
-      g.setAttribute('normal', new Float32BufferAttribute(b.normal, 3));
-      g.setAttribute('uv', new Float32BufferAttribute(b.uv, 2));
-      g.setAttribute('color', new Float32BufferAttribute(b.color, 3));
-      g.computeBoundingSphere();
-      const mesh = new Mesh(g, m);
-      mesh.name = `map:${tex}:${chunk}`;
-      mesh.userData.texture = tex;
-      mesh.receiveShadow = true;
-      // Wire and leaves need their picture to cast the right shadow.
-      mesh.castShadow = CUTOUT.has(tex);
-      group.add(mesh);
+      meshes.push({
+        tex, chunk, position: Float32Array.from(b.position), normal: Int8Array.from(b.normal), uv: Float32Array.from(b.uv), light: Uint8Array.from(b.light),
+        index: b.light.length > 0xffff ? Uint32Array.from(b.index) : Uint16Array.from(b.index),
+      });
     }
   }
-  group.add(...shadowMeshes(faces, minX, minZ, chunkSize));
+  return { meshes, shadows: shadowShapes(faces, minX, minZ, chunkSize) };
+}
+
+/** Joins corners that are the same in every way: about a third is left, for the same picture. Worth the time only once, at build time. */
+export function weld(shape: MapShape): MapShape {
+  return {
+    ...shape,
+    meshes: shape.meshes.map((m) => {
+      const { position: p, normal: n, uv, light } = m, at = new Map<string, number>(), kept: number[] = [];
+      const to = Array.from(light, (l, i) => {
+        const key = [p[i * 3], p[i * 3 + 1], p[i * 3 + 2], n[i * 3], n[i * 3 + 1], n[i * 3 + 2], uv[i * 2], uv[i * 2 + 1], l].join();
+        let j = at.get(key);
+        if (j === undefined) {
+          at.set(key, (j = kept.length));
+          kept.push(i);
+        }
+        return j;
+      });
+      const pick = <T extends Float32Array | Int8Array | Uint8Array>(from: T, size: number) => {
+        const out = from.slice(0, kept.length * size) as T;
+        kept.forEach((i, j) => { for (let k = 0; k < size; k++) out[j * size + k] = from[i * size + k]; });
+        return out;
+      };
+      const index = Array.from(m.index, (i) => to[i]);
+      return {
+        ...m, position: pick(p, 3), normal: pick(n, 3), uv: pick(uv, 2), light: pick(light, 1),
+        index: kept.length > 0xffff ? Uint32Array.from(index) : Uint16Array.from(index),
+      };
+    }),
+  };
+}
+
+export function buildMapMeshes(solids: readonly ConvexSolid[], loadTexture: Loader, opts: MapMeshOptions = {}): Group {
+  return dressMap(shapeMap(solids, opts), loadTexture, opts);
+}
+
+/** Gives the shapes their pictures. */
+export function dressMap({ meshes, shadows }: MapShape, loadTexture: Loader, { anisotropy = 8 }: MapMeshOptions = {}): Group {
+  const group = new Group(), materials = new Map<string, Material>();
+  group.name = 'map';
+  for (const { tex, chunk, position, normal, uv, light, index } of meshes) {
+    let m = materials.get(tex);
+    if (!m) materials.set(tex, (m = material(tex, pixelArt(loadTexture(tex), anisotropy), GRAPHICS.surface.full)));
+    const color = new Uint8Array(light.length * 3);
+    for (let i = 0; i < light.length; i++) color[i * 3] = color[i * 3 + 1] = color[i * 3 + 2] = light[i];
+    const g = new BufferGeometry();
+    g.setAttribute('position', new BufferAttribute(position, 3));
+    g.setAttribute('normal', new BufferAttribute(normal, 3, true));
+    g.setAttribute('uv', new BufferAttribute(uv, 2));
+    g.setAttribute('color', new BufferAttribute(color, 3, true));
+    g.setIndex(new BufferAttribute(index, 1));
+    g.computeBoundingSphere();
+    const mesh = new Mesh(g, m);
+    mesh.name = `map:${tex}:${chunk}`;
+    mesh.userData.texture = tex;
+    mesh.receiveShadow = true;
+    // Wire and leaves need their picture to cast the right shadow.
+    mesh.castShadow = CUTOUT.has(tex);
+    group.add(mesh);
+  }
+  for (const { chunk, position } of shadows) {
+    const g = new BufferGeometry().setAttribute('position', new BufferAttribute(position, 3));
+    g.computeBoundingSphere();
+    const mesh = new Mesh(g, UNSEEN);
+    mesh.name = `shadow:${chunk}`;
+    mesh.castShadow = true;
+    group.add(mesh);
+  }
   for (const mesh of group.children) mesh.matrixAutoUpdate = false;
   return group;
 }

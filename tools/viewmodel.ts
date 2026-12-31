@@ -15,7 +15,7 @@ import type { GameEvent, WeaponId } from '../src/core/events';
 import { BrowserInput, emptyInput, type Button, type InputFrame } from '../src/core/input';
 import { damp, lerp, v3 } from '../src/core/math';
 import { Rng } from '../src/core/rng';
-import { SLOTS, WEAPONS } from '../src/data/weapons';
+import { WEAPONS } from '../src/data/weapons';
 import { Viewmodels } from '../src/render/viewmodel';
 import { Player } from '../src/sim/player';
 import type { Actor, Damage, Hitbox, SimContext } from '../src/sim/types';
@@ -238,11 +238,10 @@ const api = {
     api.step(seconds);
   },
   select(id: WeaponId) {
-    weapons.reset();
+    weapons.reset({ guns: id === 'machete' ? [] : [id], melee: 'machete' });
     held.clear();
     forced.aim = -1;
     input.frame.yaw = input.frame.pitch = player.recoilPitch = player.recoilYaw = 0;
-    if (id !== 'revolver') api.tap(`slot${SLOTS.indexOf(id) + 1}` as Button);
     api.step(1);
   },
   get frames() { return frames; },

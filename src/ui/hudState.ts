@@ -1,4 +1,21 @@
 import type { WeaponId } from '../core/events';
+import type { Item } from '../sim/inventory';
+
+/** What the open backpack shows. Lists are the sim's own: read only. */
+export interface BagState {
+  pack: readonly (Item | null)[];
+  /** Two guns and the blade, and which of them is in hand. */
+  arms: readonly (Item | null)[];
+  held: number;
+  /** The container being searched. */
+  box: { name: string; items: readonly (Item | null)[] } | null;
+  /** Rolls of notes. */
+  cash: number;
+  plates: number;
+  platesMax: number;
+  /** Spare rounds for a gun. */
+  ammo(gun: WeaponId): number;
+}
 
 /** Everything the HUD draws. The game fills one of these per frame; the HUD never touches the sim. */
 export interface HudState {
@@ -46,7 +63,9 @@ export interface HudState {
   worth: number;
   /** 0..1. Full brings a group. */
   alarm: number;
-  /** What the use key does here, and how far that is, 0..1. */
+  /** The backpack is open, which hides what is for aiming. */
+  looting: boolean;
+  /** What the use key does here, and how far that is, 0..1. Also outside raids. */
   prompt: string;
   doing: number;
   /** Ways out: place on screen in CSS pixels, distance in metres. */

@@ -151,7 +151,7 @@ describe('attacks', () => {
 
   test('guarding makes the attacker reel', () => {
     const g = rig();
-    g.input.slot1 = true;
+    g.input.slot3 = true;
     g.run(1);
     g.input.ads = true;
     const e = g.add('possessed', 0, -3);

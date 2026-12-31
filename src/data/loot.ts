@@ -3,27 +3,29 @@
 export interface LootDef {
   name: string;
   value: number;
+  /** How many share a slot. 1 if it isn't given: big things, and those worth the most. */
+  stack?: number;
 }
 
 export const LOOT = {
-  coffee: { name: 'Coffee', value: 15 },
-  canned_food: { name: 'Canned food', value: 20 },
-  batteries: { name: 'Batteries', value: 30 },
-  copper_wire: { name: 'Copper wire', value: 40 },
-  tools: { name: 'Tools', value: 55 },
-  medicine: { name: 'Medicine', value: 90 },
-  phone: { name: 'Phone', value: 80 },
-  radio: { name: 'Radio', value: 110 },
-  camera: { name: 'Camera', value: 130 },
+  coffee: { name: 'Coffee', value: 15, stack: 4 },
+  canned_food: { name: 'Canned food', value: 20, stack: 4 },
+  batteries: { name: 'Batteries', value: 30, stack: 4 },
+  copper_wire: { name: 'Copper wire', value: 40, stack: 3 },
+  tools: { name: 'Tools', value: 55, stack: 2 },
+  medicine: { name: 'Medicine', value: 90, stack: 3 },
+  phone: { name: 'Phone', value: 80, stack: 3 },
+  radio: { name: 'Radio', value: 110, stack: 2 },
+  camera: { name: 'Camera', value: 130, stack: 2 },
   cash: { name: 'Roll of cash', value: 140 },
-  gold_chain: { name: 'Gold chain', value: 220 },
-  watch: { name: 'Watch', value: 260 },
+  gold_chain: { name: 'Gold chain', value: 220, stack: 3 },
+  watch: { name: 'Watch', value: 260, stack: 3 },
   laptop: { name: 'Laptop', value: 300 },
   saint: { name: 'Wooden saint', value: 340 },
   pelt: { name: 'Jaguar pelt', value: 380 },
-  police_file: { name: 'Police file', value: 450 },
-  gold_nugget: { name: 'Gold nugget', value: 560 },
-  bonds: { name: 'Bearer bonds', value: 620 },
+  police_file: { name: 'Police file', value: 450, stack: 2 },
+  gold_nugget: { name: 'Gold nugget', value: 560, stack: 2 },
+  bonds: { name: 'Bearer bonds', value: 620, stack: 2 },
   ledger: { name: 'The boss\'s ledger', value: 700 },
   gold_bar: { name: 'Gold bar', value: 850 },
 } satisfies Record<string, LootDef>;

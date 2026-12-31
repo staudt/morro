@@ -1,7 +1,7 @@
 import type { Surface } from '../core/events';
 import type { EnemyKind } from '../data/enemies';
 import type { ContainerKind } from '../data/loot';
-import type { PickupKind } from '../data/pickups';
+import type { ItemId } from '../data/items';
 
 export type V3 = [number, number, number];
 
@@ -75,7 +75,7 @@ type Thing =
   /** Stands there, looking along yaw, until it notices the player. They stroll around the place while nothing is going on, or stand still with `still`. */
   | { type: 'enemy_spawn'; at: V3; yaw?: number; still?: boolean; enemy: EnemyKind }
   /** Comes back a while after being collected. */
-  | { type: 'pickup'; at: V3; item: PickupKind }
+  | { type: 'pickup'; at: V3; item: ItemId }
   /** Something to search, standing on `at` with its front towards yaw. The map draws and collides it as an ordinary block. */
   | { type: 'container'; at: V3; yaw?: number; kind: ContainerKind }
   /** Where a raid can be left: a box centred on `at`, standing on it. */

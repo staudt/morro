@@ -145,9 +145,23 @@ export const LAMPS = {
   /** Light falls off with this power of the distance. */
   decay: 1.6,
   /** The halo around a visible lamp: metres across, strength, and how fast it follows being covered, per second. */
-  halo: { size: 1.7, strength: 0.42, rate: 14,
+  halo: { size: 1.7, strength: 0.3, rate: 14,
     /** Seen up to this many metres away. */ far: 60,
     /** Beacons are this many times as large. */ beacon: 2.6 },
   /** A bracket reaches from the lamp to a wall within this distance. */
   bracket: 4,
+};
+
+/** The glow of a container that still holds something while the player aims at it from up to `range` metres, or could search it right now. */
+export const FIND = {
+  range: 14,
+  color: 0xffb04a,
+  strength: 0.3,
+  /** Metres it stands out, so that it covers every side. */
+  gap: 0.02,
+  /** How quickly it comes and goes. */
+  fade: 12,
+  /** It breathes by this share, this many times a second. */
+  breathe: 0.3,
+  rate: 1.2,
 };

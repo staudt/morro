@@ -8,6 +8,7 @@ import { MACHETE } from '../data/weapons';
 import { boxSolid } from '../world/convex';
 import type { MapEntity } from '../world/mapFormat';
 import { CollisionWorld } from '../world/trace';
+import { newItem } from './inventory';
 import { Sim } from './sim';
 
 const DT = 1 / 120;
@@ -22,6 +23,12 @@ function rig(...extra: MapEntity[]) {
     run(seconds: number) {
       for (let i = 0; i < Math.round(seconds / DT); i++) sim.step(input);
       sim.drain((e) => events.push(e));
+    },
+    tap(b: 'use' | 'slot4') {
+      input[b] = true;
+      this.run(0.05);
+      input[b] = false;
+      this.run(0.05);
     },
     of: (type: GameEvent['type']) => events.filter((e) => e.type === type),
   };
@@ -43,18 +50,25 @@ describe('pickups', () => {
     g.sim.health.spare = 0;
     g.run(PICKUPS.respawn + 0.5);
     expect(g.sim.health.spare).toBe(2);
-    g.sim.pickups.add('medkit', v3(8, 1, 0));
+    g.sim.pickups.add(newItem('plate'), v3(8, 1, 0));
     expect(g.sim.pickups.items).toHaveLength(2);
     g.run(PICKUPS.life + 0.1);
     expect(g.sim.pickups.items).toHaveLength(1);
   });
 
-  test('a medkit heals past the regeneration cap', () => {
+  test('a medkit is carried until it is used, and heals past the regeneration cap', () => {
     const g = rig();
-    g.sim.health.health = HEALTH.regenCap;
-    g.sim.pickups.add('medkit', v3(0, 1, 0));
+    g.sim.pickups.add(newItem('medkit'), v3(0, 1, -0.5));
     g.run(1);
+    expect(g.of('pickup')).toHaveLength(0);
+    g.tap('use');
+    g.tap('slot4');
+    // Nothing to heal: it is kept.
+    expect(g.sim.inventory.used).toBe(1);
+    g.sim.health.health = HEALTH.regenCap;
+    g.tap('slot4');
     expect(g.sim.health.health).toBe(HEALTH.regenCap + PICKUPS.amount.medkit);
+    expect(g.sim.inventory.used).toBe(0);
   });
 
   test('bad luck has an end', () => {
@@ -74,9 +88,9 @@ describe('pickups', () => {
 describe('guarding with the machete', () => {
   const guarding = () => {
     const g = rig();
-    g.input.slot1 = true;
+    g.input.slot3 = true;
     g.run(0.05);
-    g.input.slot1 = false;
+    g.input.slot3 = false;
     g.run(1);
     g.input.ads = true;
     g.run(0.3);

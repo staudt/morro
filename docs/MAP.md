@@ -102,7 +102,7 @@ Each round ends with a deployed build and the owner's playtest.
 | Today | Needed | With step |
 |---|---|---|
 | The forest joins the back of a favela 72 m wide (`join`, `FLANK` and `GAPS` in `mata.ts`) | A hill 180 m wide, 93 m farther north | 1 and 2 |
-| Opening the map takes 4.5 s, the budget is 1 s | Districts baked at build time, for four times the area | 1 |
+| Opening the map took 4.5 s, the budget is 1 s | Done: paths and meshes are prepared at build time | 1 |
 | A cable car has two stations and a straight line (`src/world/cableway.ts`) | A stop at the summit, with a bend | 1 |
 | All ways out are always open (`src/sim/raid.ts`) | Three or four of eight, depending on the start. The water tower after the boss | 3 |
 

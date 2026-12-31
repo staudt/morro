@@ -17,13 +17,15 @@ Combat and enemies are iterated first. The owner signed off on it, so maps and t
 | M2 World: cable car from downtown over the favela to the forest | Built, waiting for the owner's playtest |
 | M2 World: 3D block editor, baked light, doors and ladders | Not started |
 | M3 Extraction loop: loot, backpack, stash, extractions, saves | First version built, waiting for the owner's playtest |
-| M3 Extraction loop: contracts, loadouts, something to spend the stash on | Not started |
+| M3 Extraction loop: inventory after DMZ's, two guns, things on the ground | Built, waiting for the owner's playtest |
+| M3 Extraction loop: contracts, loadouts, vests, something to spend the stash on | Not started |
 | M4 Human factions: models and animations of the Scavenger and the Gangster | Done, look approved by the owner |
 | M4 Human factions: behaviour, places on the maps, sounds | First version built, waiting for the owner's playtest |
 | M4 Human factions: the Militia, squads that take cover and fight as a unit | Built, waiting for the owner's playtest |
 | Groundwork for the large map, round 1: budgets, cheaper crowds, bodies and shadows | Built, waiting for the owner's playtest |
 | Groundwork, round 2: graphics settings for slower PCs | Built, waiting for the owner's playtest |
-| Large map: districts baked at build time, then loaded in tiles | Planned again when building it starts |
+| Large map: paths and meshes prepared at build time | Done. The old map opens in 0.9 s instead of 4 to 5, the beach in 0.15 instead of 2.3 |
+| Large map: loaded in tiles | Only if the benchmark asks for it |
 | Final map: layout and faction territories, see [MAP.md](MAP.md) | Approved by the owner |
 | Final map 1: the favela becomes a hill, with the ring road, see [HILL.md](HILL.md) | Plan approved by the owner, not started. The owner chose to begin with the beach |
 | Final map 2: forest moved, town extended, gangs and Militia on their own ground | Not started. The owner wants the factions left as they are for now |
@@ -38,6 +40,34 @@ Combat and enemies are iterated first. The owner signed off on it, so maps and t
 Each round ends with a deployed build and the owner's playtest. The next one starts only after sign-off.
 
 ## Where we left off
+
+**Maps are prepared at build time,** and on the owner's request loot and stairs are easier to see: a container glows when aimed at (no other marks, the owner didn't want
+light bars), and stairs in buildings have red sides, yellow edges and lamps. Next, agreed with the owner: their playtest, then the rest of the beach, 170 m west and 130 m east.
+
+| Node, without drawing | Before | After | Download |
+|---|---|---|---|
+| Opening the beach | 2300 ms | 150 ms | 1.2 MB |
+| Opening the old map | 4500 to 5100 ms | 900 ms, 570 of it the forest | 3.0 MB, only when it is picked |
+
+A build takes about 10 s longer when every map has changed, and in development a changed map a few seconds, once.
+
+Before that:
+
+**The inventory is in,** on the owner's request, after Call of Duty's DMZ. How it behaves is under Raids in [GAMEPLAY.md](GAMEPLAY.md), how it is built under Inventory in
+[ARCHITECTURE.md](ARCHITECTURE.md). Decided without the owner, easy to change:
+- Medkits aren't collected by themselves any more: they go into the backpack and are used with 4.
+- Gangsters and Scavengers leave their gun. It is the only way to an SMG or a shotgun in a raid, so on the beach, where there are no Gangsters, there is none.
+- The owner set 4 coffees and 2 medkits to a slot. The other numbers are guesses: small things 3 or 4, larger ones 2, the biggest and most valuable 1.
+- Prices are on every slot and pickup, on the owner's request. Those of guns (R$ 250 to 700) and medkits (R$ 60) are guesses and don't count towards the haul yet.
+- Guns and medkits brought home are not kept, until the stash can be chosen from.
+- The machete can't be dropped, and keys 1 and 2 are the guns, 3 the machete.
+- Rounds for guns the player doesn't carry are no longer dropped by kills, and those on the beach became rounds for the two at the start.
+
+What it costs: a sim step as before (0.06 / 0.20 ms with 10 / 40 enemies). Twenty things on the ground add 40 draw calls (374 to 414) and nothing measurable to a frame of 4 ms.
+
+Questions for the playtest: are 8 slots right now that guns and medkits need them too but small things share one, is the revolver's ammo too scarce, and should the player be this free to walk with the menu open?
+
+Before that:
 
 **The final map has begun, from the south.** The owner decided: a new map from scratch that replaces Morro do Sereno, only the beach for now, growing north. The old map stays
 in the menu for testing. Each raid is by day or by night at random. The sea can be waded to the waist. A few possessed and one Scavenger, no Militia or gangs yet.
@@ -109,7 +139,7 @@ Then a cable car on the owner's request, from downtown over the favela to the fo
 [GAMEPLAY.md](GAMEPLAY.md). To move it change `centroStation` in `centro.ts` or `forestStation` in `mata.ts`: height, pylons and the cut through the trees follow. It adds
 about 65 draw calls and no frame time that could be measured. The sign `teleferico.png` is the script's first version.
 
-Then a marksman rifle after the Kar98k, on the owner's request: slot 5, iron sights, stripper clip and single rounds, its own
+Then a marksman rifle after the Kar98k, on the owner's request: iron sights, stripper clip and single rounds, its own
 inspection. It is described under Weapons in [GAMEPLAY.md](GAMEPLAY.md). `art/rifle/build_rifle.py` builds it, in Blender itself or through
 its MCP add-on. The sounds each gun's clips make are now data, `sounds.cues` in `weapons.ts`. Waiting for the owner's playtest.
 
@@ -125,8 +155,7 @@ Then the final map was planned with the owner: districts, ways out, who holds wh
 Choices made without the owner, all easy to change:
 - Medium sees 90 m and Low 65 m, where the mist isn't closer anyway: enemies fight from up to 65 m. Without shadows, Low is a little brighter. Levers: `PRESETS` in `graphics.ts`.
 - Calm enemies more than 140 m away stand still, except Scavengers. Levers: `sleep` and `drowsy` in `CROWD`.
-- The rifle's numbers, and that everybody has it from the start. Its rounds come from kills and lie in the practice arena, not in the raid map.
-- Key 5 is the rifle, so in the practice arena K calls the Possessed.
+- The rifle's numbers.
 - The cable car always runs, needs nothing and is safe to jump from at any height, since there is no fall damage. Levers: `CABLEWAY` in `cableway.ts`.
 - Its bell draws no enemies, and nobody else rides.
 - The invisible walls over two rows of houses had to go, so those roofs are now places to stand.
@@ -134,8 +163,7 @@ Choices made without the owner, all easy to change:
   would never bring anyone.
 - Two gangs hold the bank and the police station, although gangs were meant for the top of the hill. The spawns are in `centro.ts`.
 - The forest has no flashlight. Levers for its light and mist: `air` in `mata.ts`, `FOREST` in `flora.ts`.
-- Weapons and ammo are free every raid, and death costs only the backpack. Losing gear needs a loadout screen first.
-- The backpack swaps out the cheapest find by itself. An inventory screen is the alternative.
+- The guns at the start are free every raid. Losing gear needs a loadout screen first.
 - Both exits are always open, so the Kombi beside one of the starts is a safe way out with little to show for it.
 - Calm enemies see 24 m instead of 32, so that sound decides more than sight. Lever: `SENSES.calmRange`.
 - The stash is only a number so far. Traders or contracts would give it a purpose.

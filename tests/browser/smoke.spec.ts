@@ -12,9 +12,9 @@ test('boots, moves, shoots a target down and logs no errors', async ({ page }) =
     const before = m.drive();
     m.setInput({ moveY: 1, sprint: true });
     const moved = m.step(1);
-    m.setInput({ moveY: 0, sprint: false, slot2: true });
+    m.setInput({ moveY: 0, sprint: false, slot1: true });
     m.step(0.1);
-    m.setInput({ slot2: false });
+    m.setInput({ slot1: false });
     m.step(1);
     const alive = m.state().actors.filter((a: any) => a.kind === 'dummy');
     const at = m.state().player.pos;
@@ -88,6 +88,10 @@ test('a raid can be searched and left with what was found, without errors', asyn
     m.setInput({ use: true });
     m.step(3);
     m.setInput({ use: false });
+    // Money goes by itself, everything else takes a click.
+    m.step(1);
+    c.items.forEach((_: unknown, i: number) => m.game.sim.inventory.order({ do: 'quick', from: { at: 'box', i } }));
+    m.step(0.1);
     const [exit] = raid.exits;
     const there = () => m.teleport({ x: exit.pos.x - 3, y: exit.pos.y + 0.05, z: exit.pos.z });
     there();
@@ -96,7 +100,9 @@ test('a raid can be searched and left with what was found, without errors', asyn
     m.step(0.1);
     m.setInput({ use: false });
     for (let i = 0; i < 60 && raid.state === 'on'; i++) { there(); m.step(0.5); }
-    return raid.backpack.length;
+    const haul = m.game.sim.inventory.haul();
+    // Each kind is one line, however many there are.
+    return new Set(haul).size;
   });
   expect(found).toBeGreaterThan(0);
   await expect(page.locator('.m-menus[data-screen=out] .m-loot:visible > div')).toHaveCount(found);

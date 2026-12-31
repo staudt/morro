@@ -2,8 +2,10 @@ import type { HitZone, Surface, WeaponId } from '../core/events';
 import type { Button } from '../core/input';
 import { aimDir, approach, clamp, copy3, lerp, v3, wrapAngle, type Vec3 } from '../core/math';
 import type { SoundName } from '../data/sounds';
-import { CLIPS, HANDLING, KICK, MACHETE, QUICK_MELEE, SLOTS, WEAPONS, type WeaponDef } from '../data/weapons';
+import { INVENTORY } from '../data/items';
+import { CLIPS, HANDLING, KICK, MACHETE, QUICK_MELEE, WEAPON_IDS, WEAPONS, type WeaponDef } from '../data/weapons';
 import { newHit } from '../world/trace';
+import { newItem, type Item } from './inventory';
 import type { Actor, Hitbox, SimContext } from './types';
 
 const DEG = Math.PI / 180;
@@ -37,7 +39,9 @@ type Phase =
 
 const FIREABLE: ReadonlySet<Phase> = new Set<Phase>(['ready', 'fire', 'fireEnd', 'pump', 'inspect']);
 const RELOADS: ReadonlySet<Phase> = new Set<Phase>(['reload', 'shellStart', 'shellInsert', 'shellEnd']);
-const SLOT_KEYS = ['slot1', 'slot2', 'slot3', 'slot4', 'slot5'] as const satisfies readonly Button[];
+/** Two guns and the blade, by the keys that draw them. */
+const SLOT_KEYS = ['slot1', 'slot2', 'slot3'] as const satisfies readonly Button[];
+export const GUN_SLOTS = 2, BLADE = 2;
 
 /**
  * Distance along a ray (unit d) to a capsule, 0 when it starts inside, or -1 on a miss.
@@ -113,7 +117,11 @@ export class Weapons {
    */
   onFold: ((yaw: number, pitch: number) => void) | null = null;
 
-  private readonly mags = {} as Record<WeaponId, number>;
+  /** What is carried: two guns, either of which may be missing, and the blade, which is always there. The inventory moves things in and out. */
+  readonly slots: (Item | null)[] = [null, null, null];
+  /** The slot in hand, and what was in it. When that is gone something else has to be drawn. */
+  held = 0;
+  private hand!: Item;
   private readonly spare = {} as Record<WeaponId, number>;
   private phase: Phase = 'ready';
   /** Seconds in the phase. For swings, the clip time. */
@@ -131,9 +139,7 @@ export class Weapons {
   private sinceDry = Infinity;
   private burst = 0;
   private bloom = 0;
-  /** The shotgun or the rifle was fired and its case is still inside. Survives switching. */
-  private readonly unpumped = {} as Record<WeaponId, boolean>;
-  private next: WeaponId | null = null;
+  private next: number | null = null;
   private wasAiming = false;
   private shellsPlanned = 0;
   private shellsDone = 0;
@@ -176,7 +182,7 @@ export class Weapons {
   }
 
   get def(): WeaponDef { return WEAPONS[this.current]; }
-  get mag() { return this.mags[this.current]; }
+  get mag() { return this.hand.mag; }
   /** Spare rounds, -1 when unlimited. */
   get reserve() { return this.spare[this.current]; }
   /** Spare rounds of any weapon, -1 when unlimited. */
@@ -187,14 +193,14 @@ export class Weapons {
   /** Sprinting is allowed, but not the tactical sprint. */
   get noTacSprint() { return RELOADS.has(this.phase); }
 
-  /** Full magazines, starting reserves, revolver in hand. */
-  reset() {
-    for (const id of SLOTS) {
-      this.mags[id] = WEAPONS[id].magSize;
-      this.spare[id] = WEAPONS[id].reserveStart;
-      this.unpumped[id] = false;
-    }
-    this.current = 'revolver';
+  /** What a raid begins with: full magazines, spare rounds for the guns that are there, the first one in hand. */
+  reset({ guns, melee } = INVENTORY.start) {
+    for (const id of WEAPON_IDS) this.spare[id] = guns.includes(id) ? WEAPONS[id].reserveStart : 0;
+    for (let i = 0; i < GUN_SLOTS; i++) this.slots[i] = guns[i] ? newItem(guns[i]) : null;
+    this.slots[BLADE] = newItem(melee);
+    this.held = guns.length ? 0 : BLADE;
+    this.hand = this.slots[this.held]!;
+    this.current = this.hand.id as WeaponId;
     this.next = null;
     this.aim = this.charge = this.reloading = this.lowered = 0;
     this.cool = this.want = this.gate = this.burst = this.bloom = 0;
@@ -216,6 +222,35 @@ export class Weapons {
     return got;
   }
 
+  /** Is there a gun for these rounds in the hands or on the back? */
+  carries(id: WeaponId) { return this.slots.some((s) => s?.id === id); }
+
+  /** The inventory took away or replaced what was in hand: follow it to its new slot, or draw what there is. */
+  private refit() {
+    const moved = this.slots.indexOf(this.hand);
+    if (moved >= 0) {
+      this.held = moved;
+      return;
+    }
+    if (this.next !== null && this.slots[this.next]) this.held = this.next;
+    if (!this.slots[this.held]) this.held = this.slots.findIndex((s) => s);
+    this.endBlade();
+    this.draw(this.held, 0);
+    this.aim = this.reloading = 0;
+    this.want = 0;
+    this.wantReload = this.wasAiming = false;
+  }
+
+  /** Has the weapon of a slot come up. */
+  private draw(slot: number, at: number) {
+    this.held = slot;
+    this.hand = this.slots[slot]!;
+    this.current = this.hand.id as WeaponId;
+    this.next = null;
+    this.bloom = this.burst = 0;
+    this.enter('switchIn', 'SwitchIn', at, 0);
+  }
+
   /** Call when a guarded hit lands, to show it. */
   guardHit() {
     if (this.guarding) this.play('GuardHit', 0, 0.04);
@@ -223,6 +258,7 @@ export class Weapons {
 
   update(dt: number, ctx: SimContext) {
     const { player, input } = ctx;
+    if (this.slots[this.held] !== this.hand) this.refit();
     this.dt = dt;
     this.eye.x = player.pos.x;
     this.eye.y = player.pos.y + player.eye;
@@ -302,10 +338,7 @@ export class Weapons {
       case 'switchOut': {
         const over = this.t - this.clip('SwitchOut').seconds;
         if (over < 0) return;
-        this.current = this.next ?? this.current;
-        this.next = null;
-        this.bloom = this.burst = 0;
-        this.enter('switchIn', 'SwitchIn', over, 0);
+        this.draw(this.next !== null && this.slots[this.next] ? this.next : this.held, over);
         return;
       }
       case 'switchIn':
@@ -330,27 +363,31 @@ export class Weapons {
   /** Back to rest. A shotgun that was interrupted before its pump does it now. */
   private settle(over = 0) {
     // The rifle's bolt stays open after the last round, so its case leaves as loading starts.
-    if (this.unpumped[this.current] && this.takesClip) {
+    if (this.hand.cased && this.takesClip) {
       if (this.kicking) this.enter('ready', 'Idle', over, 0);
       else this.startReload();
-    } else if (this.unpumped[this.current]) {
+    } else if (this.hand.cased) {
       this.enter('pump', 'Pump', over, 0.08);
       this.cool = Math.max(this.cool, this.clip('Pump').seconds - over);
     } else this.enter('ready', 'Idle', over, 0);
   }
 
   private requestSwitch(ctx: SimContext) {
-    let to: WeaponId | null = null;
-    for (let i = 0; i < SLOT_KEYS.length; i++) if (ctx.pressed(SLOT_KEYS[i])) to = SLOTS[i];
+    const { slots } = this;
+    let to: number | null = null;
+    for (let i = 0; i < SLOT_KEYS.length; i++) if (ctx.pressed(SLOT_KEYS[i]) && slots[i]) to = i;
     const step = (ctx.pressed('next') ? 1 : 0) - (ctx.pressed('prev') ? 1 : 0);
-    if (step) to = SLOTS[(SLOTS.indexOf(this.next ?? this.current) + step + SLOTS.length) % SLOTS.length];
-    if (to) {
+    if (step) {
+      to = this.next ?? this.held;
+      do to = (to + step + slots.length) % slots.length; while (!slots[to]);
+    }
+    if (to !== null) {
       this.next = to;
       this.want = 0;
       this.wantReload = false;
     }
-    if (!this.next || this.phase === 'switchOut' || this.phase === 'melee') return;
-    if (this.next === this.current) {
+    if (this.next === null || this.phase === 'switchOut' || this.phase === 'melee') return;
+    if (this.next === this.held || !slots[this.next]) {
       this.next = null;
       return;
     }
@@ -432,8 +469,8 @@ export class Weapons {
   /** Throws out the spent case once the running clip gets to it. */
   private ejectCase(ctx: SimContext) {
     const at = this.clip(this.anim.clip).eject_s;
-    if (at === undefined || !this.unpumped[this.current] || this.t < at) return;
-    this.unpumped[this.current] = false;
+    if (at === undefined || !this.hand.cased || this.t < at) return;
+    this.hand.cased = false;
     ctx.emit({ type: 'casing', weapon: this.current });
   }
 
@@ -480,7 +517,7 @@ export class Weapons {
 
   private load(n: number) {
     const id = this.current;
-    this.mags[id] += n;
+    this.hand.mag += n;
     if (this.spare[id] >= 0) this.spare[id] -= n;
   }
 
@@ -516,13 +553,13 @@ export class Weapons {
     this.want = 0;
     if (this.sinceShot > def.recoil.reset) this.burst = 0;
     this.spread = this.currentSpread(ctx);
-    this.mags[id]--;
+    this.hand.mag--;
     this.shots++;
     this.runAsked = false;
 
     if (chained) this.t = over;
     else this.enter('fire', 'Fire', over, 0.03);
-    if (CLIPS[id].Pump) this.unpumped[id] = true;
+    if (CLIPS[id].Pump) this.hand.cased = true;
 
     aimDir(player.yaw, player.pitch, this.dir);
     this.wounds.length = 0;

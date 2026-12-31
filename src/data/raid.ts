@@ -1,10 +1,7 @@
 import type { EnemyKind } from './enemies';
 
-/** The rules of a raid: go in, search, get out alive with what fits in the backpack. */
+/** The rules of a raid: go in, search, get out alive with what fits in the backpack, see `INVENTORY` in items.ts. */
 export const RAID = {
-  /** Finds that fit in the backpack. With it full, a better find replaces the cheapest one. */
-  slots: 8,
-
   search: {
     /** Distance to the middle of a container, height difference, and how far off centre the player may look (radians). */
     reach: 2,

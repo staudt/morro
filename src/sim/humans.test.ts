@@ -98,15 +98,14 @@ describe('Scavenger', () => {
     const g = rig([], 3, drawer);
     g.sim.player.spawn(v3(18, 0, 18), Math.PI);
     const e = g.add('scavenger', -14, -14, { yaw: 0, roams: true }), [box] = g.sim.raid.containers;
-    const { finds } = box;
+    const held = box.items.filter((it) => it);
     expect(g.run(90, () => e.anim.clip === 'Loot')).toBe(true);
     expect(g.run(20, () => box.searched)).toBe(true);
-    expect(e.carried.slice(-finds.length)).toEqual(finds);
+    expect(e.carried.slice(-held.length)).toEqual(held);
     e.hurt({ amount: 500, zone: 'body', source: 'smg', pos: v3(), dir: v3(0, 0, 1), force: 0, attackId: 1 });
-    const bag = g.sim.pickups.items.find((i) => i.kind === 'bag')!;
-    g.sim.player.spawn(bag.pos, 0);
-    g.run(1);
-    expect(g.sim.raid.backpack).toEqual([...e.carried]);
+    const lying = g.sim.pickups.items.map((i) => i.item);
+    expect(lying).toEqual(expect.arrayContaining([...e.carried]));
+    expect(lying.some((it) => it.id === 'rifle')).toBe(true);
   });
 
   test('hides without a sound and only shoots once somebody comes close', () => {

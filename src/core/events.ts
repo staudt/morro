@@ -1,6 +1,5 @@
 import type { Vec3 } from './math';
-import type { LootId } from '../data/loot';
-import type { PickupKind } from '../data/pickups';
+import type { ItemId } from '../data/items';
 import type { SoundName } from '../data/sounds';
 
 /** What a surface is made of: chooses impact effects and sounds. */
@@ -35,10 +34,15 @@ export type GameEvent =
   | { type: 'hit'; actorId: number; zone: HitZone; damage: number; killed: boolean; source: DamageSource }
   | { type: 'hurt'; damage: number; from: Vec3 | null; plate: boolean; plateBroke: boolean; health: number }
   | { type: 'died' }
-  /** The player collected something. amount: how much of it they could use. */
-  | { type: 'pickup'; kind: PickupKind; amount: number }
-  /** Something found in a container. left: what stayed behind because the backpack was full. */
-  | { type: 'loot'; item: LootId; left: LootId | null }
+  /**
+   * The player got something. amount: how much of it they could use. pickup: which one on the ground it was.
+   * cell: the slot of the open container it came out of by itself. to: the slot of the backpack it went to, if it has no counter.
+   */
+  | { type: 'pickup'; item: ItemId; amount: number; pickup?: number; cell?: number; to?: number }
+  /** A medkit was used. amount: health points. */
+  | { type: 'healed'; amount: number }
+  /** There was no slot left for something. */
+  | { type: 'full' }
   /** The way out was called, or given up. The alarm brought a group. The player got away. */
   | { type: 'raid'; state: 'called' | 'missed' | 'alarm' | 'out' }
   /** An enemy who didn't know about the player heard them. */

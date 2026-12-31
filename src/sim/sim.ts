@@ -1,20 +1,20 @@
-import type { GameEvent } from '../core/events';
+import type { GameEvent, WeaponId } from '../core/events';
 import { BUTTONS, emptyInput, type InputFrame } from '../core/input';
 import { copy3, wrapAngle, type Vec3 } from '../core/math';
 import { Rng } from '../core/rng';
 import type { Route } from '../world/cableway';
 import type { MapEntity, SeaDef } from '../world/mapFormat';
-import { NavGrid } from '../world/nav';
+import { NavGrid, type NavData } from '../world/nav';
 import type { CollisionWorld } from '../world/trace';
 import type { Undergrowth } from '../world/undergrowth';
 import type { EnemyKind, Faction } from '../data/enemies';
-import type { LootId } from '../data/loot';
 import type { PickupKind } from '../data/pickups';
 import { MACHETE } from '../data/weapons';
 import { Arena } from './arena';
 import { CableCars } from './cableCar';
 import { Enemies } from './enemies';
 import { Health } from './health';
+import { Inventory, newItem, type Item } from './inventory';
 import { Pickups } from './pickups';
 import { Player } from './player';
 import { Raid } from './raid';
@@ -27,6 +27,8 @@ import { Weapons } from './weapons';
 export const SIM_HZ = 120;
 /** How fast `loudness` fades, per second. Slow enough to join footsteps into one level. */
 const HEARD_FADE = 2.2;
+/** What the hands can't do while they are in the backpack. */
+const HANDS = ['fire', 'ads', 'melee', 'kick', 'reload', 'inspect', 'slot1', 'slot2', 'slot3', 'slot4', 'next', 'prev'] as const;
 
 /** Owns all gameplay state. Deterministic for a given seed and input sequence. */
 export class Sim implements SimContext {
@@ -38,6 +40,7 @@ export class Sim implements SimContext {
   readonly targets: Target[] = [];
   readonly nav: NavGrid;
   readonly enemies: Enemies;
+  readonly inventory: Inventory;
   readonly pickups: Pickups;
   readonly arena: Arena;
   readonly waves: Waves;
@@ -63,10 +66,12 @@ export class Sim implements SimContext {
   /** Always begin at this one of the map's starts instead of a random one. */
   startAt: number | null = null;
 
-  constructor(readonly world: CollisionWorld, readonly entities: readonly MapEntity[], seed = 1, readonly wild?: Undergrowth, route?: Route, readonly sea?: SeaDef) {
+  constructor(readonly world: CollisionWorld, readonly entities: readonly MapEntity[], seed = 1, readonly wild?: Undergrowth, route?: Route, readonly sea?: SeaDef,
+    ready?: { man: NavData; giant: NavData }) {
     this.rng = new Rng(seed);
-    this.nav = new NavGrid(world);
-    this.enemies = new Enemies(this);
+    this.nav = new NavGrid(world, undefined, undefined, ready?.man);
+    this.enemies = new Enemies(this, ready?.giant);
+    this.inventory = new Inventory(this);
     this.pickups = new Pickups(this);
     this.arena = new Arena(this);
     this.waves = new Waves(this);
@@ -75,7 +80,7 @@ export class Sim implements SimContext {
     this.start = this.starts[0];
     for (const e of entities) {
       if (e.type === 'target') this.targets.push(new Target(this.nextId++, e.kind, xyz(e.at), rad(e.yaw), e.travel));
-      if (e.type === 'pickup') this.pickups.add(e.item, xyz(e.at), true);
+      if (e.type === 'pickup') this.pickups.add(newItem(e.item), xyz(e.at), true);
       if (e.type === 'turret') this.turrets.push(new Turret(e));
     }
     this.actors.push(...this.targets);
@@ -90,6 +95,7 @@ export class Sim implements SimContext {
     this.respawn();
     this.waves.stop();
     this.enemies.clear();
+    this.inventory.reset();
     this.pickups.reset();
     this.raid.restart();
     this.cars?.restart();
@@ -131,6 +137,7 @@ export class Sim implements SimContext {
       f.moveX = f.moveY = 0;
       for (const b of BUTTONS) f[b] = false;
     }
+    if (this.inventory.open) for (const b of HANDS) f[b] = false;
     const heard = this.noises;
     this.noises = this.pending;
     this.pending = heard;
@@ -150,6 +157,7 @@ export class Sim implements SimContext {
     this.enemies.update(dt);
     this.waves.update(dt);
     this.pickups.update(dt);
+    this.inventory.update(dt);
     this.raid.update(dt);
     // The practice turret keeps out of real fights.
     if (this.waves.state === 'off') for (const t of this.turrets) t.update(dt, this);
@@ -197,9 +205,9 @@ export class Sim implements SimContext {
 
   get containers() { return this.raid.containers; }
 
-  enemyDied(kind: EnemyKind, pos: Vec3, ammo?: PickupKind, carried: readonly LootId[] = []) {
-    this.pickups.drop(kind, pos, ammo);
-    if (carried.length && this.raid.state === 'on') this.pickups.leaveBag(pos, carried);
+  enemyDied(kind: EnemyKind, pos: Vec3, ammo?: PickupKind, carried: readonly Item[] = [], gun?: WeaponId) {
+    // Finds are worth nothing outside a raid.
+    this.pickups.drop(kind, pos, ammo, this.raid.state === 'on' ? carried : [], gun);
   }
 
   /** Hands over everything that happened since the last call. */

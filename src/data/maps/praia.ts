@@ -1,6 +1,6 @@
 import type { Block, MapDef, MapEntity, PalmDef, SeaDef, TexSet } from '../../world/mapFormat';
 import { cityKit, type Range, type Rect } from './city';
-import { box, crate, light, stairs, wallEW, wallNS, woodCrate, type Tex } from './kit';
+import { box, crate, flight as stairway, light, stairs, wallEW, wallNS, woodCrate, type Tex } from './kit';
 
 /**
  * Praia: the beach along the southern edge of the city, after Copacabana. x east, y up, z south. The finished one runs from x -280 to
@@ -278,7 +278,7 @@ function post(x: number) {
     wallEW(x - 2.25, x + 2.25, z0, SAND, h - 0.25, [[x - 1, x + 0.5, 0, 2.25]], 'centro_render', 'favela_cream'), wallEW(x - 2.25, x + 2.25, z1 - 0.25, SAND, h - 0.25, [[x - 1.25, x + 1.25, 1, 2.25]], 'favela_cream', 'cidade_azulejo'),
     wallNS(z0, z1, x - 2.5, SAND, h - 0.25, [], 'cidade_azulejo', 'favela_cream'), wallNS(z0, z1, x + 2.25, SAND, h - 0.25, [], 'favela_cream', 'cidade_azulejo'),
     box(x - 2.75, x + 2.75, top - 0.25, top, z0 - 0.25, z1 + 0.25, { all: 'centro_limewash', top: 'praia_deck' }, { texScale: 1.5 }),
-    stairs('n', x + 3.5, z1 - 1.25, 1.5, h, { all: 'centro_shuttering', top: 'centro_render', pz: 'favela_riser' }, SAND),
+    ...stairway('n', x + 3.5, z1 - 1.25, 1.5, h, SAND),
     box(x + 2.75, x + 4.25, top - 0.25, top, z0 - 0.25, z0 + 1.25, 'centro_render'),
     box(x - 2.75, x + 2.75, top, top + 0.9, z1, z1 + 0.25, 'centro_limewash'), box(x - 2.75, x - 2.5, top, top + 0.9, z0 - 0.25, z1, 'centro_limewash'), box(x + 2.5, x + 2.75, top, top + 0.9, z0 + 1.25, z1, 'centro_limewash'),
   );
@@ -454,11 +454,11 @@ foe('possessed', 58, S, 167, 90);
 foe('possessed', 68, S, 200, 0);
 foe('scavenger', -76, S, 134, 180);
 
-supply('smg_ammo', 50, S - 1 + 3, 174.5);
+supply('rifle_ammo', 50, S - 1 + 3, 174.5);
 supply('medkit', -31, SAND, 174.5);
-supply('shells', -74, S, 142);
+supply('pistol_ammo', -74, S, 142);
 supply('plate', 24, S + 7.5, 132);
-supply('smg_ammo', -11, S, 133.5);
+supply('pistol_ammo', -11, S, 133.5);
 supply('rifle_ammo', 30, S + 11.25, 138);
 
 entities.push(

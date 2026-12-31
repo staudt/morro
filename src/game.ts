@@ -7,8 +7,11 @@ import { FixedLoop } from './core/loop';
 import { onSettings, settings } from './core/settings';
 import { smooth, type Vec3 } from './core/math';
 import { bringHome, loadStash, saveStash, stashWorth } from './core/stash';
+import type { Prepared } from './bake/bake';
+import { prepared } from './bake/load';
 import { GRAPHICS, type Graphics } from './data/graphics';
 import { HEALTH } from './data/health';
+import { INVENTORY, isGun, priceOf } from './data/items';
 import { LOOT } from './data/loot';
 import { daylight, MAPS, type MapName } from './data/maps';
 import { RAID } from './data/raid';
@@ -21,9 +24,10 @@ import { CableCarViews } from './render/cableCar';
 import { CameraRig } from './render/cameraRig';
 import { ForestView, loadPlants, type PlantShapes } from './render/forest';
 import { Effects } from './render/fx';
-import { buildMapMeshes, buildSky, hideFar, setSurface } from './render/mapMesh';
+import { buildMapMeshes, buildSky, dressMap, hideFar, setSurface } from './render/mapMesh';
 import type { LampDef } from './render/lamps';
 import { buildPalms } from './render/palms';
+import { ItemShapes } from './render/items';
 import { PickupViews } from './render/pickups';
 import { RaidViews } from './render/raid';
 import { Stage, textureLoader } from './render/scene';
@@ -31,8 +35,10 @@ import { SeaView } from './render/sea';
 import { buildStains } from './render/stains';
 import { Viewmodels } from './render/viewmodel';
 import { Sim, SIM_HZ } from './sim/sim';
-import { Hud, TEXT } from './ui/hud';
-import type { HudState } from './ui/hudState';
+import { Bag } from './ui/bag';
+import { Hud, nameOf, TEXT } from './ui/hud';
+import type { BagState, HudState } from './ui/hudState';
+import { useIcons } from './ui/icons';
 import { Menus, type Report } from './ui/menus';
 import { compileMap, type CompiledMap } from './world/compile';
 import { CollisionWorld } from './world/trace';
@@ -66,9 +72,14 @@ export class Game {
   private fx!: Effects;
   private readonly hud: Hud;
   private readonly menus: Menus;
+  private readonly bag: Bag;
+  private readonly bagState: BagState;
+  private shapes!: ItemShapes;
   private actors!: ActorViews;
   private pickups!: PickupViews;
   private raid!: RaidViews;
+  /** Waiting for the data of a map picked in the menu. */
+  private fetching = false;
   private sky!: ReturnType<typeof buildSky>;
   /** What changes between day and night: sky and lamps. */
   private lit?: Group;
@@ -101,8 +112,10 @@ export class Game {
     this.input = new BrowserInput(canvas);
     this.stage = new Stage(canvas);
     this.hud = new Hud(ui);
+    this.bag = new Bag(ui, (o) => this.sim.inventory.order(o));
+    this.bagState = { pack: [], arms: [], held: 0, box: null, cash: 0, plates: 0, platesMax: HEALTH.spareMax, ammo: (gun) => this.sim.weapons.reserveOf(gun) };
     this.menus = new Menus(ui, {
-      play: (map) => { this.open(map); this.begin(); },
+      play: (map) => void this.play(map),
       resume: () => this.start(),
       restart: () => { this.reset(); this.begin(); },
       quit: () => { this.reset(); this.title(); },
@@ -118,10 +131,13 @@ export class Game {
       this.audio.setVolume(s.volume);
     });
     addEventListener('keydown', (e) => {
+      if (this.bag.shown && e.code === 'Escape') this.sim.inventory.close();
       if (this.input.locked && !e.repeat) this.callEnemies(e.code);
     });
+    // With the mouse captured this pauses by itself, over the backpack it doesn't.
+    addEventListener('blur', () => { if (this.bag.shown && !this.driven) this.pause(); });
     addEventListener('resize', () => this.resize());
-    document.addEventListener('pointerlockchange', () => { if (!this.input.locked && !this.driven) this.pause(); });
+    document.addEventListener('pointerlockchange', () => { if (!this.input.locked && !this.driven && !this.sim.inventory.open) this.pause(); });
     document.addEventListener('visibilitychange', () => this.audio.setHidden(document.hidden));
   }
 
@@ -129,23 +145,36 @@ export class Game {
     const loader = new GLTFLoader();
     const base = import.meta.env.BASE_URL;
     [this.models, this.plants] = await Promise.all([loadModels(loader, base), loadPlants(loader, base), this.viewmodels.load(base)]);
-    this.open(this.first);
+    this.shapes = new ItemShapes(this.viewmodels);
+    useIcons(await this.shapes.icons(this.stage.renderer));
+    this.open(this.first, await prepared(this.first));
     this.listen();
     this.resize();
     this.title();
     this.loop.start();
   }
 
-  /** Builds a map from scratch, or puts the current one back to how it starts. */
-  open(name: MapName) {
+  private async play(map: MapName) {
+    if (this.fetching) return;
+    this.fetching = true;
+    const ready = map === this.map ? null : await prepared(map);
+    this.fetching = false;
+    this.open(map, ready);
+    this.begin();
+  }
+
+  /** Builds a map from scratch, or puts the current one back to how it starts. Quick with what was `prepared` for it. */
+  open(name: MapName, prepared: Prepared | null = null) {
     if (name === this.map) return this.reset();
     this.map = name;
     const { scene } = this.stage;
     const def = MAPS[name];
     const map = this.compiled = compileMap(def);
     if (map.errors.length) throw new Error(`Map ${name}: ${map.errors.join('; ')}`);
+    const ready = prepared?.solids === map.solids.length ? prepared : null;
+    if (prepared && !ready) console.warn(`The prepared data of map ${name} is out of date`);
     const world = this.world = new CollisionWorld(map.solids);
-    this.sim = new Sim(world, map.entities, this.seed, map.forest?.undergrowth, map.cableway, map.sea);
+    this.sim = new Sim(world, map.entities, this.seed, map.forest?.undergrowth, map.cableway, map.sea, ready ?? undefined);
     if (this.startAt !== null) {
       this.sim.startAt = this.startAt;
       this.sim.restart();
@@ -158,12 +187,12 @@ export class Game {
     scene.remove(this.level);
     this.level.traverse((o) => {
       // Models are shared between maps, the rest is not.
-      if ((o as Mesh).isMesh && !(o as Partial<{ isSkinnedMesh: boolean }>).isSkinnedMesh) (o as Mesh).geometry.dispose();
+      if ((o as Mesh).isMesh && !(o as Partial<{ isSkinnedMesh: boolean }>).isSkinnedMesh && !o.userData.shared) (o as Mesh).geometry.dispose();
     });
     const level = this.level = new Group();
     scene.add(level);
     this.cars = map.cableway && new CableCarViews(level, map.cableway, this.loadTexture);
-    this.walls = buildMapMeshes(map.solids, this.loadTexture);
+    this.walls = ready ? dressMap(ready.shape, this.loadTexture) : buildMapMeshes(map.solids, this.loadTexture);
     level.add(this.walls, buildStains(world, this.sim.nav).mesh);
     this.seaView = map.sea && new SeaView(map.sea, this.loadTexture);
     if (this.seaView) level.add(this.seaView.group);
@@ -176,8 +205,8 @@ export class Game {
     this.surface = 'full';
     this.applySurface();
     this.actors = new ActorViews(level, this.models, this.sim, this.loadTexture('lab_panel'));
-    this.pickups = new PickupViews(level);
-    this.raid = new RaidViews(level, this.sim.raid);
+    this.pickups = new PickupViews(level, this.shapes);
+    this.raid = new RaidViews(level, this.sim.raid, world);
     if (this.fx) this.fx.setWorld(world);
     else this.fx = new Effects(scene, world);
     this.fx.setSea(map.sea);
@@ -246,10 +275,16 @@ export class Game {
 
   /** What the end screens say. */
   private report(): Report {
-    const { raid, waves, kills } = this.sim;
+    const { raid, waves, kills, inventory } = this.sim;
     if (raid.state === 'off') return { note: waves.number ? TEXT.reached(waves.number, kills) : TEXT.deadText };
-    const items = [...raid.backpack].sort((a, b) => LOOT[b].value - LOOT[a].value).map((id): [string, string] => [LOOT[id].name, TEXT.money(LOOT[id].value)]);
-    const note = `${TEXT.raidStats(raid.time, kills)} ${raid.state === 'out' ? TEXT.brought(raid.worth) : raid.backpack.length ? TEXT.lost(raid.worth) : TEXT.lostNothing}`;
+    const all = inventory.haul().filter((id) => id !== 'cash').sort((a, b) => LOOT[b].value - LOOT[a].value);
+    const items = [...new Set(all)].map((id): [string, string] => {
+      const n = all.filter((o) => o === id).length;
+      return [LOOT[id].name + (n > 1 ? ` x${n}` : ''), TEXT.money(LOOT[id].value * n)];
+    });
+    if (inventory.cash) items.unshift([LOOT.cash.name, TEXT.money(inventory.cash * LOOT.cash.value)]);
+    const { worth } = inventory;
+    const note = `${TEXT.raidStats(raid.time, kills)} ${raid.state === 'out' ? TEXT.brought(worth) : worth ? TEXT.lost(worth) : TEXT.lostNothing}`;
     return { note, items };
   }
 
@@ -272,7 +307,8 @@ export class Game {
 
   start() {
     this.audio.unlock();
-    if (!this.driven) void this.input.lock();
+    // The browser may refuse, for one when the map took long to arrive after the click.
+    if (!this.driven) void this.input.lock().then((locked) => { if (!locked && this.playing) this.pause(); });
     this.playing = true;
     this.menus.show(null);
     this.hud.setVisible(true);
@@ -281,6 +317,7 @@ export class Game {
   private pause() {
     if (!this.playing) return;
     this.playing = false;
+    this.sim.inventory.close();
     this.input.clear();
     const { health, raid } = this.sim;
     if (raid.state === 'out') this.menus.show('out', this.report());
@@ -300,6 +337,21 @@ export class Game {
     this.sim.step(this.driven ? this.input.frame : this.input.poll(1 / SIM_HZ));
   }
 
+  /** The backpack needs a mouse cursor, the game has to capture it. */
+  private showBag() {
+    const { open } = this.sim.inventory;
+    if (open === this.bag.shown) return;
+    this.bag.show(open);
+    this.input.cursor = open;
+    this.input.releaseMouse();
+    if (this.driven) return;
+    if (open) document.exitPointerLock();
+    else if (this.playing && this.sim.health.alive) {
+      // The browser may refuse. Then a click on the pause menu does it.
+      void this.input.lock().then((locked) => { if (!locked && !this.sim.inventory.open) this.pause(); });
+    }
+  }
+
   private readonly onEvent = (e: GameEvent) => {
     const p = this.sim.player;
     if (e.type === 'sound') this.audio.play(e.name, e.pos ? { ...e, covered: this.covered(e.pos) } : e);
@@ -317,12 +369,14 @@ export class Game {
       }, 1200);
     }
     if (e.type === 'raid' && e.state === 'out') {
-      bringHome(this.stash, this.sim.raid.backpack);
+      bringHome(this.stash, this.sim.inventory.haul());
       this.save();
       if (!this.driven) document.exitPointerLock();
       this.pause();
     }
+    if (e.type === 'pickup' && e.pickup !== undefined) this.pickups.take(e.pickup);
     this.rig.handle(e);
+    this.bag.handle(e);
     this.hud.handle(e, p.pos, p.yaw);
     this.fx.handle(e, this.view);
   };
@@ -355,10 +409,11 @@ export class Game {
     view.forward.negate();
     this.viewmodels.muzzleWorld(cam, view.muzzle);
     this.viewmodels.ejectWorld(cam, view.eject);
+    this.showBag();
     sim.drain(this.onEvent);
     this.actors.update(this.playing ? dt : 0, sim, alpha, cam, this.stage.sight);
-    this.pickups.update(this.playing ? dt : 0, sim.pickups.items);
-    this.raid.update(dt);
+    this.pickups.update(this.playing ? dt : 0, sim.pickups.items, cam.position);
+    this.raid.update(dt, cam.position, view.forward);
     this.fx.drawOrbs(this.playing ? dt : 0, sim.enemies.orbs.list, alpha);
     this.fx.update(dt, cam);
     // Danger starts at the regeneration cap and peaks near zero.
@@ -422,22 +477,43 @@ export class Game {
     s.foes = waves.left;
     s.rest = waves.state === 'rest' ? waves.timer : 0;
     s.fps = Math.round(this.fps);
+    this.bagHud(s);
     this.raidHud(s);
     this.hud.update(s, dt);
   }
 
-  private raidHud(s: HudState) {
-    const { raid, player } = this.sim;
-    s.raid = raid.state === 'on';
-    if (!s.raid) return;
-    s.bag = raid.backpack.length;
-    s.bagSize = RAID.slots;
-    s.worth = raid.worth;
-    s.alarm = raid.alarm;
+  /** The open backpack, and what lies on the ground in front of the player. */
+  private bagHud(s: HudState) {
+    const { inventory: inv, weapons, health, raid } = this.sim, b = this.bagState;
+    s.looting = inv.open;
     s.doing = 0;
     s.prompt = '';
-    if (raid.near) {
-      s.prompt = TEXT.search[raid.near.kind];
+    if (inv.open) {
+      b.pack = inv.pack;
+      b.arms = weapons.slots;
+      b.held = weapons.held;
+      b.box = inv.box && { name: TEXT.container[inv.box.kind], items: inv.box.items };
+      b.cash = inv.cash;
+      b.plates = health.spare;
+      this.bag.update(b);
+    } else if (inv.target && (inv.fits || !raid.near)) {
+      const { id, n } = inv.target.item, name = nameOf(id) + (n > 1 ? ` x${n}` : ''), price = priceOf(id) * n, swap = isGun(id) ? inv.replaces() : null;
+      s.prompt = inv.fits ? TEXT.take(name, swap ? nameOf(swap.id) : '', price) : TEXT.noRoom(name, price);
+    }
+  }
+
+  private raidHud(s: HudState) {
+    const { raid, player, inventory } = this.sim;
+    s.raid = raid.state === 'on';
+    if (!s.raid) return;
+    s.bag = inventory.used;
+    s.bagSize = INVENTORY.pack;
+    s.worth = inventory.worth;
+    s.alarm = raid.alarm;
+    if (s.prompt || s.looting) {
+      // That comes first.
+    } else if (raid.near) {
+      s.prompt = raid.near.opened ? TEXT.open[raid.near.kind] : TEXT.search[raid.near.kind];
       s.doing = raid.searching;
     } else if (raid.called) {
       const inside = raid.at === raid.called;

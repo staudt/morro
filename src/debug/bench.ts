@@ -74,14 +74,14 @@ export function frameBench(game: Game) {
       const came = FIGHT.filter((kind) => sim.arena.spawn(kind, 1)).length;
       if (came < FIGHT.length) console.warn(`Only ${came} of ${FIGHT.length} enemies found a place`);
       const frames: Frame[] = [], { frame: input } = game.input;
+      sim.weapons.reset({ guns: ['smg'], melee: 'machete' });
       for (let i = 0; i < seconds / FRAME; i++) {
         input.yaw += 0.03;
         input.fire = i % 40 < 30;
         input.reload = i % 240 === 200;
-        input.slot4 = i < 5;
         frames.push(frame());
       }
-      input.fire = input.reload = input.slot4 = false;
+      input.fire = input.reload = false;
       return summary(frames);
     }),
     /** Along the way from one start to another, at the pace of a sprint. */

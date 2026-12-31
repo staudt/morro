@@ -1,5 +1,5 @@
 import type { EnemyKind } from '../enemies';
-import type { PickupKind } from '../pickups';
+import type { ItemId } from '../items';
 import type { Block, MapDef, MapEntity, TexSet, V3 } from '../../world/mapFormat';
 import { box, crate, facades, ground, light, panel, prefabs, stairs, tank, wallEW, wallNS, woodCrate } from './kit';
 
@@ -230,7 +230,7 @@ const backCourt: Block[] = [
 
 const dummy = (at: V3, yaw: number): MapEntity => ({ type: 'target', kind: 'dummy', at, yaw });
 const foe = (enemy: EnemyKind, at: V3, yaw: number): MapEntity => ({ type: 'enemy_spawn', enemy, at, yaw });
-const supply = (item: PickupKind, at: V3): MapEntity => ({ type: 'pickup', item, at });
+const supply = (item: ItemId, at: V3): MapEntity => ({ type: 'pickup', item, at });
 const plate = (at: V3, travel?: number): MapEntity => ({ type: 'target', kind: 'plate', at, yaw: 0, ...(travel ? { travel } : {}) });
 
 /** Practice turret zone in the back court: hazard stripes on the ground show where it shoots. */
@@ -255,6 +255,10 @@ const entities: MapEntity[] = [
   foe('possessed', [16, 0, 4], 0),
   foe('sprinter', [3, 4, -19], 180),
 
+  // The guns a raid doesn't start with.
+  supply('smg', [-24.7, 0, 17.5]),
+  supply('shotgun', [-24.7, 0, 16.5]),
+  supply('pistol_ammo', [-23.5, 0, 18.5]),
   supply('smg_ammo', [-23.5, 0, 17.5]),
   supply('shells', [-23.5, 0, 16.5]),
   supply('rifle_ammo', [-23.5, 0, 15.5]),

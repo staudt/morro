@@ -4,8 +4,8 @@ import { settings } from './settings';
 import { SprintToggle } from './sprintToggle';
 
 export const BUTTONS = [
-  'jump', 'sprint', 'crouch', 'fire', 'ads', 'reload', 'melee', 'kick', 'plate', 'use', 'inspect',
-  'slot1', 'slot2', 'slot3', 'slot4', 'slot5', 'next', 'prev',
+  'jump', 'sprint', 'crouch', 'fire', 'ads', 'reload', 'melee', 'kick', 'plate', 'use', 'inspect', 'bag',
+  'slot1', 'slot2', 'slot3', 'slot4', 'next', 'prev',
 ] as const;
 export type Button = (typeof BUTTONS)[number];
 
@@ -30,7 +30,7 @@ export const PITCH_LIMIT = 1.54;
 
 const KEYS: Record<string, Button> = {
   Space: 'jump', ShiftLeft: 'sprint', ControlLeft: 'crouch', KeyC: 'crouch', KeyR: 'reload', KeyV: 'melee',
-  KeyE: 'kick', KeyX: 'plate', KeyF: 'use', KeyI: 'inspect', Digit1: 'slot1', Digit2: 'slot2', Digit3: 'slot3', Digit4: 'slot4', Digit5: 'slot5',
+  KeyE: 'kick', KeyX: 'plate', KeyF: 'use', KeyI: 'inspect', Digit1: 'slot1', Digit2: 'slot2', Digit3: 'slot3', Digit4: 'slot4', Tab: 'bag',
 };
 
 /** Collects keyboard and mouse. Taps shorter than a sim step still reach the sim for one step. */
@@ -45,10 +45,12 @@ export class BrowserInput {
   aimScale = 1;
   /** The player is sprinting, set by the game: only then does a press stop the latched sprint. */
   running = false;
+  /** The mouse is a cursor over the inventory: keys still reach the player, the mouse doesn't. */
+  cursor = false;
 
   constructor(private readonly el: HTMLElement) {
     addEventListener('keydown', (e) => {
-      if (!this.locked) return;
+      if (!this.locked && !this.cursor) return;
       if (e.code !== 'Escape' && !/^F\d/.test(e.code)) e.preventDefault();
       if (e.repeat) return;
       this.down.add(e.code);
@@ -94,6 +96,14 @@ export class BrowserInput {
     else this.tapped.add(b);
   }
 
+  /** Lets go of the mouse buttons, a latched aim included. */
+  releaseMouse() {
+    for (const b of ['fire', 'ads', 'melee'] as const) {
+      this.held.delete(b);
+      this.toggled.delete(b);
+    }
+  }
+
   clear() {
     this.down.clear();
     this.held.clear();
@@ -106,13 +116,15 @@ export class BrowserInput {
     return document.pointerLockElement === this.el;
   }
 
-  /** Raw mouse input where the browser supports it, so OS acceleration doesn't affect aim. */
-  async lock() {
+  /** Raw mouse input where the browser supports it, so OS acceleration doesn't affect aim. Returns whether it worked. */
+  async lock(): Promise<boolean> {
     try {
       await (this.el.requestPointerLock as (o?: object) => Promise<void> | undefined).call(this.el, { unadjustedMovement: true });
     } catch {
-      try { await this.el.requestPointerLock(); } catch { /* the browser refuses for a moment after Escape */ }
+      // The browser refuses for a moment after Escape.
+      try { await this.el.requestPointerLock(); } catch { return false; }
     }
+    return true;
   }
 
   /** Call once per sim step. */

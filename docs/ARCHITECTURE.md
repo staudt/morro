@@ -38,6 +38,12 @@ Day and night are the same map: `daylight()` changes its sky, sun and mist, and 
 
 A wall without pictures that lets shots through is the invisible edge of a map (`isEdge`): it gives no shade and its top is no floor.
 
+**Prepared maps:** path grids and meshes are the slow part of opening a map, so `src/bake/bake.ts` works them out beforehand and `tools/prepareMaps.ts`, a Vite plugin,
+serves them. A build writes `prepared/<map>-<hash>.bin`, in development the server makes it when the page asks. It is done again only when a map's solids, the
+navigation settings or the code behind it change, otherwise it comes from `node_modules/.cache/prepared-maps`. Nothing has to be started by hand, and maps are
+written as before. `src/core/pack.ts` stores the numbers so that they compress well. Without the file, or when its number of solids doesn't match, the game works
+everything out itself. New code that the result depends on must be in `CODE` in the plugin, new settings in `SETTINGS` in `bake.ts`.
+
 `mapMesh.ts` merges faces into square chunks, which grow where there is little in them, so that open ground doesn't cost a draw
 call for every few triangles. Shadows come from meshes of their own, `shadow:*`: one per chunk for all solid faces, whatever their pictures, invisible in the
 picture itself. Only wires and other cut-outs cast their own. Chunks wholly behind the mist aren't drawn.
@@ -124,9 +130,19 @@ steps, while a field over the whole map takes 0.25 s and waits for its turn. An 
 
 ## Raids
 
-A map with an `extraction` entity is played as a raid. `src/sim/raid.ts` holds the containers, the backpack, the alarm and the
-way out. The game moves the backpack into the stash when the raid reports `out`. The save has a version number, and
+A map with an `extraction` entity is played as a raid. `src/sim/raid.ts` holds the containers, the alarm and the
+way out. The game moves what the player carries into the stash when the raid reports `out`. The save has a version number, and
 `parseStash` drops whatever it doesn't know.
+
+## Inventory
+
+- `data/items.ts` lists everything that can lie in a slot and what type it is. `isAuto` says what is collected without asking.
+- `sim/inventory.ts` holds the backpack and what is open. `Weapons.slots` holds the two guns and the blade: the inventory moves items in and out, and the weapons notice by
+  themselves that the one in hand is gone. An `Item` is one object that moves around, so a gun keeps its rounds.
+- The menu (`ui/bag.ts`) never changes anything. It sends `Order`s, which the sim carries out in its next step, and shows the slots as they are.
+- While it is open the browser's mouse cursor is free (`BrowserInput.cursor`), and `Game.showBag` captures it again afterwards. If the browser refuses, the game pauses.
+- `render/items.ts` has the shape of each item, one draw call each, and photographs them all for the menus when the game loads. A new item needs an entry in `LOOT` and
+  one in `PARTS`. Guns use their viewmodels without the hands.
 
 ## Light
 
@@ -195,7 +211,7 @@ No row, because nothing could be measured: 1,500 particles at once, 560 blood ma
 
 | Not now | Do it when |
 |---|---|
-| Opening the map in under a second: baking meshes, navigation and collision at build time | Building the large map starts |
+| Preparing the rest of a map too: compiling, mostly the old map's forest, and collision | Opening the large map is over its budget again |
 | Texture atlases, instanced buildings | The picture itself, without shadows, exceeds 700 calls |
 | Hiding what is behind walls | A dense district misses the frame budget |
 | Simpler animation far away, automatic resolution, a preset proposed on the first visit | The graphics settings aren't enough for somebody with a slower PC |

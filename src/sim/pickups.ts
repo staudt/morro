@@ -1,18 +1,17 @@
+import type { WeaponId } from '../core/events';
 import { copy3, lerp, type Vec3 } from '../core/math';
-import type { SoundName } from '../data/sounds';
 import type { EnemyKind } from '../data/enemies';
 import { HEALTH } from '../data/health';
-import type { LootId } from '../data/loot';
-import { DROP_DROUGHT, DROP_NEED, DROPS, PICKUP_KINDS, PICKUPS, type PickupKind } from '../data/pickups';
+import { INVENTORY, isAuto } from '../data/items';
+import { AMMO, DROP_DROUGHT, DROP_NEED, DROPS, PICKUP_KINDS, PICKUPS, type AmmoKind, type PickupKind } from '../data/pickups';
 import { WEAPONS } from '../data/weapons';
 import { newHit } from '../world/trace';
+import { newItem, type Item } from './inventory';
 import type { Sim } from './sim';
 
 export interface Pickup {
   readonly id: number;
-  /** 'bag': finds somebody carried. It stays until it is collected. */
-  readonly kind: PickupKind | 'bag';
-  readonly finds?: readonly LootId[];
+  item: Item;
   /** On the floor. */
   readonly pos: Vec3;
   /** Where it popped out, for the little arc to the floor. */
@@ -20,15 +19,13 @@ export interface Pickup {
   age: number;
   /** Placed in the map: comes back after a while. */
   readonly placed: boolean;
+  /** Lies there until somebody takes it. */
+  readonly stays: boolean;
   /** Seconds until a collected one is back: never, in a raid. 0: it is there. */
   away: number;
 }
 
-const SOUND: Record<PickupKind, SoundName> = {
-  smg_ammo: 'pickup_ammo', shells: 'pickup_ammo', rifle_ammo: 'pickup_ammo', plate: 'pickup_armor', medkit: 'pickup_health',
-};
-
-/** Things lying on the ground that the player collects by walking over them. */
+/** Things lying on the ground. Money, ammo and armour are collected by walking over them, the inventory takes the rest. */
 export class Pickups {
   readonly items: Pickup[] = [];
   private nextId = 1;
@@ -37,65 +34,74 @@ export class Pickups {
 
   constructor(private readonly sim: Sim) {}
 
-  add(kind: PickupKind | 'bag', at: Vec3, placed = false, finds?: readonly LootId[]) {
-    const down = { x: at.x, y: at.y - 30, z: at.z };
-    const h = this.sim.world.ray({ x: at.x, y: at.y + 0.1, z: at.z }, down, this.hit);
+  /** `from`: where it pops out, when it doesn't fall straight down. */
+  add(item: Item, at: Vec3, placed = false, from: Vec3 = at) {
+    const h = this.sim.world.ray({ x: at.x, y: at.y + 0.1, z: at.z }, { x: at.x, y: at.y - 30, z: at.z }, this.hit);
     const pos = h.hit ? copy3(h.end) : copy3(at);
-    this.items.push({ id: this.nextId++, kind, finds, pos, from: placed ? pos : copy3(at), age: 0, placed, away: 0 });
-    const drops = this.items.filter((i) => !i.placed && i.kind !== 'bag');
-    if (drops.length > PICKUPS.max) this.items.splice(this.items.indexOf(drops[0]), 1);
+    const stays = placed || (!isAuto(item.id) && this.sim.raid?.state === 'on');
+    this.items.push({ id: this.nextId++, item, pos, from: placed ? pos : copy3(from), age: 0, placed, stays, away: 0 });
+    let drops = 0, oldest = -1;
+    this.items.forEach((i, n) => {
+      if (i.stays) return;
+      drops++;
+      if (oldest < 0) oldest = n;
+    });
+    if (drops > PICKUPS.max) this.items.splice(oldest, 1);
   }
 
-  /** How much of an item the player lacks, 0..1. */
+  /** The player throws something down in front of them. */
+  toss(item: Item) {
+    const { player, world } = this.sim, from = { x: player.pos.x, y: player.pos.y + 1, z: player.pos.z };
+    const to = { x: from.x - Math.sin(player.yaw) * INVENTORY.toss, y: from.y, z: from.z - Math.cos(player.yaw) * INVENTORY.toss };
+    this.add(item, world.clear(from, to) ? to : from, false, from);
+  }
+
+  /** How much of an item the player lacks, 0..1. Rounds without a gun for them are of no use. */
   private need(kind: PickupKind): number {
     const { weapons, health } = this.sim;
-    switch (kind) {
-      case 'smg_ammo': return 1 - weapons.reserveOf('smg') / WEAPONS.smg.reserveMax;
-      case 'shells': return 1 - weapons.reserveOf('shotgun') / WEAPONS.shotgun.reserveMax;
-      case 'rifle_ammo': return 1 - weapons.reserveOf('rifle') / WEAPONS.rifle.reserveMax;
-      case 'plate': return 1 - (health.spare + health.armor / HEALTH.platePoints) / (HEALTH.spareMax + HEALTH.plateSlots);
-      case 'medkit': return 1 - health.health / HEALTH.max;
-    }
+    if (kind === 'plate') return 1 - (health.spare + health.armor / HEALTH.platePoints) / (HEALTH.spareMax + HEALTH.plateSlots);
+    if (kind === 'medkit') return 1 - health.health / HEALTH.max;
+    return 1 - weapons.reserveOf(AMMO[kind]) / WEAPONS[AMMO[kind]].reserveMax;
   }
 
-  /** Rolls what a dead enemy leaves behind. Favours what the player is short of. `ammo` it leaves for certain. */
-  drop(enemy: EnemyKind, at: Vec3, ammo?: PickupKind) {
-    const { rng } = this.sim;
-    if (ammo) this.add(ammo, { x: at.x + PICKUPS.scatter, y: at.y + 0.9, z: at.z });
+  private useless(kind: PickupKind) {
+    const { weapons, inventory } = this.sim;
+    if (!(kind in AMMO)) return false;
+    const gun = AMMO[kind as AmmoKind];
+    return !weapons.carries(gun) && !inventory.pack.some((it) => it?.id === gun);
+  }
+
+  /**
+   * What a dead enemy leaves behind, in a ring around the body: what it had on it, and something that favours what the player is short of.
+   */
+  drop(enemy: EnemyKind, at: Vec3, ammo?: PickupKind, carried: readonly Item[] = [], gun?: WeaponId) {
+    const { rng } = this.sim, all: Item[] = [...carried];
+    if (ammo) all.push(newItem(ammo));
+    if (gun) all.push({ ...newItem(gun), mag: rng.int(1, WEAPONS[gun].magSize) });
     const def = DROPS[enemy];
-    if (!rng.chance(def.chance) && this.drought < DROP_DROUGHT) {
-      this.drought++;
-      return;
-    }
-    this.drought = 0;
-    const count = def.count ?? 1;
-    for (let i = 0; i < count; i++) {
-      // Several lie in a ring, or they would hide each other.
-      const a = (i / count) * Math.PI * 2, r = count > 1 ? PICKUPS.scatter : 0;
-      this.dropOne(def.odds, { x: at.x + Math.cos(a) * r, y: at.y + 0.9, z: at.z + Math.sin(a) * r });
-    }
+    if (rng.chance(def.chance) || this.drought >= DROP_DROUGHT) {
+      this.drought = 0;
+      for (let n = def.count ?? 1; n > 0; n--) all.push(this.roll(def.odds));
+    } else this.drought++;
+    const body = { x: at.x, y: at.y + 0.9, z: at.z }, r = all.length > 1 ? PICKUPS.scatter * Math.max(1, all.length / 4) : 0;
+    all.forEach((item, i) => {
+      // Several lie in a ring, or they would hide each other, but not behind a wall.
+      const a = (i / all.length) * Math.PI * 2, spot = { x: at.x + Math.cos(a) * r, y: body.y, z: at.z + Math.sin(a) * r };
+      this.add(item, this.sim.world.clear(body, spot) ? spot : body, false, body);
+    });
   }
 
-  /** What a dead human carried. */
-  leaveBag(at: Vec3, finds: readonly LootId[]) {
-    this.add('bag', { x: at.x - PICKUPS.scatter, y: at.y + 0.9, z: at.z }, false, [...finds]);
-  }
-
-  /** Something useful from a searched container. */
-  leave(at: Vec3) {
-    this.dropOne(DROPS.possessed.odds, at);
-  }
-
-  private dropOne(chances: Record<PickupKind, number>, at: Vec3) {
+  /** Something useful, at random. */
+  roll(chances: Record<PickupKind, number> = DROPS.possessed.odds): Item {
     const { rng } = this.sim;
-    const odds = PICKUP_KINDS.map((k) => chances[k] * lerp(DROP_NEED.full, DROP_NEED.most, this.need(k)));
+    const odds = PICKUP_KINDS.map((k) => (this.useless(k) ? 0 : chances[k] * lerp(DROP_NEED.full, DROP_NEED.most, this.need(k))));
     let roll = rng.next() * odds.reduce((a, b) => a + b, 0);
     const i = odds.findIndex((o) => (roll -= o) < 0);
-    this.add(PICKUP_KINDS[Math.max(0, i)], at);
+    return newItem(i < 0 ? 'plate' : PICKUP_KINDS[i]);
   }
 
   update(dt: number) {
-    const { player, health } = this.sim;
+    const { player, health, inventory } = this.sim;
     for (let i = this.items.length - 1; i >= 0; i--) {
       const it = this.items[i];
       it.age += dt;
@@ -103,36 +109,23 @@ export class Pickups {
         it.away = Math.max(0, it.away - dt);
         continue;
       }
-      if (!it.placed && it.kind !== 'bag' && it.age > PICKUPS.life) {
+      if (!it.stays && it.age > PICKUPS.life) {
         this.items.splice(i, 1);
         continue;
       }
-      if (!health.alive || (!it.placed && it.age < PICKUPS.delay)) continue;
+      if (!isAuto(it.item.id) || !health.alive || (!it.placed && it.age < PICKUPS.delay)) continue;
       const dx = it.pos.x - player.pos.x, dz = it.pos.z - player.pos.z;
       if (dx * dx + dz * dz > PICKUPS.radius ** 2 || Math.abs(it.pos.y - player.pos.y) > PICKUPS.height) continue;
-      if (it.kind === 'bag') {
-        for (const id of it.finds!) this.sim.raid.take(id);
-        this.items.splice(i, 1);
-        continue;
-      }
-      const got = this.give(it.kind);
-      if (got <= 0) continue;
-      this.sim.emit({ type: 'sound', name: SOUND[it.kind] });
-      this.sim.emit({ type: 'pickup', kind: it.kind, amount: got });
-      if (it.placed) it.away = this.sim.raid.state === 'off' ? PICKUPS.respawn : Infinity;
-      else this.items.splice(i, 1);
+      if (inventory.collect(it.item, { pickup: it.id }) && it.item.n <= 0) this.taken(it);
     }
   }
 
-  /** Returns how much the player could use. */
-  private give(kind: PickupKind): number {
-    const { weapons, health } = this.sim;
-    const n = PICKUPS.amount[kind];
-    if (kind === 'smg_ammo') return weapons.giveAmmo('smg', n);
-    if (kind === 'shells') return weapons.giveAmmo('shotgun', n);
-    if (kind === 'rifle_ammo') return weapons.giveAmmo('rifle', n);
-    if (kind === 'plate') return health.givePlates(n);
-    return health.heal(n);
+  /** Somebody has it. One of the map's comes back outside raids. */
+  taken(it: Pickup) {
+    if (it.placed) {
+      it.item = newItem(it.item.id);
+      it.away = this.sim.raid.state === 'off' ? PICKUPS.respawn : Infinity;
+    } else this.items.splice(this.items.indexOf(it), 1);
   }
 
   /** What the map placed is back at once. */
@@ -143,8 +136,11 @@ export class Pickups {
   /** Removes drops and restocks what the map placed. */
   reset() {
     for (let i = this.items.length - 1; i >= 0; i--) {
-      if (this.items[i].placed) this.items[i].away = 0;
-      else this.items.splice(i, 1);
+      const it = this.items[i];
+      if (it.placed) {
+        it.away = 0;
+        it.item = newItem(it.item.id);
+      } else this.items.splice(i, 1);
     }
     this.drought = 0;
   }

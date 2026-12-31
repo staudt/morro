@@ -6,7 +6,6 @@ import {
   type BodySize, type EnemyDef, type EnemyKind,
 } from '../data/enemies';
 import { FOES, HUMAN_GUNS } from '../data/humans';
-import type { LootId } from '../data/loot';
 import { MOVEMENT } from '../data/movement';
 import type { FlowField, NavGrid, PointFields } from '../world/nav';
 import { EnemyBody } from './enemyBody';
@@ -18,6 +17,7 @@ import { EnemyVantage } from './enemyVantage';
 import { EnemySenses } from './enemySenses';
 import type { AttackSlots } from './enemySlots';
 import { spill, strike } from './enemyStrike';
+import type { Item } from './inventory';
 import type { Orbs } from './orbs';
 import type { Actor, ActorAnim, Damage, Dress, Hitbox, Noise, SimContext } from './types';
 
@@ -66,7 +66,7 @@ export abstract class Enemy implements Actor {
   /** What humans carry and wear. */
   dress?: Dress;
   /** Finds he has on him, for whoever kills him. */
-  readonly carried: LootId[] = [];
+  readonly carried: Item[] = [];
   alive = true;
   hp: number;
   yaw = 0;
@@ -869,7 +869,8 @@ export abstract class Enemy implements Actor {
     }
     this.say(this.def.voice.death, R.deathCue);
     this.noise(SENSES.death);
-    ctx.enemyDied(this.kind, copy3(this.pos), this.dress && HUMAN_GUNS[this.dress.gun].ammo, this.carried);
+    const gun = this.dress && HUMAN_GUNS[this.dress.gun];
+    ctx.enemyDied(this.kind, copy3(this.pos), gun?.ammo, this.carried, gun?.drops);
     if (charged) this.goOff(!d.attacker);
   }
 

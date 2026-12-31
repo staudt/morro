@@ -5,7 +5,7 @@ import type { GameEvent, HitZone, WeaponId } from '../core/events';
 import { BUTTONS, emptyInput, type InputFrame } from '../core/input';
 import { v3, type Vec3 } from '../core/math';
 import { Rng } from '../core/rng';
-import { AIMED_CLIPS, CLIPS, KICK, MACHETE, SLOTS, WEAPONS } from '../data/weapons';
+import { AIMED_CLIPS, CLIPS, KICK, MACHETE, WEAPON_IDS, WEAPONS } from '../data/weapons';
 import type { CollisionWorld, TraceHit } from '../world/trace';
 import type { Player } from './player';
 import type { Actor, Damage, Hitbox, SimContext } from './types';
@@ -103,11 +103,9 @@ function rig(weapon: WeaponId = 'smg') {
     noise() {}, noises: [], nav: null!, playerAlive: true, hurtPlayer: () => 'hit', enemyDied() {},
     nextAttackId: () => ++attacks,
   };
+  // In the first slot, with another gun in the second.
+  g.weapons.reset({ guns: weapon === 'machete' ? [] : [weapon, weapon === 'revolver' ? 'rifle' : 'revolver'], melee: 'machete' });
   g.run(0.5);
-  if (weapon !== 'revolver') {
-    g.tap(`slot${SLOTS.indexOf(weapon) + 1}` as 'slot1');
-    g.run(0.7);
-  }
   events.length = 0;
   return g;
 }
@@ -195,7 +193,7 @@ describe('fire timing', () => {
     g.tap('fire');
     g.tap('slot2');
     g.run(0.6);
-    g.tap('slot3');
+    g.tap('slot1');
     g.run(0.65);
     g.tap('fire');
     g.run(0.1);
@@ -215,10 +213,10 @@ describe('reloading', () => {
       g.run(wait);
       g.tap('slot3');
       g.run(0.6);
-      g.tap('slot2');
+      g.tap('slot1');
       g.run(0.6);
       expect(g.weapons.mag).toBe(mag);
-      expect(g.weapons.reserve).toBe(-1);
+      expect(g.weapons.reserve).toBe(WEAPONS.revolver.reserveStart - (mag === 6 ? 1 : 0));
     }
   });
 
@@ -321,7 +319,6 @@ describe('reloading', () => {
   test('giveAmmo stops at the limit', () => {
     const g = rig('shotgun');
     expect(g.weapons.giveAmmo('shotgun', 100)).toBe(WEAPONS.shotgun.reserveMax - WEAPONS.shotgun.reserveStart);
-    expect(g.weapons.giveAmmo('revolver', 10)).toBe(0);
   });
 });
 
@@ -562,7 +559,7 @@ test('clip times match the models', () => {
   const leg = read('leg').Kick;
   expect(Math.abs(leg.contact_s - KICK.contact)).toBeLessThan(DT);
   expect(leg.seconds).toBeLessThan(KICK.gunDown);
-  for (const id of SLOTS) {
+  for (const id of WEAPON_IDS) {
     const info = read(id);
     for (const [clip, def] of Object.entries(CLIPS[id])) {
       expect(info[clip], `${id} ${clip}`).toMatchObject(def);

@@ -1,8 +1,12 @@
 import './ui.css';
-import type { GameEvent } from '../core/events';
+import type { GameEvent, WeaponId } from '../core/events';
 import { clamp, damp, wrapAngle, type Vec3 } from '../core/math';
 import { settings } from '../core/settings';
-import { CONTAINERS, LOOT, type ContainerKind } from '../data/loot';
+import { typeOf, type ItemId } from '../data/items';
+import { CONTAINERS, LOOT, type ContainerKind, type LootId } from '../data/loot';
+import type { PickupKind } from '../data/pickups';
+import { WEAPONS } from '../data/weapons';
+import { icon } from './icons';
 import type { HudState } from './hudState';
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, '0')}`;
@@ -23,7 +27,18 @@ export const TEXT = {
   waveKey: 'G TO START',
   waveComing: 'They are coming',
   waveCleared: 'cleared',
-  pickup: { smg_ammo: 'SMG ROUNDS', shells: 'SHELLS', rifle_ammo: 'RIFLE ROUNDS', plate: 'PLATE', medkit: 'HEALTH' },
+  pickup: { pistol_ammo: '.38 rounds', smg_ammo: 'SMG rounds', shells: 'Shells', rifle_ammo: 'Rifle rounds', plate: 'Plate', medkit: 'Medkit' } as Record<PickupKind, string>,
+  health: 'Health',
+  full: 'Backpack full. Tab to make room',
+  /** Something on the ground. */
+  take: (name: string, swap: string, price: number) => `${swap ? `F: SWAP ${swap} FOR ${name}` : `F: TAKE ${name}`}${price ? `, ${money(price)}` : ''}`.toUpperCase(),
+  noRoom: (name: string, price: number) => `${name}${price ? `, ${money(price)}` : ''}: BACKPACK FULL`.toUpperCase(),
+  inventory: {
+    loadout: 'LOADOUT', empty: '(empty)', close: 'Tab or F: close',
+    take: 'LMB: take', store: 'LMB: put in', stow: 'LMB: into backpack', use: 'LMB: use', equip: 'LMB: equip', move: 'Drag: move', drop: 'RMB: drop',
+    enough: 'You have as many as you can carry', stays: 'Always with you',
+    worth: 'Worth', each: 'Each', damage: 'Damage', loaded: 'Loaded', heals: 'Heals', amount: 'Amount',
+  },
   title: 'MORRO',
   subtitle: 'Something got out. The city is empty.',
   raid: 'Raid: Praia',
@@ -33,6 +48,8 @@ export const TEXT = {
   stash: (worth: number, raids: number, out: number, best: number) =>
     `Stash ${money(worth)}. Out alive ${out} of ${raids} ${raids === 1 ? 'raid' : 'raids'}${best ? `, best haul ${money(best)}` : ''}.`,
   briefing: 'Search the houses, then get out alive. Whatever is in your backpack when you die stays there. They hear you.',
+  open: Object.fromEntries(Object.entries(CONTAINERS).map(([k, c]) => [k, `F: OPEN ${c.name.toUpperCase()}`])) as Record<ContainerKind, string>,
+  container: Object.fromEntries(Object.entries(CONTAINERS).map(([k, c]) => [k, c.name.toUpperCase()])) as Record<ContainerKind, string>,
   bag: 'BACKPACK',
   alarmBar: 'ALARM',
   search: Object.fromEntries(Object.entries(CONTAINERS).map(([k, c]) => [k, `HOLD F: SEARCH ${c.name.toUpperCase()}`])) as Record<ContainerKind, string>,
@@ -42,7 +59,6 @@ export const TEXT = {
   called: 'Signalled. They heard it too',
   missed: 'Your way out is gone',
   alarm: 'The hill is awake',
-  leftBehind: 'left',
   out: 'You got out',
   brought: (worth: number) => `Brought home ${money(worth)}.`,
   lost: (worth: number) => `Lost ${money(worth)}.`,
@@ -65,8 +81,8 @@ export const TEXT = {
   controlList: [
     ['Move', 'W A S D'], ['Aim / Fire', 'Mouse / LMB'], ['Aim down sights', 'RMB'], ['Sprint', 'Shift'], ['Tactical sprint', 'Shift x2'],
     ['Jump / Mantle', 'Space'], ['Crouch / Slide', 'C / Ctrl'], ['Reload', 'R'], ['Machete', 'V'],
-    ['Kick', 'E'], ['Insert plate', 'X'], ['Search / Signal', 'F'], ['Inspect', 'I'],
-    ['Weapons', '1–5 / Wheel'], ['Pause', 'Esc'],
+    ['Kick', 'E'], ['Insert plate', 'X'], ['Search / Take / Signal', 'F'], ['Inspect', 'I'],
+    ['Backpack', 'Tab'], ['Guns', '1, 2 / Wheel'], ['Draw machete', '3'], ['Use medkit', '4'], ['Pause', 'Esc'],
     ['Practice: waves', 'G'], ['Call a Possessed', 'K'], ['Call a Sprinter', '6'], ['Call an Electrician', '7'], ['Call a Bruiser', '8'],
     ['Call a mixed group', '9'], ['Call three Gangsters', 'H'], ['Call a Scavenger', 'J'], ['Call a Militia squad', 'L'], ['Send them away', '0'],
   ],
@@ -100,6 +116,10 @@ export const TEXT = {
   soundRing: 'Sound direction ring',
 };
 
+/** What an item is called. */
+export const nameOf = (id: ItemId): string =>
+  id in TEXT.pickup ? TEXT.pickup[id as PickupKind] : typeOf(id) === 'gun' || typeOf(id) === 'melee' ? WEAPONS[id as WeaponId].name : LOOT[id as LootId].name;
+
 /** Screen angle of a damage source: radians clockwise from straight ahead. */
 export function damageAngle(player: Vec3, yaw: number, from: Vec3): number {
   const dx = from.x - player.x;
@@ -115,6 +135,8 @@ const CRITICAL = 30;
 /** Metres at which the loudness bar is full, and seconds it stays amber after an enemy heard the player. */
 const LOUDEST = 100;
 const HEARD_TIME = 1.6;
+/** Milliseconds a pickup stays listed, and until when more of the same joins it. How many are listed at once. */
+const FEED = { time: 2600, join: 1800, rows: 5 };
 /** Damage that draws the thickest arc. */
 const HEAVY_HIT = 35;
 
@@ -169,6 +191,7 @@ const HTML = `
 </div>
 <div class="m-exits"></div>
 <div class="m-use"><span></span><div class="m-bar"><i></i></div></div>
+<div class="m-feed"></div>
 <div class="m-fps"></div>
 <div class="m-speed"></div>
 <div class="m-vitals">
@@ -300,7 +323,7 @@ export class Hud {
   private readonly plates: HTMLElement[] = [];
   private gap = -1;
   private heard = 0;
-  private adding = false;
+  private readonly feed: { el: HTMLElement; name: string; amount: number; since: number; fade: Animation }[] = [];
   private readonly hits: Record<'body' | 'head' | 'kill', Animation>;
   private readonly confirm: Animation;
   private readonly flash: Animation;
@@ -356,6 +379,7 @@ export class Hud {
     this.wave(s);
     this.loudness(s, dt);
     this.raid(s);
+    this.use(s);
     this.vitals(s);
     this.ammo(s);
     this.dying(s);
@@ -404,15 +428,18 @@ export class Hud {
       if (near <= 0) return;
       this.noises.follow(playerPos.x, playerPos.z, playerYaw);
       this.noises.add(e.pos, near);
-    } else if (e.type === 'loot') {
-      const { name, value } = LOOT[e.item];
-      this.say(e.left === e.item ? `${name} ${TEXT.leftBehind}` : `${name} ${money(value)}${e.left ? ` (${LOOT[e.left].name} ${TEXT.leftBehind})` : ''}`, true);
+    } else if (e.type === 'pickup') {
+      // What comes out of a container is shown there.
+      if (e.cell === undefined) this.gained(e.item, e.amount);
+    } else if (e.type === 'healed') {
+      this.gained('medkit', Math.round(e.amount), TEXT.health);
+    } else if (e.type === 'full') {
+      this.say(TEXT.full);
     } else if (e.type === 'raid') {
       if (e.state !== 'out') this.say(TEXT[e.state]);
-    } else if (e.type === 'message' || e.type === 'pickup' || e.type === 'wave') {
+    } else if (e.type === 'message' || e.type === 'wave') {
       this.say(e.type === 'message' ? e.text
-        : e.type === 'pickup' ? `+${Math.round(e.amount)} ${TEXT.pickup[e.kind]}`
-          : e.state === 'coming' ? TEXT.waveComing : `${TEXT.wave} ${e.number}${e.state === 'cleared' ? ` ${TEXT.waveCleared}` : ''}`);
+        : e.state === 'coming' ? TEXT.waveComing : `${TEXT.wave} ${e.number}${e.state === 'cleared' ? ` ${TEXT.waveCleared}` : ''}`);
     } else if (e.type === 'heard') {
       this.heard = HEARD_TIME;
     } else if (e.type === 'died') {
@@ -425,29 +452,62 @@ export class Hud {
     }
   }
 
-  /** `add`: joins what is still being shown, for several finds at once. */
-  private say(text: string, add = false) {
-    const el = this.q('.m-toast');
-    const joins = add && this.adding && this.toast.playState === 'running' && Number(this.toast.currentTime) < 300;
-    el.textContent = joins ? `${el.textContent}, ${text}` : text;
-    this.adding = add;
+  private say(text: string) {
+    this.q('.m-toast').textContent = text;
     restart(this.toast);
   }
 
-  /** Backpack, alarm, ways out, and what the use key does. */
+  /** Adds a line about something collected, or raises the one that is still there. */
+  private gained(item: ItemId, amount: number, name = nameOf(item)) {
+    const now = performance.now();
+    let row = this.feed.find((r) => r.name === name && now - r.since < FEED.join);
+    if (!row) {
+      const el = this.q('.m-feed').appendChild(document.createElement('div'));
+      el.innerHTML = `${icon(item)}<span></span>`;
+      row = { el, name, amount: 0, since: now, fade: el.animate([
+        { opacity: 0, transform: 'translate(-9em, 1.5em) scale(1.5)' },
+        { opacity: 1, transform: 'translate(0, 0) scale(1)', offset: 0.1, easing: 'linear' },
+        { opacity: 1, transform: 'translate(0, 0) scale(1)', offset: 0.85 },
+        { opacity: 0, transform: 'translate(2em, 0) scale(1)' },
+      ], { duration: FEED.time, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' }) };
+      this.feed.push(row);
+      const line = row;
+      line.fade.onfinish = () => {
+        el.remove();
+        this.feed.splice(this.feed.indexOf(line), 1);
+      };
+      if (this.feed.length > FEED.rows) this.feed[0].fade.finish();
+    } else {
+      // Stays as long as a new one, without coming in again.
+      row.fade.currentTime = Math.min(Number(row.fade.currentTime), FEED.time * 0.12);
+      row.since = now;
+      row.el.firstElementChild!.animate([{ scale: 1.5 }, { scale: 1 }], 200);
+    }
+    row.amount += amount;
+    const type = typeOf(item), many = type === 'ammo' || type === 'armor' || name === TEXT.health;
+    row.el.lastElementChild!.textContent = type === 'money' ? `+${money(row.amount * LOOT.cash.value)}` : many ? `+${row.amount} ${name}`
+      : `${name}${row.amount > 1 ? ` x${row.amount}` : ''}`;
+  }
+
+  /** What the use key does. */
+  private use(s: HudState) {
+    if (this.changed('looting', s.looting ? 1 : 0)) this.el.classList.toggle('looting', s.looting);
+    if (this.changed('use', s.prompt)) {
+      this.q('.m-use').style.opacity = s.prompt ? '1' : '0';
+      if (s.prompt) this.q('.m-use span').textContent = s.prompt;
+    }
+    this.scale('doing', '.m-use i', s.doing);
+  }
+
+  /** Backpack, alarm and ways out. */
   private raid(s: HudState) {
-    if (this.changed('raid', s.raid ? 1 : 0)) for (const sel of ['.m-raid', '.m-exits', '.m-use']) this.q(sel).style.display = s.raid ? '' : 'none';
+    if (this.changed('raid', s.raid ? 1 : 0)) for (const sel of ['.m-raid', '.m-exits']) this.q(sel).style.display = s.raid ? '' : 'none';
     if (!s.raid) return;
     if (this.changed('bag', s.bag) || this.changed('worth', s.worth)) {
       this.q('.m-bag b').textContent = money(s.worth);
       this.q('.m-slots').innerHTML = Array.from({ length: s.bagSize }, (_, i) => `<i${i < s.bag ? ' class="full"' : ''}></i>`).join('');
     }
     this.scale('alarm', '.m-alarm i', s.alarm);
-    if (this.changed('use', s.prompt)) {
-      this.q('.m-use').style.opacity = s.prompt ? '1' : '0';
-      if (s.prompt) this.q('.m-use span').textContent = s.prompt;
-    }
-    this.scale('doing', '.m-use i', s.doing);
     const box = this.q('.m-exits');
     while (box.children.length < s.exits.length) box.appendChild(document.createElement('div'));
     for (let i = 0; i < s.exits.length; i++) {

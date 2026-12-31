@@ -4,7 +4,7 @@ import { ENEMY_CLIPS } from '../data/enemies';
 import { PROWL as P } from '../data/humans';
 import type { Enemy } from './enemy';
 import { Human } from './enemyHuman';
-import type { Container } from './raid';
+import { emptyOut, type Container } from './raid';
 import type { Damage } from './types';
 
 /** Seconds between looking for possessed to stay away from, and between tries to find a hiding place. */
@@ -130,8 +130,7 @@ export class Scavenger extends Human {
       this.say('search', P.noise, 0.9, 0.7, 0.7);
     }
     if (ctx.time < this.until) return;
-    box.searched = true;
-    this.carried.push(...box.finds);
+    this.carried.push(...emptyOut(box));
     this.emptied++;
     this.stroll();
   }

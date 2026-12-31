@@ -3,7 +3,7 @@ import type { EnemyKind } from '../enemies';
 import type { PickupKind } from '../pickups';
 import type { Block, MapDef, MapEntity, TexSet } from '../../world/mapFormat';
 import {
-  box, crate, facades, find as searchable, light, panel, prefabs, stairs, tank, wallEW, wallNS, woodCrate, type Deco, type Dir, type Hole, type Tex,
+  box, crate, facades, find as searchable, flight, light, panel, prefabs, stairs, tank, wallEW, wallNS, woodCrate, type Deco, type Dir, type Hole, type Tex,
 } from './kit';
 import { centroAir, centroBlocks, centroEntities, centroStation, WAYS } from './centro';
 import { forest, forestBlocks, forestEntities, forestStation, GAPS } from './mata';
@@ -95,7 +95,7 @@ function house({ x: [x0, x1], z: [z0, z1], level, floors, parapet, walls = [] }:
     if (!up) return slab(x0, x1, z0, z1);
     const [sx, sz, dir] = up, across = dir === 'n' || dir === 's';
     const hx = across ? 0.75 : STOREY / 2, hz = across ? STOREY / 2 : 0.75;
-    blocks.push(stairs(dir, sx, sz, 1.5, STOREY, { all: 'favela_concrete', top: 'favela_boards', pz: 'favela_riser' }, y));
+    blocks.push(...flight(dir, sx, sz, 1.5, STOREY, y));
     slab(x0, x1, z0, sz - hz);
     slab(x0, x1, sz + hz, z1);
     slab(x0, sx - hx, sz - hz, sz + hz);
