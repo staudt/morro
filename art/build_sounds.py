@@ -114,7 +114,7 @@ SOUNDS = {
     # Steps on concrete stay generated: the owner found stone01 and wood03 funny, like knocking.
     'step_earth': steps(STEP % 'mud02', 4),
     'rustle': steps(STEP % 'leaves01', 2) + steps(STEP % 'leaves02', 2),
-    'splash': [clip(WATER % ('splash_%02d' % n), 0.42) for n in (3, 6, 8, 14, 15)],
+    # Wading stays generated: to the owner, splash_03, 06, 08, 14 and 15 sounded like breaking sticks.
     'impact_wall': [clip(IMPACT % n, 0.17) for n in (1, 4, 7, 10)],
     'impact_flesh': [clip(MEAT % 2, 0.24), clip(MEAT % 2, 0.24, pitch=0.87), clip(MEAT % 2, 0.24, pitch=1.1, under=(clip(WATER % 'slime_04', 0.24), 0.5)),
                      clip(WATER % 'slime_04', 0.24, under=(clip(MEAT % 2, 0.24, pitch=0.94), 0.8))],

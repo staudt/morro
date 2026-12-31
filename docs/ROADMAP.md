@@ -56,9 +56,9 @@ Next: the owner's playtest, then the last 130 m in the east.
 
 Before that:
 
-**Recorded sounds are in,** on the owner's request: guns, voices of enemies and player, reloads, hits, splashes, steps on earth and leaves, and the waves and crickets in the background. The Bruiser has a voice of his own. 839 KB in 127 clips, all CC0, loaded
-beside the map. The sim doesn't change, and opening the map stays within budget. The owner approved the guns and rejected the recorded steps on concrete, which are generated again; the rest
-waits for their ears: `/tools/sounds.html` compares old and new. [SOUNDS.md](SOUNDS.md) lists which is which.
+**Recorded sounds are in,** on the owner's request: guns, voices of enemies and player, reloads, hits, steps on earth and leaves, and the waves and crickets in the background. The Bruiser has a voice of his own. 822 KB in 122 clips, all CC0, loaded
+beside the map. The sim doesn't change, and opening the map stays within budget. The owner approved them all, except the recorded steps on concrete and in water, which are
+generated again: `/tools/sounds.html` compares old and new. [SOUNDS.md](SOUNDS.md) lists which is which.
 How it works is under Sound in [ARCHITECTURE.md](ARCHITECTURE.md). 
 
 Before that:

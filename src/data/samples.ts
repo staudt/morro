@@ -12,7 +12,7 @@ export const SAMPLES: Partial<Record<SoundName, number>> = {
   enemy_groan: 8, enemy_alert: 4, enemy_attack: 6, enemy_hurt: 6, enemy_death: 5,
   brute_groan: 3, brute_alert: 2, brute_death: 1,
   human_alert: 7, human_hurt: 8, human_death: 6, player_hurt: 3,
-  step_earth: 4, rustle: 4, splash: 5,
+  step_earth: 4, rustle: 4,
   impact_metal: 3, impact_wood: 3, impact_wall: 4, impact_flesh: 4, machete_hit: 3, kick_hit: 2,
 };
 /** Louder or quieter than the generated sound it replaces, as a factor. Unlisted: just as loud. */

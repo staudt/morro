@@ -11,42 +11,41 @@ version too, which plays until the recording has loaded.
 | Sound | Source | Owner |
 |---|---|---|
 | `shotgun_fire` | Winchester Model 12 and Benelli Nova, 12 gauge (firearm) | Approved |
-| `shotgun_pump` | airsoft shotgun (airsoft) | Not judged yet |
-| `shell_insert` | shells going in (shells) | Not judged yet |
+| `shotgun_pump` | airsoft shotgun (airsoft) | Approved |
+| `shell_insert` | shells going in (shells) | Approved |
 | `revolver_fire` | Smith & Wesson 642, .38 Special (firearm) | Approved |
 | `smg_fire` | Carl Gustav M45, 9 mm (firearm) | Approved |
-| `dry_fire` | clicks | Not judged yet |
-| `revolver_open` | clicks | Not judged yet |
-| `revolver_close` | clicks | Not judged yet |
-| `smg_mag_out` | airsoft rifle (airsoft) | Not judged yet |
-| `smg_mag_in` | airsoft rifle (airsoft) | Not judged yet |
-| `smg_bolt` | airsoft rifle (airsoft) | Not judged yet |
+| `dry_fire` | clicks | Approved |
+| `revolver_open` | clicks | Approved |
+| `revolver_close` | clicks | Approved |
+| `smg_mag_out` | airsoft rifle (airsoft) | Approved |
+| `smg_mag_in` | airsoft rifle (airsoft) | Approved |
+| `smg_bolt` | airsoft rifle (airsoft) | Approved |
 | `rifle_fire` | Mosin Nagant, 7.62 x 54 (firearm) | Approved |
-| `rifle_open` | bolt action (clicks) | Not judged yet |
-| `rifle_close` | bolt action (clicks) | Not judged yet |
-| `rifle_clip` | clicks | Not judged yet |
-| `rifle_round` | clicks | Not judged yet |
-| `machete_hit` | flesh | Not judged yet |
-| `kick_hit` | slams over a wet hit (impacts, flesh) | Not judged yet |
-| `impact_flesh` | flesh, water | Not judged yet |
-| `impact_wall` | slams, cut short (impacts) | Not judged yet |
-| `impact_metal` | metal hits (metalwood) | Not judged yet |
-| `impact_wood` | wood hits (metalwood) | Not judged yet |
-| `step_earth` | mud (steps) | Not judged yet |
-| `rustle` | leaves (steps) | Not judged yet |
-| `splash` | splashes (water) | Not judged yet |
-| `player_hurt` | yelling | Not judged yet |
-| `enemy_groan` | zombies | Not judged yet |
-| `enemy_attack` | zombies | Not judged yet |
-| `enemy_hurt` | monster | Not judged yet |
-| `enemy_death` | monster, zombies | Not judged yet |
-| `enemy_alert` | zombies | Not judged yet |
-| `brute_groan` | Beast Growls (beasts) | Not judged yet |
-| `brute_alert` | Beast Growl, Yucky Beast (beasts) | Not judged yet |
-| `brute_death` | Dieing Beast (beasts) | Not judged yet |
-| `human_alert` | yelling | Not judged yet |
-| `human_hurt` | yelling | Not judged yet |
-| `human_death` | yelling | Not judged yet |
+| `rifle_open` | bolt action (clicks) | Approved |
+| `rifle_close` | bolt action (clicks) | Approved |
+| `rifle_clip` | clicks | Approved |
+| `rifle_round` | clicks | Approved |
+| `machete_hit` | flesh | Approved |
+| `kick_hit` | slams over a wet hit (impacts, flesh) | Approved |
+| `impact_flesh` | flesh, water | Approved |
+| `impact_wall` | slams, cut short (impacts) | Approved |
+| `impact_metal` | metal hits (metalwood) | Approved |
+| `impact_wood` | wood hits (metalwood) | Approved |
+| `step_earth` | mud (steps) | Approved |
+| `rustle` | leaves (steps) | Approved |
+| `player_hurt` | yelling | Approved |
+| `enemy_groan` | zombies | Approved |
+| `enemy_attack` | zombies | Approved |
+| `enemy_hurt` | monster | Approved |
+| `enemy_death` | monster, zombies | Approved |
+| `enemy_alert` | zombies | Approved |
+| `brute_groan` | Beast Growls (beasts) | Approved |
+| `brute_alert` | Beast Growl, Yucky Beast (beasts) | Approved |
+| `brute_death` | Dieing Beast (beasts) | Approved |
+| `human_alert` | yelling | Approved |
+| `human_hurt` | yelling | Approved |
+| `human_death` | yelling | Approved |
 | `minigun_fire` | AK-47, single shots (firearm) | Approved |
 
 Partly recorded: the background of the beach (waves, over a generated roar) and of the forest (crickets, over generated wind and frogs).
@@ -70,6 +69,7 @@ Made by `src/audio/synth.ts`. So are the background sound of the city, the heart
 | `kill` | |
 | `footstep` | Approved by the owner. Recording tried and dropped: it knocked |
 | `sprint_step` | Approved by the owner. Recording tried and dropped: it knocked |
+| `splash` | Recording tried and dropped: like breaking sticks |
 | `jump` | |
 | `land` | |
 | `slide` | |
