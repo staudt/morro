@@ -70,6 +70,8 @@ export class Player {
   private readonly normal = v3(0, 1, 0);
   /** Height of the last ground stood on, which limits how high a jump can mantle. */
   private groundY = 0;
+  /** Which of the world's movers this body stands on or climbs, -1 if none. Means nothing in the air. */
+  on = -1;
   private stuck = true;
   /** Rubbing against an enemy since the last step. */
   private crowded = false;
@@ -129,6 +131,7 @@ export class Player {
     this.coyote = this.jumpBuffer = this.slideWait = this.slideWear = this.crouchMuted = this.mantleWait = 0;
     this.sinceShift = this.sinceSprint = 9;
     this.groundY = at.y;
+    this.on = -1;
     this.normal.x = this.normal.z = 0;
     this.normal.y = 1;
   }
@@ -140,6 +143,16 @@ export class Player {
     this.vel.x += x;
     this.vel.y += y;
     this.vel.z += z;
+  }
+
+  /** Taken along by something that moves. No motion of its own, so nothing is checked and no speed is gained. */
+  carry(x: number, y: number, z: number): void {
+    for (const p of [this.pos, this.m0, this.m1, this.m2]) {
+      p.x += x;
+      p.y += y;
+      p.z += z;
+    }
+    this.groundY += y;
   }
 
   update(dt: number, ctx: SimContext): void {
@@ -527,6 +540,7 @@ export class Player {
             normal.y = 1;
             pos.set(x, y, z);
             this.groundY = y;
+            this.on = hit.mover;
             return true;
           }
         }
@@ -536,6 +550,7 @@ export class Player {
         normal.y = hit.normal.y;
         normal.z = hit.normal.z;
         this.groundY = pos.y;
+        this.on = hit.mover;
         return true;
       }
     }
@@ -732,10 +747,16 @@ export class Player {
     m1.z = pos.z + wz * dist;
     m2.x = m1.x - nx * mantle.depth;
     m2.z = m1.z - nz * mantle.depth;
-    const highest = Math.min(pos.y, this.groundY) + mantle.max;
+    let highest = Math.min(pos.y, this.groundY) + mantle.max;
     const lowest = this.grounded ? pos.y + mantle.min
       : Math.max(pos.y + hull.step, Math.min(pos.y, this.groundY) + mantle.min);
     half.y = hull.crouchHeight / 2;
+    // No higher than the ceiling lets the body rise, or the top of a low roof would be found instead of the sill below it.
+    from.x = to.x = pos.x;
+    from.z = to.z = pos.z;
+    from.y = pos.y + half.y;
+    to.y = Math.max(from.y, highest + half.y);
+    if (world.sweep(from, to, half, hit).hit) highest = hit.end.y - half.y - 0.02;
     from.x = m2.x;
     from.z = m2.z;
     let y = highest + 0.02;
@@ -750,6 +771,7 @@ export class Player {
     world.sweep(from, to, half, hit);
     if (!hit.hit || hit.startSolid || !this.walkable(hit.normal.y)) return false;
     m2.y = hit.end.y - half.y;
+    const ledge = hit.mover;
     const height = m2.y - pos.y;
     if (!this.grounded && speed > 2) {
       // Will clear it anyway: don't interrupt a good jump.
@@ -778,6 +800,7 @@ export class Player {
     this.mantleLength = vault ? mantle.timeLow : lerp(mantle.timeLow, mantle.timeHigh, t);
     this.mantleExit = Math.max(ctx.input.sprint && !this.blockSprint ? mantle.exitSprint : mantle.exitSpeed, vault ? speed * mantle.vaultKeep : 0);
     this.mantleTime = 0;
+    this.on = ledge;
     this.endSlide(ctx);
     this.setState('mantle');
     this.height = hull.crouchHeight;

@@ -1,7 +1,7 @@
 /**
  * Test page for the weapons and viewmodels: the real Weapons class in a corridor with two dummies.
  *
- * Click for mouse look. 1-4 or wheel: weapon, LMB fire, RMB aim, R reload, V melee, E kick, I inspect, Shift sprint,
+ * Click for mouse look. 1-5 or wheel: weapon, LMB fire, RMB aim, R reload, V melee, E kick, I inspect, Shift sprint,
  * T tac sprint, C crouch, Z slide, M mantle, Space jump, X crosshair overlay.
  *
  * Query: weapon=smg, hold=ads,sprint (buttons or states to hold), press=reload&at=0.6 (press once, then stop after that many

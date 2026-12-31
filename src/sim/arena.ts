@@ -15,9 +15,10 @@ export class Arena {
     this.fields = { man: new FlowField(man.nav, ARENA.farthest), giant: new FlowField(giant.nav, ARENA.farthest) };
   }
 
-  /** From all sides. Returns how many found a place. */
-  spawn(kind: EnemyKind, count: number): number {
+  /** From all sides, or from one when `together`. Returns how many found a place. */
+  spawn(kind: EnemyKind, count: number, together = false): number {
     const room = Math.min(count, ARENA.maxAlive - this.sim.enemies.alive);
+    if (together && room > 0) return room - this.squad(Array<EnemyKind>(room).fill(kind)).length;
     let placed = 0;
     if (room > 0) this.measure(kind);
     while (placed < room && this.place(kind)) placed++;

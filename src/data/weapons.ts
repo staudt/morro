@@ -54,7 +54,7 @@ export interface WeaponDef {
     /** Seconds without a shot after which the pattern starts over. */
     reset: number;
   };
-  /** Seconds between shots. The shotgun's covers the pump. */
+  /** Seconds between shots. The shotgun's covers the pump, the rifle's the bolt. */
   interval: number;
   /** Keeps firing while the trigger is held. */
   auto: boolean;
@@ -75,7 +75,8 @@ export interface WeaponDef {
   reserveMax: number;
   /** Spare rounds after a reset. */
   reserveStart: number;
-  reload: 'none' | 'mag' | 'shells';
+  /** 'clip': all at once into an empty gun when the spare rounds fill it, else one by one like 'shells'. */
+  reload: 'none' | 'mag' | 'shells' | 'clip';
   /** Push on a light body in m/s, per bullet or pellet at full damage. */
   force: number;
   /** Chance of knocking a light enemy down when everything lands at full damage. Scales with the damage dealt. */
@@ -84,7 +85,8 @@ export interface WeaponDef {
   shake: number;
   /** Every nth round of a burst (SMG), or the first n pellets of a shell, draws a tracer. */
   tracers: { every: number; perShot: number };
-  sounds: { fire: SoundName; reload: readonly Cue[] };
+  /** The shot, and what is heard during clips, by clip name. */
+  sounds: { fire: SoundName; cues: Readonly<Record<string, readonly Cue[]>> };
 }
 
 /** Raycaster zones: legs take 60%. Heads are per weapon. */
@@ -92,7 +94,8 @@ const LEG = 0.6;
 
 /**
  * Tuned from death-grid, one of its units being 2.7 m. Against a 60 HP Possessed: revolver 2 body shots or 1 head shot
- * (0.34 s), shotgun 1 shell within 10 m from the hip and 14 m aimed, SMG 5 body shots (0.30 s) or 3 to the head, machete 2 swings or 1 charged chop.
+ * (0.34 s), shotgun 1 shell within 10 m from the hip and 14 m aimed, SMG 5 body shots (0.30 s) or 3 to the head, rifle
+ * 1 shot to the head or body at any distance, machete 2 swings or 1 charged chop.
  */
 export const WEAPONS: Record<WeaponId, WeaponDef> = {
   machete: {
@@ -121,7 +124,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     knockdown: 0.35,
     shake: 0.16,
     tracers: { every: 1, perShot: 0 },
-    sounds: { fire: 'machete_swing', reload: [] },
+    sounds: { fire: 'machete_swing', cues: {} },
   },
   revolver: {
     name: '.38 REVOLVER',
@@ -151,7 +154,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     tracers: { every: 1, perShot: 1 },
     sounds: {
       fire: 'revolver_fire',
-      reload: [{ t: 0.1, sound: 'revolver_open' }, { t: 0.9167, sound: 'revolver_load' }, { t: 1.25, sound: 'revolver_close' }],
+      cues: { Reload: [{ t: 0.1, sound: 'revolver_open' }, { t: 0.9167, sound: 'revolver_load' }, { t: 1.25, sound: 'revolver_close' }] },
     },
   },
   shotgun: {
@@ -180,7 +183,7 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     knockdown: 0.9,
     shake: 0.8,
     tracers: { every: 1, perShot: 99 },
-    sounds: { fire: 'shotgun_fire', reload: [{ t: 0.2292, sound: 'shell_insert' }] },
+    sounds: { fire: 'shotgun_fire', cues: { Pump: [{ t: 0.06, sound: 'shotgun_pump' }], ReloadInsert: [{ t: 0.2292, sound: 'shell_insert' }] } },
   },
   smg: {
     name: 'SMG',
@@ -220,13 +223,56 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
     tracers: { every: 1, perShot: 1 },
     sounds: {
       fire: 'smg_fire',
-      reload: [{ t: 0.24, sound: 'smg_mag_out' }, { t: 0.86, sound: 'smg_mag_in' }, { t: 1.235, sound: 'smg_bolt' }],
+      cues: { Reload: [{ t: 0.24, sound: 'smg_mag_out' }, { t: 0.86, sound: 'smg_mag_in' }, { t: 1.235, sound: 'smg_bolt' }] },
+    },
+  },
+  rifle: {
+    name: 'MARKSMAN RIFLE',
+    // To the body one shot for a Possessed or a Gangster, two for a Sprinter or an Electrician, three for a Scavenger or a
+    // Bruiser. One to the head for anybody.
+    damage: 95,
+    zone: { head: 2.8, body: 1, leg: LEG },
+    pellets: 1,
+    falloff: { near: 70, far: 160, min: 0.8 },
+    range: 220,
+    // Hopeless from the hip, exact when aimed. Walking while aimed costs a little, jumping a lot.
+    spread: { hip: 3.4, ads: 0.02, move: 1.4, air: 3, slide: 1, crouch: 0.75, adsKeep: 0.3 },
+    bloom: { perShot: 0, max: 0, recover: 1 },
+    recoil: { pattern: [[6.4, -0.5]], jitter: 0.5, ads: 0.75, rise: 42, delay: 0.12, recover: 5.5, reset: 0.3 },
+    interval: 1.2,
+    auto: false,
+    adsTime: 0.3,
+    adsZoom: 0.66,
+    adsMove: 0.62,
+    move: 0.94,
+    sprintOut: 0.22,
+    noise: 110,
+    magSize: 5,
+    reserveMax: 40,
+    reserveStart: 20,
+    reload: 'clip',
+    force: 6,
+    knockdown: 0.45,
+    shake: 0.65,
+    tracers: { every: 1, perShot: 1 },
+    sounds: {
+      fire: 'rifle_fire',
+      cues: {
+        Pump: [{ t: 0.08, sound: 'rifle_open' }, { t: 0.36, sound: 'rifle_close' }],
+        Reload: [
+          { t: 0.23, sound: 'rifle_open' }, { t: 1.05, sound: 'rifle_clip' }, { t: 1.15, sound: 'rifle_press' }, { t: 1.59, sound: 'rifle_close' },
+        ],
+        ReloadStart: [{ t: 0.21, sound: 'rifle_open' }],
+        ReloadInsert: [{ t: 0.26, sound: 'rifle_round' }],
+        ReloadEnd: [{ t: 0.17, sound: 'rifle_close' }],
+        Inspect: [{ t: 0.54, sound: 'rifle_open' }, { t: 1.04, sound: 'rifle_close' }],
+      },
     },
   },
 };
 
 /** Weapon order for the number keys and the wheel. */
-export const SLOTS: readonly WeaponId[] = ['machete', 'revolver', 'shotgun', 'smg'];
+export const SLOTS: readonly WeaponId[] = ['machete', 'revolver', 'shotgun', 'smg', 'rifle'];
 
 /** Handling shared by all weapons. */
 export const HANDLING = {
@@ -319,10 +365,13 @@ export const KICK = {
   /** Metres from the eye to the target's skin, and degrees either side. */
   reach: 2.1,
   arc: 40,
-  /** Seconds from the key to the hit, until the gun can fire, and until the next kick. */
-  contact: 0.12,
-  gunDown: 0.3,
-  cooldown: 0.5,
+  /**
+   * Seconds from the key to the hit, until the gun is back up and can fire, and until the next kick. The leg's clip lands
+   * at `contact` and is over well before `gunDown`. Kicking stops a reload.
+   */
+  contact: 0.18,
+  gunDown: 0.72,
+  cooldown: 0.75,
   /** Height of the boot above the feet, metres. */
   height: 0.9,
   hitstop: 0.05,
@@ -383,6 +432,19 @@ export const CLIPS: Record<WeaponId, Record<string, ClipDef>> = {
     SwitchIn: { seconds: 0.25 },
     SwitchOut: { seconds: 0.2 },
   },
+  // Pump is the bolt. Reload is the stripper clip, and starts with the bolt closed on a spent case.
+  rifle: {
+    Idle: { seconds: 4, loop: true },
+    Fire: { seconds: 0.3 },
+    Pump: { seconds: 0.9, eject_s: 0.255 },
+    Reload: { seconds: 2.4, eject_s: 0.4, insert_s: 1.36 },
+    ReloadStart: { seconds: 0.5667 },
+    ReloadInsert: { seconds: 0.5, loop: true, insert_s: 0.3 },
+    ReloadEnd: { seconds: 0.6 },
+    Inspect: { seconds: 3 },
+    SwitchIn: { seconds: 0.35 },
+    SwitchOut: { seconds: 0.2 },
+  },
 };
 
 /** Clips with an aimed twin of the same length. The viewmodel blends the two by the aim amount. */
@@ -396,14 +458,15 @@ export const VIEW = {
   /** The gun turns about this point, metres from the eye (right, up, back): roughly the grip. */
   pivot: [0.13, -0.16, -0.38] as const,
   poses: {
-    sprint: { machete: [-0.01, -0.03, 0.02, -14, 10, 8], revolver: [-0.02, -0.05, 0.03, -16, 24, 10], shotgun: [-0.02, -0.04, 0.03, -12, 34, 10], smg: [-0.03, -0.04, 0.03, -14, 30, 10] } as Record<WeaponId, Pose>,
-    tac: { machete: [0.02, 0.02, 0.02, 22, 6, -6], revolver: [0.01, -0.01, 0.05, 42, 6, -8], shotgun: [0.01, -0.03, 0.06, 38, 10, -10], smg: [0.01, -0.03, 0.05, 40, 6, -8] } as Record<WeaponId, Pose>,
+    sprint: { machete: [-0.01, -0.03, 0.02, -14, 10, 8], revolver: [-0.02, -0.05, 0.03, -16, 24, 10], shotgun: [-0.02, -0.04, 0.03, -12, 34, 10], smg: [-0.03, -0.04, 0.03, -14, 30, 10], rifle: [-0.02, -0.04, 0.03, -12, 34, 10] } as Record<WeaponId, Pose>,
+    tac: { machete: [0.02, 0.02, 0.02, 22, 6, -6], revolver: [0.01, -0.01, 0.05, 42, 6, -8], shotgun: [0.01, -0.03, 0.06, 38, 10, -10], smg: [0.01, -0.03, 0.05, 40, 6, -8], rifle: [0.01, -0.03, 0.06, 38, 10, -10] } as Record<WeaponId, Pose>,
     slide: [-0.03, 0.005, 0.01, 2, 3, 16] as Pose,
     mantle: [0.02, -0.34, 0.06, -34, 12, 10] as Pose,
     crouch: [-0.008, 0.006, 0.012, 0, 1, 2.5] as Pose,
-    kick: [0.015, -0.085, 0.03, -14, 5, -5] as Pose,
     air: [0, -0.012, 0.004, 2.5, 0, -1] as Pose,
   },
+  /** Where the weapon goes during a kick, and the seconds it takes down and back up. The way up ends at KICK.gunDown. */
+  kickLower: { gun: [0.05, -0.3, 0.05, -32, 8, -10] as Pose, blade: [0.05, -0.5, 0.05, -20, 0, -10] as Pose, down: 0.135, up: 0.255 },
   /** Spring stiffness (per second) and damping (1 is critical) of the pose layers. */
   poseSpring: { rate: 15, damping: 0.85 },
   /** Look sway: metres and degrees per rad/s of turning, and their limits. */
@@ -413,12 +476,12 @@ export const VIEW = {
   /** Vertical speed to lift: metres per m/s, limit, and the knock per m/s of landing speed. */
   fall: { lift: 0.0035, max: 0.03, land: 0.05, rate: 13, damping: 0.55 },
   /** Extra push on the recoil spring per shot, on top of the clip: metres/s back, degrees/s up, degrees/s roll. */
-  kick: { revolver: [1.5, 330, 70], shotgun: [2.6, 420, 110], smg: [0.65, 65, 60], machete: [0, 0, 0] } as Record<WeaponId, readonly [number, number, number]>,
+  kick: { revolver: [1.5, 330, 70], shotgun: [2.6, 420, 110], smg: [0.65, 65, 60], rifle: [2.3, 380, 90], machete: [0, 0, 0] } as Record<WeaponId, readonly [number, number, number]>,
   /** Share of the upward kick and roll left when fully aimed. The sights jump, then settle before the next shot. */
   kickAimed: 0.3,
   kickSpring: { rate: 26, damping: 0.6 },
   /** Camera punch per shot, which never moves the aim: degrees of roll, metres back, and FOV widening as a fraction. */
-  punch: { revolver: [0.9, 0.025, 0.02], shotgun: [2, 0.07, 0.05], smg: [0.45, 0.01, 0.009], machete: [0, 0, 0] } as Record<WeaponId, readonly [number, number, number]>,
+  punch: { revolver: [0.9, 0.025, 0.02], shotgun: [2, 0.07, 0.05], smg: [0.45, 0.01, 0.009], rifle: [1.6, 0.055, 0.04], machete: [0, 0, 0] } as Record<WeaponId, readonly [number, number, number]>,
   punchSpring: { rate: 20, damping: 0.6 },
   /** Muzzle light on the gun and hands: seconds and intensity. */
   flash: { time: 0.06, power: 2.2 },

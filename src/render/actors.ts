@@ -12,6 +12,23 @@ import type { Sim } from '../sim/sim';
 import type { Actor } from '../sim/types';
 import { addGore } from './grime';
 
+/** Share of a human's texture that each look takes. */
+const LOOK = 0.25;
+/** The Gangster's second look wears jeans. Every other part of a model's name that starts with Gun is a gun. */
+const JEANS_LOOK = 1;
+/** Pictures shifted to each look, shared by all bodies. */
+const looks = new Map<string, Texture>();
+function shifted(map: Texture, look: number): Texture {
+  const key = `${map.uuid} ${look}`;
+  let t = looks.get(key);
+  if (!t) {
+    t = map.clone();
+    t.offset.x = look * LOOK;
+    looks.set(key, t);
+  }
+  return t;
+}
+
 /** A rigged body that follows an ActorAnim. */
 class Body {
   readonly root: Object3D;
@@ -22,6 +39,9 @@ class Body {
   private pace = 1;
   private target!: Actor;
   private fullHp = 1;
+  /** Parts of a human that depend on what he carries and wears. */
+  private readonly parts: Mesh[] = [];
+  private skin?: { material: MeshLambertMaterial; map: Texture }[];
   /** How bloody it is. Its own copy of the material carries it, still one program for everybody. */
   private readonly gore = { value: 0 };
 
@@ -35,6 +55,8 @@ class Body {
         const skin = new MeshLambertMaterial({ map, color, emissive, emissiveMap, emissiveIntensity, vertexColors, side, alphaTest });
         addGore(skin, this.gore);
         (o as Mesh).material = skin;
+        if (/_(Gun|Jeans|Look)/.test(o.name)) this.parts.push(o as Mesh);
+        if ((o as SkinnedMesh).isSkinnedMesh && map) (this.skin ??= []).push({ material: skin, map });
         // Animated poses leave the bind-pose bounds: lying down, thrown back, blade raised.
         if ((o as SkinnedMesh).isSkinnedMesh) (o as SkinnedMesh).boundingSphere = new Sphere(new Vector3(0, 0.9, 0), 1.9);
       }
@@ -51,6 +73,15 @@ class Body {
     this.seq = -1;
     this.current = undefined;
     this.mixer.stopAllAction();
+    const { dress } = target;
+    if (!dress) return;
+    // Look0 to Look2 are what each of the Militia wears on top. GunSmg, GunShotgun and GunShotgunPump, GunRevolver, GunRifle and GunRifleBolt.
+    const gun = `_gun${dress.gun}`;
+    for (const p of this.parts) {
+      p.visible = /_Jeans/.test(p.name) ? dress.look === JEANS_LOOK
+        : /_Look/.test(p.name) ? p.name.includes(`_Look${dress.look}`) : p.name.toLowerCase().includes(gun);
+    }
+    for (const s of this.skin ?? []) s.material.map = shifted(s.map, dress.look);
   }
 
   private add(clip: AnimationClip) {
@@ -149,8 +180,8 @@ export class ActorViews {
     if (p) p.flash = 1;
   }
 
-  /** `alpha`: how far this frame is from the previous sim step to the last one. */
-  update(dt: number, sim: Sim, alpha: number) {
+  /** `alpha`: how far this frame is from the previous sim step to the last one. `sight`: nobody can be seen from farther away. */
+  update(dt: number, sim: Sim, alpha: number, sight = Infinity) {
     this.turrets.forEach(({ root, mat }, i) => {
       const t = sim.turrets[i];
       if (t.warmth > 0) root.lookAt(t.aim);
@@ -168,6 +199,9 @@ export class ActorViews {
       const p = this.plates.get(t.id);
       const root = b?.root ?? p?.root;
       if (!root) continue;
+      // On a large map most bodies are behind the mist. Moving their bones would cost as much as if they were close.
+      root.visible = Math.hypot(t.pos.x - sim.player.pos.x, t.pos.z - sim.player.pos.z) < sight;
+      if (!root.visible) continue;
       root.position.lerpVectors(t.prevPos, t.pos, alpha);
       // Character models face +Z; yaw 0 looks along -Z.
       root.rotation.y = b ? t.yaw + Math.PI : t.yaw;

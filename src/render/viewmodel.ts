@@ -1,6 +1,6 @@
 import {
   Color, DirectionalLight, Euler, HemisphereLight, Matrix4, NearestFilter, NearestMipmapLinearFilter, Object3D, PerspectiveCamera, PointLight,
-  Quaternion, Scene, Vector3, type AnimationClip, type Camera, type ColorRepresentation, type Interpolant, type Material, type Mesh, type Texture,
+  Quaternion, Scene, Vector3, type AnimationClip, type Bone, type Camera, type ColorRepresentation, type Interpolant, type Material, type Mesh, type Texture,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { WeaponId } from '../core/events';
@@ -26,6 +26,8 @@ const FOV = 55;
 /** Metres in front of the main camera at which muzzleWorld and ejectWorld place their point. */
 const POINT_DEPTH = 0.8;
 const DEG = Math.PI / 180;
+/** Seconds between sim steps. */
+const SIM_STEP = 1 / 120;
 /** Floats per bone in a pose: position, quaternion, scale. */
 const STRIDE = 10;
 const SIDES = ['L', 'R'] as const;
@@ -261,6 +263,49 @@ class Model {
   }
 }
 
+// ------------------------------------------------------------------ leg
+
+/** The player's kicking leg. It has one clip, timed by the kick, and is hidden the rest of the time. */
+class Leg {
+  private readonly bones: Object3D[] = [];
+  private readonly clip: Sampler;
+  private readonly pose: Float32Array;
+  /** Seconds into the kick, smoothed between sim steps. */
+  time = Infinity;
+
+  constructor(readonly root: Object3D, clip: AnimationClip) {
+    const index = new Map<string, number>();
+    root.traverse((o) => {
+      // The skin is posed far from its bind bounds.
+      if ((o as Mesh).isMesh) o.frustumCulled = false;
+      if (!(o as Bone).isBone) return;
+      index.set(o.name, this.bones.length);
+      this.bones.push(o);
+    });
+    this.pose = new Float32Array(this.bones.length * STRIDE);
+    this.bones.forEach((b, i) => {
+      b.position.toArray(this.pose, i * STRIDE);
+      b.quaternion.toArray(this.pose, i * STRIDE + 3);
+      b.scale.toArray(this.pose, i * STRIDE + 7);
+    });
+    this.clip = new Sampler(clip, index);
+    root.visible = false;
+  }
+
+  /** `kickTime` is the sim's, which moves in steps and stands still while a hit freezes the picture. */
+  update(kickTime: number, dt: number) {
+    this.time = kickTime < KICK.gunDown ? clamp(this.time + dt, kickTime - SIM_STEP, kickTime + SIM_STEP) : Infinity;
+    this.root.visible = this.time < this.clip.duration;
+    if (!this.root.visible) return;
+    this.clip.sample(Math.max(0, this.time), this.pose);
+    this.bones.forEach((b, i) => {
+      b.position.fromArray(this.pose, i * STRIDE);
+      b.quaternion.fromArray(this.pose, i * STRIDE + 3);
+      b.scale.fromArray(this.pose, i * STRIDE + 7);
+    });
+  }
+}
+
 // ------------------------------------------------------------------ viewmodels
 
 /** First-person weapons: own scene and camera, drawn over the world after clearing depth. */
@@ -269,6 +314,7 @@ export class Viewmodels {
   readonly camera = new PerspectiveCamera(FOV, 16 / 9, 0.01, 10);
   private readonly models = new Map<WeaponId, Model>();
   private shown: Model | null = null;
+  private leg: Leg | null = null;
   private seq = -1;
   /** Smoothed clip time between sim steps. */
   private time = 0;
@@ -310,8 +356,8 @@ export class Viewmodels {
 
   async load(baseUrl: string) {
     const loader = new GLTFLoader();
-    await Promise.all(SLOTS.map(async (id) => {
-      const gltf = await loader.loadAsync(`${baseUrl}models/${id}.glb`);
+    const read = async (name: string) => {
+      const gltf = await loader.loadAsync(`${baseUrl}models/${name}.glb`);
       gltf.scene.traverse((o) => {
         const mat = (o as Mesh).material as (Material & { map?: Texture | null; emissiveMap?: Texture | null }) | undefined;
         for (const t of [mat?.map, mat?.emissiveMap]) {
@@ -320,11 +366,20 @@ export class Viewmodels {
           t.minFilter = NearestMipmapLinearFilter;
         }
       });
+      return gltf;
+    };
+    const guns = SLOTS.map(async (id) => {
+      const gltf = await read(id);
       const model = new Model(id, gltf.scene, gltf.animations);
       model.root.visible = false;
       this.scene.add(model.root);
       this.models.set(id, model);
-    }));
+    });
+    const kick = read('leg').then((gltf) => {
+      this.leg = new Leg(gltf.scene, gltf.animations[0]);
+      this.scene.add(this.leg.root);
+    });
+    await Promise.all([...guns, kick]);
   }
 
   resize(aspect: number) {
@@ -350,6 +405,7 @@ export class Viewmodels {
     }
     model.update(anim.clip, this.time, anim.loop, aim, dt);
 
+    this.leg?.update(weapons.kickTime, dt);
     this.layers(dt, state, aim);
     model.root.matrix.multiplyMatrices(this.layer, model.sightCorrection(aim, this.fix));
     model.root.matrixWorldNeedsUpdate = true;
@@ -359,7 +415,7 @@ export class Viewmodels {
 
   /** The sim moves clip time in steps. Run it smoothly between them, never more than a step away from the truth. */
   private clock(anim: WeaponAnim, dt: number) {
-    const step = anim.rate / 120;
+    const step = anim.rate * SIM_STEP;
     this.time = anim.seq !== this.seq ? anim.time : clamp(this.time + dt * anim.rate, anim.time - step, anim.time + step);
   }
 
@@ -377,8 +433,14 @@ export class Viewmodels {
     else if (player.state === 'mantle') add(VIEW.poses.mantle, 1);
     else if (player.state === 'air') add(VIEW.poses.air, 1);
     else if (player.crouching) add(VIEW.poses.crouch, 1);
-    if (weapons.kickTime < KICK.gunDown) add(VIEW.poses.kick, 1);
     for (let i = 0; i < 6; i++) s[i] = this.posed[i].update(s[i] * free, dt);
+
+    // Out of the leg's way during a kick, aimed or not. Timed instead of sprung: it is back up when it may fire.
+    const kick = this.leg?.time ?? Infinity;
+    if (kick < KICK.gunDown) {
+      const { gun, blade, down, up } = VIEW.kickLower;
+      add(id === 'machete' ? blade : gun, smooth(Math.min(kick / down, (KICK.gunDown - kick) / up)));
+    }
 
     // Turning: the gun trails behind the view.
     const w = VIEW.sway;

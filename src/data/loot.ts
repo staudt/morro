@@ -14,18 +14,22 @@ export const LOOT = {
   medicine: { name: 'Medicine', value: 90 },
   phone: { name: 'Phone', value: 80 },
   radio: { name: 'Radio', value: 110 },
+  camera: { name: 'Camera', value: 130 },
   cash: { name: 'Roll of cash', value: 140 },
   gold_chain: { name: 'Gold chain', value: 220 },
   watch: { name: 'Watch', value: 260 },
+  laptop: { name: 'Laptop', value: 300 },
   saint: { name: 'Wooden saint', value: 340 },
   pelt: { name: 'Jaguar pelt', value: 380 },
   police_file: { name: 'Police file', value: 450 },
   gold_nugget: { name: 'Gold nugget', value: 560 },
+  bonds: { name: 'Bearer bonds', value: 620 },
   ledger: { name: 'The boss\'s ledger', value: 700 },
+  gold_bar: { name: 'Gold bar', value: 850 },
 } satisfies Record<string, LootDef>;
 export type LootId = keyof typeof LOOT;
 
-export const CONTAINER_KINDS = ['drawer', 'fridge', 'toolbox', 'locker', 'safe', 'altar', 'trunk', 'cargo'] as const;
+export const CONTAINER_KINDS = ['drawer', 'fridge', 'toolbox', 'locker', 'safe', 'altar', 'trunk', 'cargo', 'till', 'files', 'vault'] as const;
 export type ContainerKind = (typeof CONTAINER_KINDS)[number];
 
 export interface ContainerDef {
@@ -80,5 +84,19 @@ export const CONTAINERS: Record<ContainerKind, ContainerDef> = {
   cargo: {
     name: 'cargo', time: 2.6, noise: 12, finds: [1, 3], supplies: 0.3, size: 1, depth: 1, front: 'wood_crate', body: 'wood_crate',
     odds: { gold_nugget: 2, medicine: 2.5, radio: 2, police_file: 1.5, watch: 1.5, cash: 1.5 },
+  },
+  // Only downtown.
+  till: {
+    name: 'cash register', time: 1.4, noise: 9, finds: [1, 2], supplies: 0.15, size: 1, depth: 0.75, front: 'centro_till', body: 'favela_boards',
+    odds: { cash: 5, phone: 1.5, watch: 0.6, coffee: 1.5 },
+  },
+  files: {
+    name: 'filing cabinet', time: 1.6, noise: 6, finds: [1, 2], supplies: 0.25, size: 1, depth: 0.5, front: 'centro_files', body: 'favela_tin',
+    odds: { batteries: 2, camera: 2.5, laptop: 1.5, police_file: 0.8, cash: 1.2, coffee: 1 },
+  },
+  // Like the safe: worth a lot, slow and loud.
+  vault: {
+    name: 'deposit boxes', time: 4, noise: 22, finds: [2, 3], supplies: 0, size: 1, depth: 0.5, front: 'centro_vault', body: 'favela_tin',
+    odds: { cash: 3, gold_chain: 2.5, watch: 2, bonds: 1.6, gold_bar: 0.8 },
   },
 };

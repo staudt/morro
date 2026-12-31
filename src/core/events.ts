@@ -6,7 +6,7 @@ import type { SoundName } from '../data/sounds';
 /** What a surface is made of: chooses impact effects and sounds. */
 export type Surface = 'concrete' | 'brick' | 'metal' | 'wood' | 'tile' | 'dirt' | 'glass';
 export type HitZone = 'head' | 'body' | 'leg';
-export type WeaponId = 'machete' | 'revolver' | 'shotgun' | 'smg';
+export type WeaponId = 'machete' | 'revolver' | 'shotgun' | 'smg' | 'rifle';
 export type DamageSource = WeaponId | 'kick' | 'enemy' | 'fall';
 
 /**
@@ -25,7 +25,8 @@ export type GameEvent =
   | { type: 'tracer'; from: Vec3; to: Vec3; owner: 'player' | 'enemy' }
   /** Lightning lets go. power: 0.4 for a jolt of the Electrician's touch, 1 for a ball bursting, 2 for one going off in his hand. */
   | { type: 'spark'; pos: Vec3; power: number }
-  | { type: 'impact'; pos: Vec3; normal: Vec3; surface: Surface; kind: 'bullet' | 'pellet' | 'blade' | 'boot' }
+  /** `moving`: on something that won't stay where it is, so a mark would be left hanging in the air. */
+  | { type: 'impact'; pos: Vec3; normal: Vec3; surface: Surface; kind: 'bullet' | 'pellet' | 'blade' | 'boot'; moving?: boolean }
   /** Eject a casing or shell from the viewmodel. */
   | { type: 'casing'; weapon: WeaponId }
   /** dir: the way the hit was travelling. */

@@ -3,7 +3,7 @@ import type { Block, MapEntity, TexSet, V3 } from '../../world/mapFormat';
 
 /** Building blocks shared by the maps: x east, y up, z south, metres. */
 
-export type Extra = { texScale?: number; collide?: boolean; blocksShots?: boolean; note?: string };
+export type Extra = { texScale?: number; collide?: boolean; blocksShots?: boolean; ground?: boolean; note?: string };
 export type Tex = string | TexSet;
 
 /** Box from its extents rather than centre and size. */
@@ -160,6 +160,26 @@ export const prefabs: Record<string, Block[]> = {
     box(-2.25, 2, 1.25, 1.75, -1, 1, { all: 'favela_tin', px: 'favela_window', nx: 'favela_window' }, { texScale: 0.5 }),
     box(-2.25, 2, 1.75, 2, -1, 1, 'favela_cream'),
     ...[-1.5, 1.5].flatMap((x) => [-1.125, 1.125].map((z) => box(x - 0.375, x + 0.375, 0, 0.625, z - 0.125, z + 0.125, 'favela_drain'))),
+  ],
+  /** What is left of a car, its bonnet towards -x. */
+  wreck: [
+    box(-2.1, 2.1, 0.25, 0.9, -0.85, 0.85, 'centro_rust'),
+    box(-0.86, 1.26, 0.9, 1.4, -0.72, 0.72, 'ceiling'),
+    ...[-0.9, 0.2, 1.22].flatMap((x) => [-0.76, 0.68].map((z) => box(x, x + 0.08, 0.9, 1.4, z, z + 0.08, 'centro_rust'))),
+    box(-0.95, 1.35, 1.4, 1.48, -0.78, 0.78, 'centro_rust'),
+    ...[-1.4, 1.35].flatMap((x) => [-0.8, 0.8].map((z) => box(x - 0.3, x + 0.3, 0, 0.55, z - 0.1, z + 0.1, 'ceiling'))),
+  ],
+  /** A city bus to walk through, 11 m long, with two doors on its +z side and its windows gone. Front towards -x. */
+  bus: [
+    box(-5.5, 5.5, 0.15, 0.4, -1.3, 1.3, { all: 'centro_rust', top: 'favela_drain' }),
+    // Sides below the windows, the posts between them, and the roof.
+    box(-5.5, 5.5, 0.4, 1.3, -1.3, -1.2, 'favela_ochre'), ...[[-5.5, -4.7], [-3.3, 1], [2.4, 5.5]].map(([a, b]) => box(a, b, 0.4, 1.3, 1.2, 1.3, 'favela_ochre')),
+    box(-5.5, -5.4, 0.4, 1.3, -1.2, 1.2, 'favela_ochre'), box(5.4, 5.5, 0.4, 2.6, -1.2, 1.2, 'centro_rust'),
+    ...[-5.5, -3.4, -1.3, 0.8, 2.9, 5.4].map((x) => box(x, x + 0.1, 1.3, 2.6, -1.3, -1.2, 'centro_rust')),
+    ...[-5.5, -4.8, -3.3, -1.2, 0.9, 2.4, 5.4].map((x) => box(x, x + 0.1, 1.3, 2.6, 1.2, 1.3, 'centro_rust')),
+    box(-5.5, 5.5, 2.6, 2.75, -1.3, 1.3, { all: 'favela_ochre', top: 'centro_rust', bottom: 'favela_tin' }),
+    ...[-2.6, -1.4, -0.2, 1, 2.2, 3.4, 4.6].map((x) => box(x, x + 0.45, 0.4, 1.35, -1.15, -0.3, 'favela_blue')),
+    ...[-3.9, 3.6].flatMap((x) => [-1.2, 1.2].map((z) => box(x - 0.45, x + 0.45, 0, 0.8, z - 0.13, z + 0.13, 'ceiling'))),
   ],
   /** A market stall: counter, four posts and a tin roof. */
   stall: [

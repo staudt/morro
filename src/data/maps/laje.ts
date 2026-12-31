@@ -257,6 +257,7 @@ const entities: MapEntity[] = [
 
   supply('smg_ammo', [-23.5, 0, 17.5]),
   supply('shells', [-23.5, 0, 16.5]),
+  supply('rifle_ammo', [-23.5, 0, 15.5]),
   supply('plate', [-0.25, 0, 13.75]),
   supply('medkit', [6.5, 0, 13.25]),
   supply('smg_ammo', [12.5, 0, 14]),

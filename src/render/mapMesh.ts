@@ -17,6 +17,8 @@ export interface MapMeshOptions {
   chunkSize?: number;
   /** Textures with fewer triangles than this stay in one mesh: a draw call costs more than the culling saves. */
   minChunkTriangles?: number;
+  /** Chunks grow, up to four times as wide, until they hold this many triangles on average. For textures that are rare but everywhere. */
+  fullChunk?: number;
   anisotropy?: number;
 }
 
@@ -240,7 +242,7 @@ function material(name: string, loadTexture: Loader, anisotropy: number) {
 }
 
 export function buildMapMeshes(solids: readonly ConvexSolid[], loadTexture: Loader, opts: MapMeshOptions = {}): Group {
-  const { chunkSize = 24, minChunkTriangles = 2000, anisotropy = 8 } = opts;
+  const { chunkSize = 24, minChunkTriangles = 2000, fullChunk = 260, anisotropy = 8 } = opts;
   const solidAt = occluder(solids);
   const aoCache = new Map<string, number>();
 
@@ -312,10 +314,12 @@ export function buildMapMeshes(solids: readonly ConvexSolid[], loadTexture: Load
   for (const [tex, pieces] of byTexture) {
     const triangles = pieces.reduce((n, p) => n + p.points.length - 2, 0);
     const buckets = new Map<string, Bucket>();
+    let size = chunkSize;
+    const chunkOf = ({ points: [a, b, c] }: Piece) => (triangles < minChunkTriangles ? 'all'
+      : `${Math.floor((a.x + b.x + c.x - 3 * minX) / 3 / size)}:${Math.floor((a.z + b.z + c.z - 3 * minZ) / 3 / size)}`);
+    while (size < chunkSize * 4 && triangles / new Set(pieces.map(chunkOf)).size < fullChunk) size *= 2;
     for (const piece of pieces) {
-      const chunk = triangles < minChunkTriangles ? 'all'
-        : `${Math.floor((piece.points[0].x + piece.points[1].x + piece.points[2].x - 3 * minX) / 3 / chunkSize)}:${
-          Math.floor((piece.points[0].z + piece.points[1].z + piece.points[2].z - 3 * minZ) / 3 / chunkSize)}`;
+      const chunk = chunkOf(piece);
       let b = buckets.get(chunk);
       if (!b) buckets.set(chunk, (b = { position: [], normal: [], uv: [], color: [] }));
       for (let i = 1; i + 1 < piece.points.length; i++) {

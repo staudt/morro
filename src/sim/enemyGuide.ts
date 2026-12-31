@@ -98,8 +98,8 @@ export class EnemyGuide {
     return !world.sweep(a, b, half, hit).hit;
   }
 
-  /** Points `dir` at the target. `field` leads there when it can't be reached in a straight line. */
-  steer(dt: number, target: Vec3, field: FlowField) {
+  /** Points `dir` at the target. `field` leads there when it can't be reached in a straight line, `direct` says whether it can. */
+  steer(dt: number, target: Vec3, field: FlowField, direct = this.direct) {
     const { body, step } = this;
     const { pos } = body;
     if (this.asideLeft > 0) {
@@ -118,7 +118,7 @@ export class EnemyGuide {
     }
     // In the air the last direction stands.
     if (!body.grounded) return;
-    if (this.direct) {
+    if (direct) {
       this.towards(target);
       this.lost = this.arrived = false;
       return;

@@ -28,7 +28,7 @@ export interface WeaponAnim {
 }
 
 /**
- * ready: anything goes. fire, fireEnd, pump: the tail of a shot; the next one is held back only by the fire interval.
+ * ready: anything goes. fire, fireEnd, pump (or the rifle's bolt): the tail of a shot; the next one is held back only by the fire interval.
  * melee: quick strike from a gun, draw: the gun coming back after it.
  */
 type Phase =
@@ -37,7 +37,7 @@ type Phase =
 
 const FIREABLE: ReadonlySet<Phase> = new Set<Phase>(['ready', 'fire', 'fireEnd', 'pump', 'inspect']);
 const RELOADS: ReadonlySet<Phase> = new Set<Phase>(['reload', 'shellStart', 'shellInsert', 'shellEnd']);
-const SLOT_KEYS = ['slot1', 'slot2', 'slot3', 'slot4'] as const satisfies readonly Button[];
+const SLOT_KEYS = ['slot1', 'slot2', 'slot3', 'slot4', 'slot5'] as const satisfies readonly Button[];
 
 /**
  * Distance along a ray (unit d) to a capsule, 0 when it starts inside, or -1 on a miss.
@@ -131,7 +131,7 @@ export class Weapons {
   private sinceDry = Infinity;
   private burst = 0;
   private bloom = 0;
-  /** The shotgun was fired and not pumped yet. Survives switching. */
+  /** The shotgun or the rifle was fired and its case is still inside. Survives switching. */
   private readonly unpumped = {} as Record<WeaponId, boolean>;
   private next: WeaponId | null = null;
   private wasAiming = false;
@@ -182,6 +182,8 @@ export class Weapons {
   /** Spare rounds of any weapon, -1 when unlimited. */
   reserveOf(id: WeaponId) { return this.spare[id]; }
   get switching() { return this.phase === 'switchOut' || this.phase === 'switchIn'; }
+  /** The weapon is down for a kick. It can't be used, and nothing else can start with it. */
+  get kicking() { return this.kickTime < KICK.gunDown; }
   /** Sprinting is allowed, but not the tactical sprint. */
   get noTacSprint() { return RELOADS.has(this.phase); }
 
@@ -245,7 +247,7 @@ export class Weapons {
     if (ctx.pressed('reload')) this.wantReload = true;
     if (ctx.pressed('sprint')) this.runAsked = true;
     this.requestSwitch(ctx);
-    if (ctx.pressed('melee') && !mantling) this.melee(ctx);
+    if (ctx.pressed('melee') && !mantling && !this.kicking) this.melee(ctx);
 
     this.advance(ctx);
     const blade = this.current === 'machete';
@@ -327,7 +329,11 @@ export class Weapons {
 
   /** Back to rest. A shotgun that was interrupted before its pump does it now. */
   private settle(over = 0) {
-    if (this.unpumped[this.current]) {
+    // The rifle's bolt stays open after the last round, so its case leaves as loading starts.
+    if (this.unpumped[this.current] && this.takesClip) {
+      if (this.kicking) this.enter('ready', 'Idle', over, 0);
+      else this.startReload();
+    } else if (this.unpumped[this.current]) {
       this.enter('pump', 'Pump', over, 0.08);
       this.cool = Math.max(this.cool, this.clip('Pump').seconds - over);
     } else this.enter('ready', 'Idle', over, 0);
@@ -363,14 +369,19 @@ export class Weapons {
     const canShoot = ready && this.lowered <= 0 && this.gate <= 0 && this.cool <= 0;
 
     // Aim.
-    const aiming = input.ads && (ready || this.phase === 'draw') && ctx.player.state !== 'mantle';
+    const aiming = input.ads && (ready || this.phase === 'draw') && ctx.player.state !== 'mantle' && !this.kicking;
     this.aim = approach(this.aim, aiming ? 1 : 0, dt / def.adsTime);
     if (aiming !== this.wasAiming) {
       this.wasAiming = aiming;
       ctx.emit({ type: 'sound', name: aiming ? 'ads_in' : 'ads_out', volume: 0.5 });
     }
 
-    // A click interrupts loading shells.
+    // A click interrupts loading shells. A bolt has to be closed first, so the click waits for it.
+    const oneByOne = this.phase === 'shellStart' || this.phase === 'shellInsert' || this.phase === 'shellEnd';
+    if (this.want > 0 && mag > 0 && def.reload === 'clip' && oneByOne) {
+      if (this.phase !== 'shellEnd') this.enter('shellEnd', 'ReloadEnd', 0, HANDLING.shellCancel);
+      this.gate = this.clip('ReloadEnd').seconds - this.t;
+    }
     if (this.want > 0 && mag > 0 && def.reload === 'shells' && RELOADS.has(this.phase)) {
       this.gate = HANDLING.shellCancel;
       this.enter('ready', 'Idle', 0, HANDLING.shellCancel);
@@ -399,47 +410,57 @@ export class Weapons {
     } else if (this.phase === 'fireEnd') {
       if (this.t >= this.clip('FireEnd').seconds) this.settle(this.t - this.clip('FireEnd').seconds);
     } else if (this.phase === 'pump') {
-      const eject = this.clip('Pump').eject_s!;
-      if (this.unpumped[this.current] && this.t >= eject) {
-        this.unpumped[this.current] = false;
-        ctx.emit({ type: 'casing', weapon: this.current });
-      }
-      if (this.crossed(0.06, dt)) ctx.emit({ type: 'sound', name: 'shotgun_pump' });
+      this.ejectCase(ctx);
+      this.cues(dt, ctx);
       if (this.t >= this.clip('Pump').seconds) this.settle(this.t - this.clip('Pump').seconds);
     }
 
     // Reload: on the key, or by itself when the gun is empty.
     const room = mag < def.magSize && this.reserve !== 0;
     if (!room) this.wantReload = false;
-    if ((this.wantReload || mag === 0) && room && this.phase !== 'pump' && !this.busy && this.cool <= 0) this.startReload();
+    if ((this.wantReload || mag === 0) && room && this.phase !== 'pump' && !this.busy && !this.kicking && this.cool <= 0) this.startReload();
     if (RELOADS.has(this.phase)) this.updateReload(dt, ctx);
 
+    if (this.phase === 'inspect') this.cues(dt, ctx);
     if (this.phase === 'inspect' && (aiming || trigger)) this.enter('ready', 'Idle');
-    else if (ctx.pressed('inspect') && this.phase === 'ready' && !aiming) this.enter('inspect', 'Inspect');
+    else if (ctx.pressed('inspect') && this.phase === 'ready' && !aiming && !this.kicking) this.enter('inspect', 'Inspect');
   }
 
   /** True on the step in which the phase time passed `at`. */
   private crossed(at: number, dt: number) { return this.t >= at && this.t - dt < at; }
+
+  /** Throws out the spent case once the running clip gets to it. */
+  private ejectCase(ctx: SimContext) {
+    const at = this.clip(this.anim.clip).eject_s;
+    if (at === undefined || !this.unpumped[this.current] || this.t < at) return;
+    this.unpumped[this.current] = false;
+    ctx.emit({ type: 'casing', weapon: this.current });
+  }
+
+  /** Empty, and the spare rounds fill a whole clip. */
+  private get takesClip() {
+    return this.def.reload === 'clip' && this.mag === 0 && (this.reserve < 0 || this.reserve >= this.def.magSize);
+  }
 
   private startReload() {
     this.wantReload = false;
     this.shellsDone = 0;
     this.shellsPlanned = this.def.magSize - this.mag;
     if (this.reserve >= 0) this.shellsPlanned = Math.min(this.shellsPlanned, this.reserve);
-    if (this.def.reload === 'shells') this.enter('shellStart', 'ReloadStart');
-    else this.enter('reload', 'Reload');
+    if (this.def.reload === 'mag' || this.takesClip) this.enter('reload', 'Reload');
+    else this.enter('shellStart', 'ReloadStart');
   }
 
   private updateReload(dt: number, ctx: SimContext) {
     const def = this.def;
+    this.cues(dt, ctx);
     if (this.phase === 'reload') {
-      this.reloadCues(dt, ctx);
+      this.ejectCase(ctx);
       if (this.crossed(this.clip('Reload').insert_s!, dt)) this.load(this.shellsPlanned);
       if (this.t >= this.clip('Reload').seconds) this.settle(this.t - this.clip('Reload').seconds);
     } else if (this.phase === 'shellStart') {
       if (this.t >= this.clip('ReloadStart').seconds) this.enter('shellInsert', 'ReloadInsert', this.t - this.clip('ReloadStart').seconds, 0);
     } else if (this.phase === 'shellInsert') {
-      this.reloadCues(dt, ctx);
       if (this.crossed(this.clip('ReloadInsert').insert_s!, dt)) {
         this.load(1);
         this.shellsDone++;
@@ -451,8 +472,10 @@ export class Weapons {
     } else if (this.t >= this.clip('ReloadEnd').seconds) this.settle(this.t - this.clip('ReloadEnd').seconds);
   }
 
-  private reloadCues(dt: number, ctx: SimContext) {
-    for (const cue of this.def.sounds.reload) if (this.crossed(cue.t, dt)) ctx.emit({ type: 'sound', name: cue.sound });
+  /** Sounds of the running clip. */
+  private cues(dt: number, ctx: SimContext) {
+    const list = this.def.sounds.cues[this.anim.clip];
+    if (list) for (const cue of list) if (this.crossed(cue.t, dt)) ctx.emit({ type: 'sound', name: cue.sound });
   }
 
   private load(n: number) {
@@ -462,9 +485,8 @@ export class Weapons {
   }
 
   private reloadProgress(): number {
-    const def = this.def;
     if (this.phase === 'reload') return clamp(this.t / this.clip('Reload').seconds, 0.001, 1);
-    if (!RELOADS.has(this.phase) || def.reload !== 'shells') return 0;
+    if (!RELOADS.has(this.phase)) return 0;
     const start = this.clip('ReloadStart').seconds, one = this.clip('ReloadInsert').seconds, end = this.clip('ReloadEnd').seconds;
     const done = this.phase === 'shellStart' ? this.t
       : this.phase === 'shellEnd' ? start + this.shellsPlanned * one + this.t
@@ -500,7 +522,7 @@ export class Weapons {
 
     if (chained) this.t = over;
     else this.enter('fire', 'Fire', over, 0.03);
-    if (def.reload === 'shells') this.unpumped[id] = true;
+    if (CLIPS[id].Pump) this.unpumped[id] = true;
 
     aimDir(player.yaw, player.pitch, this.dir);
     this.wounds.length = 0;
@@ -568,7 +590,7 @@ export class Weapons {
       return wall;
     }
     if (!w.hit) return wall;
-    ctx.emit({ type: 'impact', pos, normal: copy3(w.normal), surface: w.surface, kind: def.pellets > 1 ? 'pellet' : 'bullet' });
+    ctx.emit({ type: 'impact', pos, normal: copy3(w.normal), surface: w.surface, kind: def.pellets > 1 ? 'pellet' : 'bullet', moving: w.mover >= 0 });
     if (!wall) {
       ctx.emit({ type: 'sound', name: surfaceSound(w.surface), pos: copy3(pos), volume: 0.6 });
       ctx.noise(pos, HANDLING.impactNoise, false);
@@ -733,7 +755,7 @@ export class Weapons {
     this.wantReload = false;
     const swing = this.clip('Swing');
     const free = this.phase === 'ready' || this.phase === 'guard';
-    const guard = input.ads && !this.switching;
+    const guard = input.ads && !this.switching && !this.kicking;
 
     if (this.phase === 'swing') {
       if (guard) this.queued = false;
@@ -926,7 +948,7 @@ export class Weapons {
     from.z = this.eye.z;
     const w = ctx.world.ray(from, v3(from.x + this.ray.x * reach, y + this.ray.y * reach, from.z + this.ray.z * reach), this.trace);
     if (!w.hit) return;
-    ctx.emit({ type: 'impact', pos: copy3(w.end), normal: copy3(w.normal), surface: w.surface, kind });
+    ctx.emit({ type: 'impact', pos: copy3(w.end), normal: copy3(w.normal), surface: w.surface, kind, moving: w.mover >= 0 });
     ctx.emit({ type: 'sound', name: kind === 'boot' ? 'kick_hit' : surfaceSound(w.surface), pos: copy3(w.end), volume: 0.8 });
     ctx.emit({ type: 'shake', amount: 0.08 });
     ctx.noise(w.end, HANDLING.impactNoise, true);
@@ -934,11 +956,21 @@ export class Weapons {
 
   // ------------------------------------------------------------------ kick
 
+  /** Stops whatever the hands were doing. Rounds already loaded stay in, and an empty gun reloads by itself afterwards. */
+  private dropHands() {
+    this.wantReload = false;
+    const blade = this.phase === 'swing' || this.phase === 'charge' || this.phase === 'guard';
+    if (blade) this.endBlade();
+    if (blade || RELOADS.has(this.phase) || this.phase === 'inspect') this.enter('ready', 'Idle');
+  }
+
   private updateKick(dt: number, ctx: SimContext) {
     const { player } = ctx;
     this.kickTime += dt;
-    if (ctx.pressed('kick') && this.kickTime >= KICK.cooldown && player.state !== 'mantle') {
+    // A quick machete strike has the hands and the view for its moment.
+    if (ctx.pressed('kick') && this.kickTime >= KICK.cooldown && player.state !== 'mantle' && this.phase !== 'melee') {
       this.kickTime = 0;
+      this.dropHands();
       this.kicked = false;
       this.kickRan = player.sprinting || !player.grounded;
       this.gate = Math.max(this.gate, KICK.gunDown);

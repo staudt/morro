@@ -13,6 +13,7 @@ interface Lamp { def: LampDef; pos: Vector3; color: Color; dist: number; flicker
 interface Slot { light: PointLight; lamp: Lamp | null }
 
 const UP = new Vector3(0, 1, 0);
+const MATRIX = new Matrix4();
 
 /**
  * The map's lamps. A pool of point lights goes to the nearest ones, and the nearest of those cast shadows. Every lamp also
@@ -42,15 +43,27 @@ export class Lamps {
     this.halos = new InstancedMesh(quad, haloMaterial(), n);
     this.bulbs.frustumCulled = this.halos.frustumCulled = false;
     this.halos.renderOrder = 2;
-    const m = new Matrix4();
     this.lamps.forEach((l, i) => {
-      // A fire has flames instead of a bulb.
-      this.bulbs.setMatrixAt(i, l.def.fire ? m.makeScale(0, 0, 0) : m.makeTranslation(l.pos));
+      this.set(i);
       this.bulbs.setColorAt(i, l.color);
-      const size = l.def.beacon ? LAMPS.halo.beacon : 1;
-      this.halos.setMatrixAt(i, m.makeScale(size, size, size).setPosition(l.pos));
     });
     scene.add(this.bulbs, this.halos, this.brackets());
+  }
+
+  private set(i: number) {
+    const { pos, def } = this.lamps[i], size = def.beacon ? LAMPS.halo.beacon : 1;
+    // A fire has flames instead of a bulb.
+    this.bulbs.setMatrixAt(i, def.fire ? MATRIX.makeScale(0, 0, 0) : MATRIX.makeTranslation(pos));
+    this.halos.setMatrixAt(i, MATRIX.makeScale(size, size, size).setPosition(pos));
+  }
+
+  /** For lamps on something that moves. Call before `update`. */
+  move(def: LampDef, to: Vector3) {
+    const i = this.lamps.findIndex((l) => l.def === def);
+    if (i < 0) return;
+    this.lamps[i].pos.copy(to);
+    this.set(i);
+    this.bulbs.instanceMatrix.needsUpdate = this.halos.instanceMatrix.needsUpdate = true;
   }
 
   setQuality(q: Settings['quality']) {
@@ -105,11 +118,11 @@ export class Lamps {
       if (!slot) {
         slot = slots.find((s) => !s.lamp)!;
         slot.lamp = lamp;
-        slot.light.position.copy(lamp.pos);
         slot.light.color.copy(lamp.color);
         slot.light.distance = lamp.def.radius;
         slot.light.shadow.needsUpdate = shadows;
       }
+      slot.light.position.copy(lamp.pos);
       slot.light.intensity = lamp.def.intensity * lamp.flicker * clamp((cutLight - lamp.dist) / LAMPS.fade, 0, 1);
       if (shadows) slot.light.shadow.intensity = clamp((cutShadow - lamp.dist) / LAMPS.fade, 0, 1);
     }

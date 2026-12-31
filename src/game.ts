@@ -15,10 +15,13 @@ import { WEAPONS } from './data/weapons';
 import { ARENA_KEYS } from './data/arena';
 import { WAVE_KEY } from './data/waves';
 import { ActorViews, loadModels, type Models } from './render/actors';
+import { Airs } from './render/airs';
+import { CableCarViews } from './render/cableCar';
 import { CameraRig } from './render/cameraRig';
 import { ForestView, loadPlants, type PlantShapes } from './render/forest';
 import { Effects } from './render/fx';
 import { buildMapMeshes, buildSky } from './render/mapMesh';
+import type { LampDef } from './render/lamps';
 import { PickupViews } from './render/pickups';
 import { RaidViews } from './render/raid';
 import { Stage, textureLoader } from './render/scene';
@@ -60,6 +63,8 @@ export class Game {
   private raid!: RaidViews;
   private sky!: ReturnType<typeof buildSky>;
   private forest?: ForestView;
+  private cars?: CableCarViews;
+  private airs!: Airs;
   private plants!: PlantShapes;
   private readonly loadTexture = textureLoader(import.meta.env.BASE_URL);
   private readonly view = { muzzle: new Vector3(), eject: new Vector3(), right: new Vector3(), up: new Vector3(), forward: new Vector3() };
@@ -122,7 +127,7 @@ export class Game {
     const map = compileMap(def);
     if (map.errors.length) throw new Error(`Map ${name}: ${map.errors.join('; ')}`);
     const world = this.world = new CollisionWorld(map.solids);
-    this.sim = new Sim(world, map.entities, this.seed, map.forest?.undergrowth);
+    this.sim = new Sim(world, map.entities, this.seed, map.forest?.undergrowth, map.cableway);
     if (this.startAt !== null) {
       this.sim.startAt = this.startAt;
       this.sim.restart();
@@ -139,9 +144,11 @@ export class Game {
     });
     const level = this.level = new Group();
     scene.add(level);
-    this.stage.setMap(def, world, level);
+    this.cars = map.cableway && new CableCarViews(level, map.cableway, this.loadTexture);
+    this.stage.setMap(def, world, [...map.entities.filter((e): e is LampDef => e.type === 'light'), ...(this.cars?.lamps ?? [])], level);
     this.sky = buildSky(def.sky, this.loadTexture);
     level.add(buildMapMeshes(map.solids, this.loadTexture), this.sky, buildStains(world, this.sim.nav).mesh);
+    this.airs = new Airs(def);
     this.forest = undefined;
     if (map.forest) {
       this.forest = new ForestView(map.forest, def, this.plants, this.loadTexture);
@@ -203,7 +210,7 @@ export class Game {
       this.sim.waves.stop();
       this.sim.enemies.clear();
     }
-    else call?.forEach((c) => this.sim.arena.spawn(c.kind, c.count));
+    else call?.forEach((c) => this.sim.arena.spawn(c.kind, c.count, c.together));
   }
 
   private faceStart() {
@@ -296,7 +303,7 @@ export class Game {
     this.viewmodels.muzzleWorld(cam, view.muzzle);
     this.viewmodels.ejectWorld(cam, view.eject);
     sim.drain(this.onEvent);
-    this.actors.update(this.playing ? dt : 0, sim, alpha);
+    this.actors.update(this.playing ? dt : 0, sim, alpha, this.stage.sight);
     this.pickups.update(this.playing ? dt : 0, sim.pickups.items);
     this.raid.update(dt);
     this.fx.drawOrbs(this.playing ? dt : 0, sim.enemies.orbs.list, alpha);
@@ -306,9 +313,11 @@ export class Game {
     this.audio.setListener(cam.position, view.forward, view.up);
     this.sky.position.copy(cam.position);
     this.forest?.update(dt, cam.position, this.stage.sight);
-    if (this.forest) this.forest.tint(this.sky.material.uniforms);
-    this.stage.update(dt, cam.position, this.forest?.air);
-    const wild = this.forest?.wild ?? 0;
+    const wild = this.forest?.wild ?? 0, sky = this.sky.material.uniforms;
+    // Trees and towers far away would look lighter than the night behind them if the mist didn't hide the lower sky.
+    sky.misty.value = wild;
+    if (sim.cars) this.cars?.update(sim.cars.cabins, alpha, this.stage);
+    this.stage.update(dt, cam.position, this.airs.update(cam.position, sky, this.forest?.air));
     if (this.playing) this.audio.setAmbience({ city: 1 - wild * 0.85, forest: wild });
     this.updateHud(dt, def);
     const t = performance.now();

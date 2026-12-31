@@ -66,7 +66,7 @@ export class Orbs {
   burst(at: Vec3, power: number) {
     this.ctx.emit({ type: 'spark', pos: copy3(at), power });
     this.ctx.emit({ type: 'sound', name: 'electric_impact', pos: copy3(at), pitch: 1 / Math.sqrt(power) });
-    this.ctx.noise(at, VOLT.noise * power, false);
+    this.ctx.noise(at, VOLT.noise * power, false, undefined, 'possessed');
   }
 
   clear() { this.list.length = 0; }

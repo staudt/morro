@@ -41,7 +41,7 @@ describe('synth', () => {
 
   it('is deterministic and gives repeated sounds variations', () => {
     expect(renderSound('smg_fire', 1, SR)).toEqual(renderSound('smg_fire', 1, SR));
-    for (const name of ['revolver_fire', 'shotgun_fire', 'smg_fire', 'footstep', 'sprint_step', 'impact_flesh'] as const) {
+    for (const name of ['revolver_fire', 'shotgun_fire', 'smg_fire', 'rifle_fire', 'footstep', 'sprint_step', 'impact_flesh'] as const) {
       expect(variantCount(name), name).toBeGreaterThanOrEqual(3);
       expect(renderSound(name, 0, SR), name).not.toEqual(renderSound(name, 1, SR));
     }

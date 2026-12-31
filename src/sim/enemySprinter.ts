@@ -22,7 +22,6 @@ export class Sprinter extends Enemy {
   private opener = true;
   private waited = 0;
   /** 1: left, -1: right. */
-  private side = this.phase < Math.PI ? 1 : -1;
 
   protected get flying() {
     return this.state === 'attack' && this.move === 'leap' && this.anim.time > B.takeoff && this.anim.time < B.land;

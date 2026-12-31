@@ -13,10 +13,15 @@ Combat and enemies are iterated first. The owner signed off on it, so maps and t
 | M2 World: forest round 1, a 60 x 60 m test of the look | Approved by the owner |
 | M2 World: forest round 2, the whole forest above the hilltop, hiding and rustling | Built, waiting for the owner's playtest |
 | M2 World: forest round 3, its own threat | Idea: the Curupira, who whistles from where it isn't |
+| M2 World: downtown, the ruined city below the favela | Built, waiting for the owner's playtest |
+| M2 World: cable car from downtown over the favela to the forest | Built, waiting for the owner's playtest |
 | M2 World: 3D block editor, baked light, doors and ladders | Not started |
 | M3 Extraction loop: loot, backpack, stash, extractions, saves | First version built, waiting for the owner's playtest |
 | M3 Extraction loop: contracts, loadouts, something to spend the stash on | Not started |
-| M4+ Human factions, threat director, traders, folklore bosses | Outline only |
+| M4 Human factions: models and animations of the Scavenger and the Gangster | Done, look approved by the owner |
+| M4 Human factions: behaviour, places on the maps, sounds | First version built, waiting for the owner's playtest |
+| M4 Human factions: the Militia, squads that take cover and fight as a unit | Built, waiting for the owner's playtest |
+| M4+ Threat director, traders, folklore bosses | Outline only |
 
 Each round ends with a deployed build and the owner's playtest. The next one starts only after sign-off.
 
@@ -36,7 +41,44 @@ Then the forest above the hilltop, joined to Sereno, with its places, finds, ene
 favela, and the map opens in 1.9 s. The `mata_*` and `flora_*` pictures are the script's first versions, for the owner to
 replace. The next round is its own threat, which gets a plan of its own.
 
+Then two human factions, the Scavengers and the Gangsters, in Sereno and its forest. The owner's brief:
+- **Scavengers** wear gas masks, roam the map hiding and looting, and typically ambush the player when they see them. Their gun varied until the owner gave them all the marksman rifle.
+- **Gangsters** wear T-shirts as masks, are much less sneaky, usually carry shotguns and attack on sight, often in groups.
+
+The owner chose a pale cloak and faintly glowing lenses for the Scavenger, so that he can be found, and three looks on one body for
+the Gangster. How they behave is under Factions in [GAMEPLAY.md](GAMEPLAY.md). In simulated raids nobody died in the first two minutes while the
+player stood at the start, and everybody fought once the player got close. In the practice arena H calls Gangsters, J a Scavenger.
+The owner then asked for Scavengers who avoid fights, run and are hard to kill. Next for them is the smoke grenade: `bolt()` in `enemyScavenger.ts` is where
+he starts to run.
+
+A third faction followed: the Militia, dressed and armed like the special police. Three looks on one body: an operator, a breacher in
+heavy armour and a veteran in black. On the owner's request they fight as an organized squad: cover, covering fire, one man
+around the side. See Factions in [GAMEPLAY.md](GAMEPLAY.md). Three squads hold the first lane, the square downtown and the jeep, in place of nine possessed. L calls one in the
+practice arena. Their guns borrow the player's sounds at another pitch. A sim step costs about 0.15 ms more.
+
+Then downtown, on the owner's request: ruins of a city below the favela's street, opposite the forest. `?start=4` begins every raid there.
+It is described under Downtown in [GAMEPLAY.md](GAMEPLAY.md). A frame takes 7.5 to 10.3 ms there at 1600 x 900 on the owner's PC. In the favela it takes
+0.4 to 0.5 ms more than before in the lanes, and 2 to 3.6 ms more on the street, which now looks out over the city. A sim step went from
+0.56 to 1.06 ms, because the map holds 85 enemies instead of 53. The `centro_*` pictures are the script's first versions, for
+the owner to replace.
+
+Then a cable car on the owner's request, from downtown over the favela to the forest and back, to jump out of anywhere. See Cable car in
+[GAMEPLAY.md](GAMEPLAY.md). To move it change `centroStation` in `centro.ts` or `forestStation` in `mata.ts`: height, pylons and the cut through the trees follow. It adds
+about 65 draw calls and no frame time that could be measured. The sign `teleferico.png` is the script's first version.
+
+Then a marksman rifle after the Kar98k, on the owner's request: slot 5, iron sights, stripper clip and single rounds, its own
+inspection. It is described under Weapons in [GAMEPLAY.md](GAMEPLAY.md). `art/rifle/build_rifle.py` builds it, in Blender itself or through
+its MCP add-on. The sounds each gun's clips make are now data, `sounds.cues` in `weapons.ts`. Waiting for the owner's playtest.
+
 Choices made without the owner, all easy to change:
+- The rifle's numbers, and that everybody has it from the start. Its rounds come from kills and lie in the practice arena, not in the raid map.
+- Key 5 is the rifle, so in the practice arena K calls the Possessed.
+- The cable car always runs, needs nothing and is safe to jump from at any height, since there is no fall damage. Levers: `CABLEWAY` in `cableway.ts`.
+- Its bell draws no enemies, and nobody else rides.
+- The invisible walls over two rows of houses had to go, so those roofs are now places to stand.
+- Downtown added its 32 enemies to the others instead of spreading the old number. So `RAID.alarm.most` went from 60 to 100, or the alarm
+  would never bring anyone.
+- Two gangs hold the bank and the police station, although gangs were meant for the top of the hill. The spawns are in `centro.ts`.
 - The forest has no flashlight. Levers for its light and mist: `air` in `mata.ts`, `FOREST` in `flora.ts`.
 - Weapons and ammo are free every raid, and death costs only the backpack. Losing gear needs a loadout screen first.
 - The backpack swaps out the cheapest find by itself. An inventory screen is the alternative.
@@ -45,12 +87,24 @@ Choices made without the owner, all easy to change:
 - The stash is only a number so far. Traders or contracts would give it a purpose.
 
 Worth asking the owner:
+- Is the rifle too strong with one shot for most enemies, or too slow between shots? Levers: `rifle` in `weapons.ts`. A scope could come later.
+- Does the cable car make crossing the map too easy or the ride too long, and should it cost noise or something else? Levers: `speed`, `wait`.
+- Is downtown the right size, open enough to feel different from the favela, and too dangerous to cross? Lever: the wrecks in `centro.ts`.
+- Is the metro as the only way out down there tense or a trap?
+- Do Scavengers ambush too rarely or too often, is the warning fair, and are they worth chasing or just annoying? Levers: `PROWL.spring`, `found`, `shy`
+  and `wait` in `humans.ts`, their `hp` and `speed` in `enemies.ts`.
+- Is one rifle shot of 45 from a Scavenger fair from as far as 30 m, by somebody the player hasn't seen? Levers: `HUMAN_GUNS.rifle`, `PROWL.spring` (16 m) and
+  `behind` (30 m). He kills a Gangster with one shot.
+- Are the Militia's squads too hard to beat alone, and does one sit on too many ways out (square, jeep)? Levers: `SQUAD.movers`, `flank`, `pin` and `HUMAN_GUNS` in
+  `humans.ts`, their `hp` in `enemies.ts`.
+- Are three gangs on the way to the water tower too much, and do the gangs' guns hurt too much? Levers: `HUMAN_GUNS`, the spawns in `sereno.ts`.
+- The alarm and the exits still bring only possessed. Should gangs come too?
 - Is the forest dark enough and still readable, and is the deep part too thick to fight in? Lever: `GROWTH.room`.
 - Does hiding work too well or too rarely? Levers: `COVER` and each plant's `cover` in `flora.ts`.
 - Is the walk between places too long, and are 15 enemies too few? The places are in `mata.ts`.
 - Is it too dark, and do the bodies block too much or too little? Levers: `ambient` in the maps, `yields` and `bars` in
   `enemies.ts`.
-- Is the district the right size, and are 38 enemies too many? The spawns are at the end of `sereno.ts`.
+- Is the favela the right size, and are 38 enemies in it too many? The spawns are at the end of `sereno.ts`.
 - Does the alarm come too soon? Levers: `RAID.alarm.rise` and `squads`.
 - Is holding out 25 s at the exit tense or too much? Levers: `RAID.exit`.
 
@@ -64,5 +118,5 @@ Known gaps:
 - A player on a perch no enemy can climb is safe from the Possessed and Sprinters: they gather below it.
 - A Bruiser left alone at the end of a wave can't reach a player deep inside the house's upper floor, so the wave waits for
   them to come to a window.
-- A district frame takes about 1000 draw calls and 8 ms at 1080p on the owner's PC. Slower machines are untested.
+- A district frame takes 850 to 1500 draw calls and up to about 10 ms at 1600 x 900 on the owner's PC. Slower machines are untested.
 - The low-ammo warning levels are hardcoded in the HUD.

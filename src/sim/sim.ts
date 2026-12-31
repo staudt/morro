@@ -2,13 +2,17 @@ import type { GameEvent } from '../core/events';
 import { BUTTONS, emptyInput, type InputFrame } from '../core/input';
 import { copy3, wrapAngle, type Vec3 } from '../core/math';
 import { Rng } from '../core/rng';
+import type { Route } from '../world/cableway';
 import type { MapEntity } from '../world/mapFormat';
 import { NavGrid } from '../world/nav';
 import type { CollisionWorld } from '../world/trace';
 import type { Undergrowth } from '../world/undergrowth';
-import type { EnemyKind } from '../data/enemies';
+import type { EnemyKind, Faction } from '../data/enemies';
+import type { LootId } from '../data/loot';
+import type { PickupKind } from '../data/pickups';
 import { MACHETE } from '../data/weapons';
 import { Arena } from './arena';
+import { CableCars } from './cableCar';
 import { Enemies } from './enemies';
 import { Health } from './health';
 import { Pickups } from './pickups';
@@ -38,6 +42,7 @@ export class Sim implements SimContext {
   readonly arena: Arena;
   readonly waves: Waves;
   readonly raid: Raid;
+  readonly cars?: CableCars;
   readonly turrets: Turret[] = [];
   readonly input: InputFrame = emptyInput();
   noises: Noise[] = [];
@@ -58,7 +63,7 @@ export class Sim implements SimContext {
   /** Always begin at this one of the map's starts instead of a random one. */
   startAt: number | null = null;
 
-  constructor(readonly world: CollisionWorld, readonly entities: readonly MapEntity[], seed = 1, readonly wild?: Undergrowth) {
+  constructor(readonly world: CollisionWorld, readonly entities: readonly MapEntity[], seed = 1, readonly wild?: Undergrowth, route?: Route) {
     this.rng = new Rng(seed);
     this.nav = new NavGrid(world);
     this.enemies = new Enemies(this);
@@ -74,6 +79,8 @@ export class Sim implements SimContext {
       if (e.type === 'turret') this.turrets.push(new Turret(e));
     }
     this.actors.push(...this.targets);
+    // After the ways and the pickups, which must not rest on a cabin.
+    if (route) this.cars = new CableCars(this, route);
     this.restart();
   }
 
@@ -85,6 +92,7 @@ export class Sim implements SimContext {
     this.enemies.clear();
     this.pickups.reset();
     this.raid.restart();
+    this.cars?.restart();
     this.kills = this.loudness = 0;
     this.noises.length = this.pending.length = 0;
     for (const e of this.entities) {
@@ -131,7 +139,9 @@ export class Sim implements SimContext {
     this.tick++;
     this.loudness *= Math.exp(-HEARD_FADE * dt);
     this.player.noTacSprint = this.weapons.noTacSprint;
+    this.cars?.move(dt);
     this.player.update(dt, this);
+    this.cars?.settle();
     this.weapons.update(dt, this);
     this.health.update(dt, f.plate, this);
     // After the weapons, which judge shots at moving bodies by the step before.
@@ -160,9 +170,9 @@ export class Sim implements SimContext {
 
   sees(from: Vec3, to: Vec3) { return this.world.clear(from, to) && (!this.wild || this.wild.clear(from, to)); }
 
-  noise(pos: Vec3, radius: number, fromPlayer: boolean, known?: Vec3) {
+  noise(pos: Vec3, radius: number, fromPlayer: boolean, known?: Vec3, by?: Faction) {
     if (fromPlayer) this.loudness = Math.max(this.loudness, radius);
-    this.pending.push({ pos: copy3(pos), radius, fromPlayer, known: known && copy3(known) });
+    this.pending.push({ pos: copy3(pos), radius, fromPlayer, known: known && copy3(known), by });
   }
 
   nextAttackId() { return ++this.attacks; }
@@ -185,8 +195,11 @@ export class Sim implements SimContext {
     return guarded ? 'guarded' : 'hit';
   }
 
-  enemyDied(kind: EnemyKind, pos: Vec3) {
-    this.pickups.drop(kind, pos);
+  get containers() { return this.raid.containers; }
+
+  enemyDied(kind: EnemyKind, pos: Vec3, ammo?: PickupKind, carried: readonly LootId[] = []) {
+    this.pickups.drop(kind, pos, ammo);
+    if (carried.length && this.raid.state === 'on') this.pickups.leaveBag(pos, carried);
   }
 
   /** Hands over everything that happened since the last call. */

@@ -148,6 +148,7 @@ def noise(P, fr, s=0):
 
 class Viewmodel:
     """One weapon with its arms. Order of use: bones and parts, paint(), finish_mesh(), clip() per action, export()."""
+    sides, home = "RL", "Idle"                  # the arms it has, and the clip whose first pose the nodes are exported in
 
     def __init__(s, name, here, idle, right, left, bones, muzzle=None, tex=256, sleeves=False, left_idle=True):
         """idle: weapon matrix; right / left: (hand matrix in weapon space, fingers) at idle; left may be a world matrix
@@ -609,7 +610,7 @@ class Viewmodel:
         data = {n: np.zeros((frames + 1, 10)) for n in s.order[1:]}
         for f in range(frames + 1):
             K = s.solve(fn((f % frames) / FPS if loop else f / FPS)); s.path.setdefault(name, []).append(s._where(K))
-            for sd in "RL": s.bend[sd] = max(s.bend[sd], (math.degrees(K[f"hand.{sd}"].col[1].to_3d().angle(Vector((0, 1, 0)))), f"{name}@{f / FPS:.2f}"))
+            for sd in s.sides: s.bend[sd] = max(s.bend[sd], (math.degrees(K[f"hand.{sd}"].col[1].to_3d().angle(Vector((0, 1, 0)))), f"{name}@{f / FPS:.2f}"))
             for n, m in K.items():
                 l, q, c = m.decompose()
                 if f and np.dot(q[:], data[n][f - 1][3:7]) < 0: q = -q
@@ -675,14 +676,14 @@ class Viewmodel:
         vl.update()
         for o in vl.objects: o.select_set(o in (rig, *s.meshes))
         vl.objects.active = rig
-        rig.animation_data.action = bpy.data.actions[f"{s.name}_Idle"]; scn.frame_set(0); vl.update()
+        rig.animation_data.action = bpy.data.actions[f"{s.name}_{s.home}"]; scn.frame_set(0); vl.update()
         path = os.path.join(s.here, s.name.lower() + ".glb")
         # nodes are exported in the idle pose, so the model also looks right before a clip plays
         bpy.ops.export_scene.gltf(filepath=path, export_format="GLB", use_selection=True, export_animations=True, export_animation_mode="ACTIONS",
                                   export_yup=True, export_extras=True, export_def_bones=False, export_rest_position_armature=False, export_optimize_animation_size=True)
         with open(path, "rb") as fh: head = fh.read(20); g = json.loads(fh.read(struct.unpack("<I", head[12:16])[0]))
         assert len(g["animations"]) == len(s.clips) and len(g["meshes"]) == len(s.meshes), "GLB is missing something"
-        rig.animation_data.action = bpy.data.actions[f"{s.name}_Idle"]; scn.frame_start, scn.frame_end = 0, 120; scn.frame_set(0)
+        rig.animation_data.action = bpy.data.actions[f"{s.name}_{s.home}"]; scn.frame_start, scn.frame_end = 0, 120; scn.frame_set(0)
         bpy.ops.wm.save_as_mainfile(filepath=os.path.join(s.here, s.name.lower() + ".blend"), compress=True)
         for f in (os.path.join(s.here, s.name.lower() + ".blend1"),):
             if os.path.exists(f): os.remove(f)

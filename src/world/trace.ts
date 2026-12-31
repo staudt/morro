@@ -13,13 +13,22 @@ export interface TraceHit {
   surface: Surface;
   /** Index into the solids array, or -1. */
   solid: number;
+  /** Index of the moving thing that was hit, or -1. `solid` is -1 then. */
+  mover: number;
   /** Started inside a solid. Such a solid only blocks motion that goes deeper into it. */
   startSolid: boolean;
 }
 
 export const newHit = (): TraceHit => ({
-  hit: false, fraction: 1, end: { x: 0, y: 0, z: 0 }, normal: { x: 0, y: 1, z: 0 }, surface: 'concrete', solid: -1, startSolid: false,
+  hit: false, fraction: 1, end: { x: 0, y: 0, z: 0 }, normal: { x: 0, y: 1, z: 0 }, surface: 'concrete', solid: -1, mover: -1, startSolid: false,
 });
+
+/** A piece of the world that moves without turning, such as a cabin. Its shape is given around its own origin. */
+export interface Mover {
+  readonly shape: CollisionWorld;
+  /** Where its origin is now. */
+  readonly pos: Vec3;
+}
 
 /** A stopped body rests this far from the surface, in metres. */
 export const TRACE_EPSILON = 0.001;
@@ -28,6 +37,7 @@ const KEEP_OUT = TRACE_EPSILON / 4;
 /** Penetration up to this counts as touching, not as being inside. */
 const SLOP = 1e-5;
 const LEAF_SIZE = 4;
+const POINT: Vec3 = { x: 0, y: 0, z: 0 };
 const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const;
 
 /**
@@ -111,6 +121,10 @@ export class CollisionWorld {
   private readonly nodeCount: Int32Array;
   private readonly order: Int32Array;
   private readonly stack = new Int32Array(64);
+  /** Everything that asks about this world also meets these, wherever they are at that moment. */
+  readonly movers: Mover[] = [];
+  private readonly localA: Vec3 = { x: 0, y: 0, z: 0 };
+  private readonly localB: Vec3 = { x: 0, y: 0, z: 0 };
 
   // Result of the last cast.
   private best = 1;
@@ -187,7 +201,9 @@ export class CollisionWorld {
   /** Sweep an axis-aligned box, given by its CENTRE and half extents, from a to b. */
   sweep(a: Vec3, b: Vec3, half: Vec3, out: TraceHit): TraceHit {
     this.cast(a.x, a.y, a.z, b.x - a.x, b.y - a.y, b.z - a.z, half.x, half.y, half.z, false, false);
-    return this.report(a, b, out);
+    if (!this.movers.length) return this.report(a, b, out);
+    const { x, y, z } = a, dx = b.x - x, dy = b.y - y, dz = b.z - z;
+    return this.meetMovers(x, y, z, dx, dy, dz, half, false, this.report(a, b, out));
   }
 
   /** The same against a single solid, as if it were alone in the world. */
@@ -202,37 +218,97 @@ export class CollisionWorld {
   /** Thin ray for bullets and sight. Skips solids with blocksShots === false. */
   ray(a: Vec3, b: Vec3, out: TraceHit): TraceHit {
     this.cast(a.x, a.y, a.z, b.x - a.x, b.y - a.y, b.z - a.z, 0, 0, 0, true, false);
-    return this.report(a, b, out);
+    if (!this.movers.length) return this.report(a, b, out);
+    const { x, y, z } = a, dx = b.x - x, dy = b.y - y, dz = b.z - z;
+    return this.meetMovers(x, y, z, dx, dy, dz, POINT, true, this.report(a, b, out));
+  }
+
+  /** Shortens a finished trace to the first moving thing in its way. Where one touches the fixed world, the fixed world wins. */
+  private meetMovers(ax: number, ay: number, az: number, dx: number, dy: number, dz: number, half: Vec3, shots: boolean, out: TraceHit): TraceHit {
+    const { localA: a, localB: b } = this;
+    for (let i = 0; i < this.movers.length; i++) {
+      const { shape, pos } = this.movers[i];
+      shape.cast(ax - pos.x, ay - pos.y, az - pos.z, dx, dy, dz, half.x, half.y, half.z, shots, false);
+      const inside = out.startSolid || shape.inside;
+      if (shape.bestSolid >= 0 && shape.best < out.fraction) {
+        a.x = ax - pos.x;
+        a.y = ay - pos.y;
+        a.z = az - pos.z;
+        b.x = a.x + dx;
+        b.y = a.y + dy;
+        b.z = a.z + dz;
+        shape.report(a, b, out);
+        out.end.x += pos.x;
+        out.end.y += pos.y;
+        out.end.z += pos.z;
+        out.solid = -1;
+        out.mover = i;
+      }
+      out.startSolid = inside;
+    }
+    return out;
   }
 
   /** Does a box at this centre touch any colliding solid? Resting against a surface doesn't count. */
   overlaps(center: Vec3, half: Vec3): boolean {
-    return this.findOverlap(center, half) >= 0;
+    return this.findOverlap(center, half) >= 0 || this.moverOverlapping(center, half) >= 0;
+  }
+
+  private moverOverlapping(center: Vec3, half: Vec3): number {
+    for (let i = 0; i < this.movers.length; i++) if (this.movers[i].shape.findOverlap(this.around(i, center), half) >= 0) return i;
+    return -1;
+  }
+
+  /** A point as a moving thing sees it. */
+  private around(mover: number, p: Vec3): Vec3 {
+    const { localA: a } = this, { pos } = this.movers[mover];
+    a.x = p.x - pos.x;
+    a.y = p.y - pos.y;
+    a.z = p.z - pos.z;
+    return a;
   }
 
   /** True when nothing blocks sight between two points. */
   clear(a: Vec3, b: Vec3): boolean {
     this.cast(a.x, a.y, a.z, b.x - a.x, b.y - a.y, b.z - a.z, 0, 0, 0, true, true);
-    return this.bestSolid < 0 && !this.inside;
+    if (this.bestSolid >= 0 || this.inside) return false;
+    for (const { shape, pos } of this.movers) {
+      shape.cast(a.x - pos.x, a.y - pos.y, a.z - pos.z, b.x - a.x, b.y - a.y, b.z - a.z, 0, 0, 0, true, true);
+      if (shape.bestSolid >= 0 || shape.inside) return false;
+    }
+    return true;
   }
 
   /** Move an overlapping box out the shortest way, in place. Returns false if it is still stuck. */
   unstick(center: Vec3, half: Vec3): boolean {
     for (let n = 0; n < 12; n++) {
-      const s = this.findOverlap(center, half);
-      if (s < 0) return true;
-      const pl = this.planes;
-      let depth = -Infinity, at = -1;
-      for (let i = this.first[s]; i < this.last[s]; i += 4) {
-        const d = this.distance(i, center, half);
-        if (d > depth) depth = d, at = i;
-      }
-      const push = TRACE_EPSILON - depth;
-      center.x += pl[at] * push;
-      center.y += pl[at + 1] * push;
-      center.z += pl[at + 2] * push;
+      if (this.pushOut(center, half)) continue;
+      const mover = this.moverOverlapping(center, half);
+      if (mover < 0) return true;
+      const { shape, pos } = this.movers[mover], local = this.around(mover, center);
+      shape.pushOut(local, half);
+      center.x = local.x + pos.x;
+      center.y = local.y + pos.y;
+      center.z = local.z + pos.z;
     }
-    return this.findOverlap(center, half) < 0;
+    return !this.overlaps(center, half);
+  }
+
+  /** Out of one solid the box is inside of. False if there is none. */
+  private pushOut(center: Vec3, half: Vec3): boolean {
+    const s = this.findOverlap(center, half);
+    if (s < 0) return false;
+    const pl = this.planes;
+    let depth = -Infinity, at = -1;
+    for (let i = this.first[s]; i < this.last[s]; i += 4) {
+      const d = this.distance(i, center, half);
+      if (d > depth) depth = d, at = i;
+    }
+    const push = TRACE_EPSILON - depth;
+    center.x += pl[at] * push;
+    center.y += pl[at + 1] * push;
+    center.z += pl[at + 2] * push;
+    return true;
   }
 
   private distance(i: number, c: Vec3, h: Vec3): number {
@@ -271,6 +347,7 @@ export class CollisionWorld {
     out.hit = this.bestSolid >= 0;
     out.fraction = f;
     out.solid = this.bestSolid;
+    out.mover = -1;
     out.startSolid = this.inside;
     // Computed before writing, because `out.end` may be the same object as a or b.
     const x = f === 1 ? b.x : a.x + (b.x - a.x) * f;
@@ -308,6 +385,8 @@ export class CollisionWorld {
       const o = node * 6;
       let t0 = (nb[o] - hx - ax) * ix, t1 = (nb[o + 3] + hx - ax) * ix;
       let near = t0 < t1 ? t0 : t1, far = t0 < t1 ? t1 : t0;
+      // Most boxes are missed sideways already.
+      if (far < 0 || near > this.best) continue;
       t0 = (nb[o + 1] - hy - ay) * iy;
       t1 = (nb[o + 4] + hy - ay) * iy;
       near = Math.max(near, t0 < t1 ? t0 : t1);

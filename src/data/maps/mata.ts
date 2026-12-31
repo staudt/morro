@@ -1,4 +1,4 @@
-import type { Block, ForestDef, MapEntity } from '../../world/mapFormat';
+import type { Block, CableStation, ForestDef, MapEntity } from '../../world/mapFormat';
 import { box, crate, find, light, wallEW, wallNS, woodCrate, type Hole } from './kit';
 
 /**
@@ -20,7 +20,7 @@ export const TOP = 12;
 /** Ways through the row of houses at the edge of the hilltop, west to east. */
 export const GAPS: [number, number][] = [[-23, -16], [8.5, 14], [28.5, 36]];
 /** Where the houses' backs end, and where nobody gets any farther. The forest goes on behind that, so its edge never shows. */
-const SOUTH = -38, BACKS = -41, WEST = -72, EAST = 72, NORTH = -182, FLANK = -47;
+const SOUTH = -38, WEST = -72, EAST = 72, NORTH = -182, FLANK = -47;
 const X: [number, number] = [-81, 81], Z: [number, number] = [-191, SOUTH];
 
 /** Places with level ground: x, z, radius, height. */
@@ -175,8 +175,6 @@ for (const [a, b] of GAPS) {
 for (const b of [
   box(X[0] - 3, WEST, -5, 80, Z[0] - 3, SOUTH, ''), box(EAST, X[1] + 3, -5, 80, Z[0] - 3, SOUTH, ''), box(WEST, EAST, -5, 80, Z[0] - 3, NORTH, ''),
   box(WEST, -36, -5, 80, FLANK, SOUTH, ''), box(36, EAST, -5, 80, FLANK, SOUTH, ''),
-  // Over the houses.
-  ...[[-36, GAPS[0][0]], [GAPS[0][1], GAPS[1][0]], [GAPS[1][1], GAPS[2][0]]].map(([a, b]) => box(a, b, 0, 80, BACKS, SOUTH, '')),
 ]) blocks.push({ ...b, blocksShots: false, surface: 'dirt', note: 'edge of the forest' });
 
 // Who walks here now: few, and alone or in pairs ------------------------------------------------------------------------------
@@ -184,7 +182,7 @@ for (const b of [
 foe('possessed', -22, -134, 60);
 foe('possessed', -24.5, -132.5, 80);
 foe('sprinter', 8, -68, 180);
-foe('possessed', 7, -108, 200);
+foe('scavenger', 7, -108, 200);
 foe('possessed', -45, -60, 250);
 foe('possessed', -54.5, -62, 270, true);
 foe('sprinter', -57, -104, 200);
@@ -193,9 +191,11 @@ foe('electrician', -26, -99, 60);
 foe('bruiser', 17, -155, 180);
 foe('possessed', 22, -163, 20);
 foe('electrician', -2, -171, 160);
-foe('possessed', 44, -96, 150);
-foe('possessed', 55, -160, 130);
-foe('sprinter', 66, -163, 120);
+foe('scavenger', 44, -96, 150);
+// The Militia guards the jeep.
+foe('militia', 57, -163, 130);
+foe('militia', 55, -161.5, 130);
+foe('militia', 55.5, -165, 130);
 
 entities.push({ type: 'player_start', at: [-63, 0.05, -172], yaw: -130, onGround: true });
 
@@ -235,5 +235,8 @@ export const forest: ForestDef = {
     deep: { fog: { color: '#26343a', near: 1, far: 46 }, ambient: 3 },
   },
 };
+
+/** The upper end of the cable car, beside the main trail, a little west of the giant tree. It gets a clearing of its own. The lower one is in centro.ts. */
+export const forestStation: CableStation = { at: [-15, 20, -123.5], deck: 3 };
 
 export { blocks as forestBlocks, entities as forestEntities };

@@ -1,6 +1,7 @@
 import type { Vec3 } from '../core/math';
 import type { Rng } from '../core/rng';
 import { NAV } from '../data/nav';
+import type { ConvexSolid } from './convex';
 import { newHit, type CollisionWorld } from './trace';
 
 /** walk: just go there, steps and ramps included. drop: walk off an edge. climb: a ledge too high to step onto. */
@@ -45,6 +46,19 @@ const BUILT = 1, FULL = 2, SKY = 30;
 const FOOTING = 0.05;
 
 const { step } = NAV.body;
+
+function bounds(s: ConvexSolid) {
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+  for (const f of s.faces) for (const p of f.points) {
+    x0 = Math.min(x0, p.x);
+    x1 = Math.max(x1, p.x);
+    y0 = Math.min(y0, p.y);
+    y1 = Math.max(y1, p.y);
+    z0 = Math.min(z0, p.z);
+    z1 = Math.max(z1, p.z);
+  }
+  return { x0, x1, y0, y1, z0, z1 };
+}
 
 /**
  * Multi-level grid of places a standing body fits, built once per map. A column holds one node per floor. Only places
@@ -296,15 +310,7 @@ export class NavGrid {
     const reach = this.halfWidth + 2 * MARGIN;
     for (const s of solids) {
       if (s.terrain || s.collide === false) continue;
-      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
-      for (const f of s.faces) for (const p of f.points) {
-        x0 = Math.min(x0, p.x);
-        x1 = Math.max(x1, p.x);
-        y0 = Math.min(y0, p.y);
-        y1 = Math.max(y1, p.y);
-        z0 = Math.min(z0, p.z);
-        z1 = Math.max(z1, p.z);
-      }
+      const { x0, x1, y0, y1, z0, z1 } = bounds(s);
       const square = y1 - y0 > SKY && s.faces.every((f) => f.points.every((p) => (p.x === x0 || p.x === x1) && (p.z === z0 || p.z === z1)));
       const lastX = Math.floor((x1 + reach) / NAV.cell), lastZ = Math.floor((z1 + reach) / NAV.cell);
       for (let cz = Math.ceil((z0 - reach) / NAV.cell); cz <= lastZ; cz++) {
@@ -325,11 +331,7 @@ export class NavGrid {
     const top = new Float64Array(this.nx * this.nz).fill(-Infinity), level = new Uint8Array(this.nx * this.nz);
     this.world.solids.forEach((solid, index) => {
       if (solid.collide === false) return;
-      const points = solid.faces.flatMap((f) => f.points);
-      const range = (v: number[]) => [Math.min(...v), Math.max(...v)];
-      const [x0, x1] = range(points.map((p) => p.x));
-      const [y0, y1] = range(points.map((p) => p.y));
-      const [z0, z1] = range(points.map((p) => p.z));
+      const { x0, x1, y0, y1, z0, z1 } = bounds(solid);
       const firstX = Math.ceil((x0 - this.halfWidth) / NAV.cell), lastX = Math.floor((x1 + this.halfWidth) / NAV.cell);
       const firstZ = Math.ceil((z0 - this.halfWidth) / NAV.cell), lastZ = Math.floor((z1 + this.halfWidth) / NAV.cell);
       for (let cz = firstZ; cz <= lastZ; cz++) {
@@ -382,10 +384,11 @@ export class NavGrid {
 
   private connect(from: number, dir: number, to: number, kind: number, extra = 0) {
     const l = from * DIRS + dir;
-    const flat = Math.hypot(this.cellX(to) - this.cellX(from), this.cellZ(to) - this.cellZ(from)) * NAV.cell;
+    // Not Math.hypot, which is many times slower: a large map has half a million links.
+    const x = (this.cellX(to) - this.cellX(from)) * NAV.cell, z = (this.cellZ(to) - this.cellZ(from)) * NAV.cell, rise = this.y[to] - this.y[from];
     this.link[l] = to;
     this.kind[l] = kind;
-    this.cost[l] = Math.round((Math.hypot(flat, this.y[to] - this.y[from]) + extra) * NAV.field.unitsPerMetre);
+    this.cost[l] = Math.round((Math.sqrt(x * x + z * z + rise * rise) + extra) * NAV.field.unitsPerMetre);
   }
 
   private findWalks() {
@@ -768,8 +771,9 @@ export class PointFields {
   private readonly nowhere: FlowField;
   private readonly p = { x: 0, y: 0, z: 0 };
 
-  constructor(readonly nav: NavGrid) {
-    this.slots = Array.from({ length: NAV.points.count }, () => ({ field: new FlowField(nav), used: -Infinity }));
+  /** `reach`: see FlowField. */
+  constructor(readonly nav: NavGrid, count = NAV.points.count, reach = Infinity) {
+    this.slots = Array.from({ length: count }, () => ({ field: new FlowField(nav, reach), used: -Infinity }));
     this.busy = new FlowField(nav);
     this.nowhere = new FlowField(nav);
     this.nowhere.setGoalNode(-1);

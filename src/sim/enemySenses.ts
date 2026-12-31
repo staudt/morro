@@ -1,5 +1,6 @@
 import { clamp, copy3, v3, wrapAngle, type Vec3 } from '../core/math';
 import { SENSES as S, type EnemyDef } from '../data/enemies';
+import { FOES as F } from '../data/humans';
 import type { FlowField } from '../world/nav';
 import type { Enemy } from './enemy';
 import type { Noise, SimContext } from './types';
@@ -73,7 +74,7 @@ export class EnemySenses {
     let best: Enemy | null = null;
     let near = S.calmRange;
     for (const o of others) {
-      if (o.alive || o === this.checked || time - o.diedAt > S.corpseFresh) continue;
+      if (o.alive || o === this.checked || me.hostile(o) || time - o.diedAt > S.corpseFresh) continue;
       const dx = o.pos.x - eye.x, dz = o.pos.z - eye.z;
       const d = Math.hypot(dx, dz);
       if (d >= near || Math.abs(wrapAngle(Math.atan2(-dx, -dz) - me.yaw)) > S.calmCone) continue;
@@ -87,6 +88,30 @@ export class EnemySenses {
     if (!best) return null;
     this.checked = best;
     return copy3(best.pos);
+  }
+
+  /** The nearest member of another faction in sight that `worth` accepts. */
+  findFoe(me: Enemy, others: readonly Enemy[], worth: (foe: Enemy, dist: number) => boolean): Enemy | null {
+    const { eye, at } = this;
+    const calm = this.awareness === 'calm' && !me.hunting && !me.rival;
+    eye.x = me.pos.x;
+    eye.y = me.pos.y + me.height * 0.9;
+    eye.z = me.pos.z;
+    let best: Enemy | null = null, near = calm ? F.calmRange : F.alertRange;
+    for (const o of others) {
+      if (!o.standing || !me.hostile(o)) continue;
+      const dx = o.pos.x - eye.x, dz = o.pos.z - eye.z, d = Math.hypot(dx, dz);
+      if (d >= near || (o.low && d > near * F.sneaking) || !worth(o, d)) continue;
+      // Whoever it is fighting it keeps track of all around.
+      if (o !== me.rival && Math.abs(wrapAngle(Math.atan2(-dx, -dz) - me.yaw)) > (calm ? S.calmCone : S.alertCone)) continue;
+      at.x = o.pos.x;
+      at.y = o.pos.y + (o.low ? 0.8 : o.height * 0.85);
+      at.z = o.pos.z;
+      if (!this.ctx.sees(eye, at)) continue;
+      near = d;
+      best = o;
+    }
+    return best;
   }
 
   /** Did this sound get through? `field` leads to the player, so it knows how far their sounds have to travel. */

@@ -60,8 +60,8 @@ export class Stage {
     this.resize();
   }
 
-  /** `root`: where the map's own things go. */
-  setMap(def: MapDef, world: CollisionWorld, root: Object3D = this.scene) {
+  /** `lights`: all lamps, those that move included. `root`: where the map's own things go. */
+  setMap(def: MapDef, world: CollisionWorld, lights: readonly LampDef[], root: Object3D = this.scene) {
     this.fog.color.set(def.fog.color);
     this.fog.near = def.fog.near;
     this.fog.far = def.fog.far;
@@ -73,7 +73,6 @@ export class Stage {
     this.sun.color.set(def.sun.color);
     this.sun.intensity = def.sun.intensity;
     this.sunOffset.set(...def.sun.dir).normalize().multiplyScalar(-45);
-    const lights = def.entities.filter((e): e is LampDef => e.type === 'light');
     this.lamps = new Lamps(root, lights, world);
     this.fires = new Fires(root, lights);
     this.lamps.setQuality(this.quality);
@@ -88,6 +87,9 @@ export class Stage {
     this.renderer.setSize(w, h, false);
     this.renderer.domElement.style.imageRendering = pixel ? 'pixelated' : 'auto';
   }
+
+  /** Takes one of the map's lamps somewhere else. */
+  moveLamp(lamp: LampDef, to: Vector3) { this.lamps?.move(lamp, to); }
 
   /** How far anything can be seen. */
   get sight() { return this.fog.far; }

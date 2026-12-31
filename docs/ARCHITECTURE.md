@@ -12,7 +12,7 @@ input -> Sim.step (120 Hz) -> events + state -> render, audio, ui (every frame, 
 | `src/sim` | Player, weapons, health, targets, enemies, raids |
 | `src/render` | Scene, map meshes, viewmodel, actors, effects |
 | `src/ui`, `src/audio`, `src/debug` | HUD and menus, synthesized sound, test API and tuning panel |
-| `art` | Blender sources and build scripts. Output goes to `public/models` |
+| `art` | Blender sources and build scripts. Output goes to `public/models`. The weapons and the kicking leg share `viewmodel_kit.py`, and their `.glb` is copied over by hand |
 
 ## World
 
@@ -23,6 +23,13 @@ their faces, so what you see is what you hit. Overlapping floors and angled wall
 The maps are listed in `src/data/maps/index.ts` and share the block helpers in `kit.ts`. `Game.open` builds one: a new
 `Sim`, and one group in the scene holding everything that belongs to the map, so changing maps discards it all at once.
 `?map=laje` opens a map directly, and `/tools/map.html?map=sereno` shows it without the game.
+
+A district can live in a file of its own that exports blocks and entities for the map to include: `centro.ts` is the downtown part
+of `sereno.ts`. Its `WAYS` are the gaps that `sereno.ts` leaves in its last row of houses. `art/centro/build_pictures.py` painted the
+first versions of the `centro_*` pictures and leaves existing ones alone.
+
+`mapMesh.ts` merges faces into square chunks, which grow where there is little in them, so that open ground doesn't cost a draw
+call for every few triangles.
 
 Collision sweeps an axis-aligned box against convex planes, as Quake does. Players, enemies, bullets and sight all use it.
 
@@ -41,9 +48,24 @@ A map can hold a `forest` (`ForestDef` in `mapFormat.ts`): the lie of the land, 
 - `join` keeps the ground level where the forest meets the rest of the map. `mata.ts` holds the forest of `sereno.ts`.
 - `render/forest.ts` merges the plants into 24 m squares, a few draw calls each. Shrubs and low plants stop at `lowRange`.
   Light through the leaves is baked into vertex attributes, and close to the player the real moon shadows take over.
-- The forest brings its own mist and ambient light, thinner on trails and thicker in the deep. `scene.ts` blends to it, and
+- The forest brings its own mist and ambient light, thinner on trails and thicker in the deep. Other parts of a map can bring theirs
+  with `airs` in the `MapDef`, as downtown does. `render/airs.ts` blends them all, `scene.ts` shows the result, and
   the sounds of city and forest blend by the same factor.
 - `art/forest/build_forest.py` builds `forest.glb` and first versions of the pictures. It leaves existing pictures alone.
+
+## Cable car
+
+A map names two stations (`cableway` in the `MapDef`), each with its spot on the ground and the height of its deck. Everything else follows when the map compiles,
+so moving a station is changing its coordinates.
+
+- `world/cableway.ts` looks at what lies below the line, places the pylons, hangs the cable high enough over buildings, lamps, ground and
+  trees, and adds stations, pylons and lamps to the map. The forest leaves out trees that would reach into the way, and gives a station in it a level clearing.
+  What can't work is a compile error that says where: too steep, no place for a pylon, a station over a hole or inside something, an invisible wall across.
+- `sim/cableCar.ts` runs the cabins by a clock and carries the player. In a cabin the player's velocity is relative to it.
+- `CollisionWorld.movers` are small worlds that move without turning. Sweeps, rays and sight meet them too, and `TraceHit.mover` says which.
+  Navigation is built before they are added and ignores them. Marks aren't left on them, or they would hang in the air.
+- `render/cableCar.ts` draws cabins, wheels and cables. What they look like is in `data/cableway.ts`, made of the same blocks as maps.
+- `/tools/map.html?map=sereno&ride=0.5` shows the cabins halfway.
 
 ## Navigation
 
@@ -51,8 +73,8 @@ A map can hold a `forest` (`ForestDef` in `mapFormat.ts`): the lie of the land, 
 drops and climbs. One flow field towards the player serves the whole crowd and is rebuilt over a few steps, so its cost
 doesn't grow with the number of enemies. Each body size in `SIZES` has its own grid.
 
-Solids marked `terrain` are open ground. Where a column holds nothing else, its floor and links are taken directly instead of
-being swept, which is what makes a map with 100,000 standing places load in about 2 s.
+Solids marked `terrain` are open ground: the forest's, and blocks with the `ground` flag, meant for large flat slabs. Where a column holds nothing else, its floor and links are taken directly instead of
+being swept, which is what lets a map with 155,000 standing places compile and build both grids in about 2.3 s.
 
 ## Enemies
 
@@ -62,8 +84,28 @@ senses, search, path following, places to shoot from, body, strikes, shots, hitb
 projectiles that take time to arrive.
 
 The sim owns the animation clock (`ActorAnim.time`), and the renderer shows that moment, so hitboxes can't drift from the drawn
-body. They follow the animation: `enemyPoses.ts` holds bone positions sampled from the `.glb` files. After changing a model or
+body. Bodies farther away than the haze lets anyone see are neither drawn nor animated. Hitboxes follow the animation: `enemyPoses.ts` holds bone positions sampled from the `.glb` files. After changing a model or
 clip run `MORRO_POSES=1 npx vitest run src/sim/enemyPoses.test.ts`, and match the times in `ENEMY_CLIPS`.
+
+### Humans
+
+`enemyHuman.ts` aims and shoots, `enemyGangster.ts`, `enemyScavenger.ts` and `enemyMilitia.ts` decide when. `squad.ts` holds what the
+men of one Militia squad share: where the player was seen, who may run and who goes around. `EnemyDef.faction` says who fights whom, and
+`Enemy.wants` whether one starts it. A Scavenger's paths to hiding places are in `Ways.near`: they reach only 45 m, so they are ready in a few
+steps, while a field over the whole map takes 0.25 s and waits for its turn. An enemy's target is its `rival`, or the player when it has none. Tuning is in `src/data/humans.ts`.
+
+`art/human_kit.py` holds what the models share, and each build script only its own body and paint.
+
+- **Guns:** `Actor.dress` names the gun and the look, and `actors.ts` shows them. The Gangster holds `_GunSmg`, `_GunShotgun` with `_GunShotgunPump`, and `_GunRevolver` on the bone `gun`: show one, hide the
+  others. The Scavenger holds only `_GunRifle` with `_GunRifleBolt`, from `art/bolt_rifle.py`. A new gun needs an entry in `HUMAN_GUNS`, its grip at the origin, plus something to hold at `SUPPORT` if it takes two hands.
+- **Clips:** the plain ones are for long guns, those starting with `Pistol` for the revolver. The SMG loops `FireAuto`, the shotgun plays
+  `FirePump`, the revolver `PistolFire`, the rifle `FireBolt`, in which the right hand leaves the gun to work the bolt. The Scavenger has no `Pistol` clips. Reactions, falls and deaths suit every gun. Only the Scavenger has `Hide`, `Sneak` and `Loot`.
+- **Looks:** the Gangster's three lie side by side in one texture. Shift it by 0.25 for each (`map.offset.x`), and show
+  `Gangster_Jeans` only with look 1.
+- **Militia:** `militia.glb` carries the guns of `art/military_guns.py`: `_GunCarbine`, `_GunFal`, `_GunLmg` and `_GunPistol`. The carbine and the machine
+  gun loop `FireAuto`, the battle rifle plays `FireSemi` (there is no `FirePump`), the pistol the `Pistol` clips. `Hide` is kneeling behind cover. Its three looks shift the texture like the
+  Gangster's, and `Militia_Look0`, `_Look1` and `_Look2` hold what only that one wears. `HUMAN_GEAR.militia.kits` pairs each look with a gun.
+- The rig's `clips` and `guns` properties list lengths, paces and muzzles.
 
 ## Raids
 

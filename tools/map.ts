@@ -1,7 +1,7 @@
 /**
  * Map viewer with a fly camera. Click to look, WASD to move, Space/C up and down, Shift for speed.
  * Query: map=name  pos=x,y,z  look=yaw,pitch (degrees)  top=1 (plan view)  cut=height (plan view hides what is above)
- * hud=0  marks=0 (hide entity markers).
+ * hud=0  marks=0 (hide entity markers)  ride=0..1 (where the cable cars are).
  */
 import {
   BoxGeometry, DefaultLoadingManager, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, Vector3, type Object3D,
@@ -9,7 +9,10 @@ import {
 import { settings } from '../src/core/settings';
 import { MAPS, type MapName } from '../src/data/maps';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { Airs } from '../src/render/airs';
+import { CableCarViews } from '../src/render/cableCar';
 import { ForestView, loadPlants } from '../src/render/forest';
+import type { LampDef } from '../src/render/lamps';
 import { buildMapMeshes, buildSky } from '../src/render/mapMesh';
 import { Stage, textureLoader } from '../src/render/scene';
 import { compileMap } from '../src/world/compile';
@@ -24,7 +27,16 @@ const stage = new Stage(canvas);
 const load = textureLoader('/');
 const def = MAPS[(query.get('map') ?? 'laje') as MapName];
 const map = compileMap(def);
-stage.setMap(def, new CollisionWorld(map.solids));
+// The cabins stand where they start. `ride=0..1` puts them somewhere along the line.
+const cars = map.cableway && new CableCarViews(stage.scene, map.cableway, load);
+stage.setMap(def, new CollisionWorld(map.solids), [...map.entities.filter((e): e is LampDef => e.type === 'light'), ...(cars?.lamps ?? [])]);
+if (cars) {
+  const route = map.cableway!, first = Number(query.get('ride') ?? 0) * route.length;
+  cars.update(([1, -1] as const).map((track, i) => {
+    const at = i ? route.length - first : first, pos = route.floor(at, track, { x: 0, y: 0, z: 0 });
+    return { at, pos, prev: pos };
+  }), 1, stage);
+}
 stage.apply({ ...settings, quality: 'high', look: 'crisp' });
 
 const started = performance.now();
@@ -36,6 +48,8 @@ stage.scene.add(sky);
 
 const forest = map.forest && new ForestView(map.forest, def, await loadPlants(new GLTFLoader(), '/'), load);
 if (forest) stage.scene.add(forest.group);
+
+const airs = new Airs(def);
 
 let triangles = 0;
 meshes.traverse((o: Object3D) => { if (o instanceof Mesh) triangles += o.geometry.attributes.position.count / 3; });
@@ -111,9 +125,10 @@ function tick(now: number) {
   persp.rotation.set(pitch, yaw, 0);
   // The plan view wants every lamp lit around the middle of the map.
   forest?.update(dt, eye, top ? Infinity : stage.sight);
-  forest?.tint(sky.material.uniforms);
-  if (top && forest) Object.assign(forest.air, { near: 1e4, far: 2e4 });
-  stage.update(dt, top ? new Vector3(0, 3, 0) : eye, forest?.air);
+  sky.material.uniforms.misty.value = forest?.wild ?? 0;
+  const air = airs.update(eye, sky.material.uniforms, forest?.air);
+  if (top) Object.assign(air, { near: 1e4, far: 2e4 });
+  stage.update(dt, top ? new Vector3(plan.position.x, 3, plan.position.z) : eye, air);
   stage.render(top ? plan : persp);
   const stats = {
     calls: stage.renderer.info.render.calls, triangles: stage.renderer.info.render.triangles, plants: map.forest?.plants.length, meshes: meshes.children.length, mapTriangles: triangles,

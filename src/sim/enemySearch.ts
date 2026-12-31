@@ -95,7 +95,7 @@ export class EnemySearch {
       spot.x = lead.x + Math.cos(a) * r;
       spot.y = me.pos.y;
       spot.z = lead.z + Math.sin(a) * r;
-      if (Math.hypot(spot.x - me.pos.x, spot.z - me.pos.z) < SEARCH.wander[0] || !me.guide.walkable(spot, 1)) continue;
+      if (Math.hypot(spot.x - me.pos.x, spot.z - me.pos.z) < SEARCH.wander[0] || me.shuns(spot) || !me.guide.walkable(spot, 1)) continue;
       this.enter('wander');
       return;
     }

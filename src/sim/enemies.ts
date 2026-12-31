@@ -1,10 +1,14 @@
 import { v3, wrapAngle, type Vec3 } from '../core/math';
 import { BODY, CROWD, ENEMIES, SIZES, type BodySize, type EnemyKind } from '../data/enemies';
+import { NAV } from '../data/nav';
 import { FlowField, NavGrid, PointFields } from '../world/nav';
 import type { Enemy, Horde, Ways } from './enemy';
 import { Bruiser } from './enemyBruiser';
 import { Electrician } from './enemyElectrician';
+import { Gangster } from './enemyGangster';
+import { Militia } from './enemyMilitia';
 import { Possessed } from './enemyPossessed';
+import { Scavenger } from './enemyScavenger';
 import { AttackSlots } from './enemySlots';
 import { Sprinter } from './enemySprinter';
 import { Orbs } from './orbs';
@@ -20,7 +24,9 @@ export interface SpawnOptions {
   roams?: boolean;
 }
 
-const CLASSES = { possessed: Possessed, sprinter: Sprinter, electrician: Electrician, bruiser: Bruiser } satisfies Record<EnemyKind, unknown>;
+const CLASSES = {
+  possessed: Possessed, sprinter: Sprinter, electrician: Electrician, bruiser: Bruiser, scavenger: Scavenger, gangster: Gangster, militia: Militia,
+} satisfies Record<EnemyKind, unknown>;
 /** Enemy ids start here, clear of the map's own actors. */
 const FIRST_ID = 1000;
 
@@ -37,7 +43,7 @@ export class Enemies implements Horde {
   private readonly goal = v3(Infinity);
 
   constructor(private readonly ctx: SimContext) {
-    const ways = (nav: NavGrid): Ways => ({ nav, field: new FlowField(nav), points: new PointFields(nav) });
+    const ways = (nav: NavGrid): Ways => ({ nav, field: new FlowField(nav), points: new PointFields(nav), near: new PointFields(nav, NAV.near.count, NAV.near.reach) });
     this.ways = { man: ways(ctx.nav), giant: ways(new NavGrid(ctx.world, SIZES.giant, SIZES.giant.climbs)) };
     this.slots = new AttackSlots(ctx);
     this.orbs = new Orbs(ctx, this.list);
@@ -53,7 +59,7 @@ export class Enemies implements Horde {
   spawn(kind: EnemyKind, at: Vec3, yaw: number, options: SpawnOptions): Enemy | null {
     const place = this.freeSpot(at, ENEMIES[kind].size);
     if (!place) return null;
-    const e = new CLASSES[kind](this.ctx, this, kind, this.nextId++, place, yaw);
+    const e: Enemy = new (CLASSES[kind] as typeof Possessed)(this.ctx, this, kind, this.nextId++, place, yaw);
     if (!e.body.fits(place) && !e.body.unstick()) return null;
     if (!options.hunting) e.stand(options.roams);
     else e.hunt();
@@ -87,6 +93,8 @@ export class Enemies implements Horde {
     this.followPlayer();
     this.ways.man.points.update();
     this.ways.giant.points.update();
+    this.ways.man.near.update();
+    this.ways.giant.near.update();
     for (const n of ctx.noises) for (const e of list) e.hear(n);
     this.crowd(dt);
     let dead = 0;
@@ -132,7 +140,8 @@ export class Enemies implements Horde {
         const b = list[j];
         if (!b.standing) continue;
         // Around the player, left is where the bearing gets smaller. NaN, for somebody not close, fails the test.
-        const apart = wrapAngle(a.bearing - b.bearing);
+        // The first test spares the many pairs elsewhere on a large map the sums.
+        const apart = Number.isNaN(a.bearing) ? NaN : wrapAngle(a.bearing - b.bearing);
         if (Math.abs(apart) < CROWD.share) {
           const w = (apart < 0 ? 1 : -1) * (1 - Math.abs(apart) / CROWD.share);
           a.around += w;

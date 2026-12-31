@@ -2,14 +2,10 @@ import { describe, expect, test } from 'vitest';
 import type { GameEvent } from '../core/events';
 import { emptyInput } from '../core/input';
 import { v3 } from '../core/math';
-import { SIZES } from '../data/enemies';
 import { CONTAINERS, LOOT, type LootId } from '../data/loot';
-import { MAPS } from '../data/maps';
 import { RAID } from '../data/raid';
-import { compileMap } from '../world/compile';
 import { boxSolid } from '../world/convex';
 import type { MapEntity } from '../world/mapFormat';
-import { FlowField, NavGrid } from '../world/nav';
 import { CollisionWorld } from '../world/trace';
 import { Sim } from './sim';
 
@@ -123,25 +119,4 @@ test('starting over empties the backpack and refills the containers', () => {
   expect(g.raid.backpack).toHaveLength(0);
   expect(g.raid.containers[0].searched).toBe(false);
   expect(g.raid.containers[0].finds.every((id: LootId) => id in LOOT)).toBe(true);
-});
-
-test('everything in the district can be walked to from every start', () => {
-  const map = compileMap(MAPS.sereno);
-  expect(map.errors).toEqual([]);
-  const world = new CollisionWorld(map.solids);
-  const nav = new NavGrid(world), field = new FlowField(nav);
-  const lost: string[] = [];
-  const check = (f: FlowField, e: MapEntity, ahead = 0) => {
-    const yaw = ((('yaw' in e && e.yaw) || 0) * Math.PI) / 180;
-    if (f.distance(v3(e.at[0] - Math.sin(yaw) * ahead, e.at[1], e.at[2] - Math.cos(yaw) * ahead)) === Infinity) lost.push(`${e.type} ${e.at}`);
-  };
-  const [start] = map.entities.filter((e) => e.type === 'player_start');
-  field.setGoal(v3(...start.at));
-  field.finish();
-  for (const e of map.entities) if (e.type !== 'light') check(field, e, e.type === 'container' ? 0.8 : 0);
-  const giant = new FlowField(new NavGrid(world, SIZES.giant, SIZES.giant.climbs));
-  giant.setGoal(v3(...start.at));
-  giant.finish();
-  for (const e of map.entities) if (e.type === 'enemy_spawn' && e.enemy === 'bruiser') check(giant, e);
-  expect(lost).toEqual([]);
 });

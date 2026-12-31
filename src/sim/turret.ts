@@ -75,6 +75,6 @@ export class Turret {
     sim.emit({ type: 'sound', name: 'minigun_fire', pos: from, cue: TURRET.noise });
     sim.emit({ type: 'tracer', from, to, owner: 'enemy' });
     if (struck) sim.hurtPlayer({ amount: TURRET.damage, from, kind: 'bullet', push: 0 });
-    else if (this.hit.hit) sim.emit({ type: 'impact', pos: to, normal: { ...this.hit.normal }, surface: this.hit.surface, kind: 'bullet' });
+    else if (this.hit.hit) sim.emit({ type: 'impact', pos: to, normal: { ...this.hit.normal }, surface: this.hit.surface, kind: 'bullet', moving: this.hit.mover >= 0 });
   }
 }

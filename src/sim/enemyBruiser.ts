@@ -1,9 +1,6 @@
-import { clamp, copy3, v3, wrapAngle } from '../core/math';
 import { BOOT, CROWD, ENEMY_CLIPS, ROTARY as G } from '../data/enemies';
-import { newHit } from '../world/trace';
 import { Enemy } from './enemy';
-import { firstBody, type Struck } from './enemyShot';
-import { wound } from './enemyStrike';
+import { Aim, shoot, type Round } from './enemyShot';
 
 const CLIPS = ENEMY_CLIPS.bruiser;
 const KICK = CLIPS.Kick.hit!;
@@ -16,17 +13,10 @@ export class Bruiser extends Enemy {
   private shots = 0;
   /** Seconds without a line of sight during a burst. */
   private blind = 0;
-  /** Rise of his aim per metre ahead. */
-  private slope = 0;
-  /** Distance his aim is set for. */
-  private depth = 10;
+  private readonly aim = new Aim(this);
+  private readonly round: Round = { muzzle: G, spread: 0, pellets: 1, damage: G.damage, toOthers: G.damage, push: 0, force: 0.4, range: G.range };
   private gunAt = 0;
   private kickAt = 0;
-  private readonly muzzle = v3();
-  private readonly dir = v3();
-  private readonly end = v3();
-  private readonly hit = newHit();
-  private readonly struckBody: Struck = { dist: 0, player: false, enemy: null };
 
   private get canKick() {
     return this.ctx.time >= this.kickAt && this.gap < BOOT.range && this.level && this.guide.sees;
@@ -52,8 +42,7 @@ export class Bruiser extends Enemy {
     this.shots = this.blind = 0;
     // Whatever interrupts the burst, he can start another one soon.
     this.gunAt = this.ctx.time + G.interrupted;
-    this.depth = Math.max(1, this.gap);
-    this.slope = this.wantedSlope();
+    this.aim.set(G.up);
     this.play('SpinUp');
     this.say('minigun_spin', G.cue, 1 / SPIN_UP, 1, G.up);
   }
@@ -76,7 +65,8 @@ export class Bruiser extends Enemy {
       return;
     }
     if (this.canKick && (this.rival || this.horde.slots.clearAt(this.ctx.time + KICK, this))) return this.kick();
-    this.follow(dt);
+    // While the barrels spin up he may still turn round quickly. The aim stays where it was while he can't see the target.
+    if (this.guide.sees) this.aim.follow(dt, G.up, G.track, G.trackUp, this.move === 'spin' ? this.def.turn : 0);
     if (this.move === 'spin') {
       if (this.stateTime < SPIN_UP) return;
       this.move = 'fire';
@@ -107,70 +97,10 @@ export class Bruiser extends Enemy {
     if (this.state === 'attack' && t >= CLIPS.Kick.seconds) this.enter('chase');
   }
 
-  private wantedSlope() {
-    const height = this.rival ? this.rival.height * 0.6 : this.ctx.player.eye * 0.75;
-    return (this.targetPos.y + height - this.pos.y - G.up) / this.depth;
-  }
-
-  /** His aim trails the target at a limited speed, and stays where it was while he can't see them. */
-  private follow(dt: number) {
-    if (!this.guide.sees) return;
-    const p = this.targetPos;
-    this.depth = Math.max(1, this.gap);
-    const step = (G.track * dt) / this.depth, up = (G.trackUp * dt) / this.depth;
-    const off = wrapAngle(Math.atan2(this.pos.x - p.x, this.pos.z - p.z) - this.yaw);
-    // While the barrels spin up he may still turn round quickly.
-    const turn = this.move === 'spin' ? Math.max(step, this.def.turn * dt) : step;
-    this.yaw = wrapAngle(this.yaw + clamp(off, -turn, turn));
-    this.slope += clamp(this.wantedSlope() - this.slope, -up, up);
-  }
-
   private shoot() {
-    const { ctx, muzzle, dir, end, hit, yaw, pos, struckBody: body } = this;
-    const { rng } = ctx;
-    const wide = this.shots++ % 3 === 2 ? G.wide : G.core;
-    const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
-    muzzle.x = pos.x + fx * G.ahead - fz * G.right;
-    muzzle.y = pos.y + G.up + this.slope * G.ahead;
-    muzzle.z = pos.z + fz * G.ahead + fx * G.right;
-    // The gun hangs at his hip, so it points a little inwards to meet his aim at the target's distance.
-    dir.x = pos.x + fx * this.depth - muzzle.x;
-    dir.y = pos.y + G.up + this.slope * this.depth - muzzle.y;
-    dir.z = pos.z + fz * this.depth - muzzle.z;
-    if (this.depth < G.ahead * 2) {
-      dir.x = fx;
-      dir.y = this.slope;
-      dir.z = fz;
-    }
-    let l = Math.hypot(dir.x, dir.y, dir.z);
-    // Round spread: sideways and up.
-    const a = rng.range(0, Math.PI * 2), r = wide * Math.sqrt(rng.next());
-    const side = Math.cos(a) * r, up = Math.sin(a) * r;
-    dir.x = dir.x / l - fz * side;
-    dir.y = dir.y / l + up;
-    dir.z = dir.z / l + fx * side;
-    l = Math.hypot(dir.x, dir.y, dir.z);
-    dir.x /= l;
-    dir.y /= l;
-    dir.z /= l;
+    this.round.spread = this.shots++ % 3 === 2 ? G.wide : G.core;
     this.say('minigun_fire', G.cue, 1, 1, G.up);
     if (this.shots % 7 === 1) this.noise(G.noise);
-    end.x = pos.x;
-    end.y = muzzle.y;
-    end.z = pos.z;
-    // Pressed against a wall the muzzle is behind it.
-    const from = ctx.world.clear(end, muzzle) ? muzzle : end;
-    const to = { x: from.x + dir.x * G.range, y: from.y + dir.y * G.range, z: from.z + dir.z * G.range };
-    ctx.world.ray(from, to, hit);
-    const free = hit.fraction * G.range;
-    const struck = firstBody(ctx, this.horde.list, this, from, dir, free, 0, body);
-    const far = struck ? body.dist : free;
-    to.x = from.x + dir.x * far;
-    to.y = from.y + dir.y * far;
-    to.z = from.z + dir.z * far;
-    ctx.emit({ type: 'tracer', from: copy3(from), to, owner: 'enemy' });
-    if (body.enemy) wound(this, body.enemy, G.damage, to, copy3(dir), 0.4);
-    else if (body.player) ctx.hurtPlayer({ amount: G.damage, from: copy3(from), kind: 'bullet', push: 0 });
-    else if (hit.hit) ctx.emit({ type: 'impact', pos: copy3(to), normal: copy3(hit.normal), surface: hit.surface, kind: 'bullet' });
+    shoot(this, this.aim, this.round);
   }
 }

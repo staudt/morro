@@ -251,6 +251,53 @@ describe('reloading', () => {
     expect(g.weapons.reserve).toBe(WEAPONS.shotgun.reserveStart - 2);
   });
 
+  test('the last rifle shot keeps its case until the reload opens the bolt, then five go in at once', () => {
+    const g = rig('rifle');
+    const { magSize, reserveStart, interval } = WEAPONS.rifle;
+    for (let i = 0; i < magSize; i++) {
+      g.tap('fire');
+      g.run(i < magSize - 1 ? interval : CLIPS.rifle.Fire.seconds);
+    }
+    expect([g.count('shot'), g.count('casing')]).toEqual([magSize, magSize - 1]);
+    expect(g.weapons.anim.clip).toBe('Reload');
+    g.run(CLIPS.rifle.Reload.insert_s! - 0.05);
+    expect([g.weapons.mag, g.count('casing')]).toEqual([0, magSize]);
+    g.run(0.1);
+    expect([g.weapons.mag, g.weapons.reserve]).toEqual([magSize, reserveStart - magSize]);
+  });
+
+  test('a rifle that is not empty takes single rounds, and a click closes the bolt before it fires', () => {
+    const g = rig('rifle');
+    for (let i = 0; i < 3; i++) {
+      g.tap('fire');
+      g.run(WEAPONS.rifle.interval);
+    }
+    g.tap('reload');
+    const { ReloadStart, ReloadInsert, ReloadEnd } = CLIPS.rifle;
+    g.run(ReloadStart.seconds + ReloadInsert.insert_s! + 0.02);
+    expect(g.weapons.mag).toBe(3);
+    g.tap('fire');
+    g.run(ReloadEnd.seconds - 0.05);
+    expect(g.count('shot')).toBe(3);
+    g.run(0.1);
+    expect(g.count('shot')).toBe(4);
+    expect(g.weapons.mag).toBe(2);
+  });
+
+  test('too few spare rounds for a clip go in one by one', () => {
+    const g = rig('rifle');
+    const { magSize, reserveStart } = WEAPONS.rifle;
+    g.weapons.giveAmmo('rifle', 3 - reserveStart);
+    for (let i = 0; i < magSize; i++) {
+      g.tap('fire');
+      g.run(WEAPONS.rifle.interval);
+    }
+    g.run(0.1);
+    expect(g.weapons.anim.clip).toBe('ReloadStart');
+    g.run(4);
+    expect([g.weapons.mag, g.weapons.reserve, g.weapons.reloading]).toEqual([3, 0, 0]);
+  });
+
   test('a quick melee cancels the reload and gives the gun back in time', () => {
     const g = rig('smg');
     g.input.fire = true;
@@ -426,32 +473,97 @@ describe('machete and kick', () => {
     expect(d.taken[2].force).toBeGreaterThan(d.taken[0].force);
   });
 
-  test('a kick reaches one target, harder from a sprint, and leaves the reload alone', () => {
+  test('a kick reaches one target, harder from a sprint', () => {
     const g = rig('revolver');
     const d = new Dummy(1, 0, -1.5);
     g.actors.push(d);
-    g.tap('fire');
-    d.taken.length = 0;
-    g.run(0.4);
-    g.tap('reload');
     g.tap('kick');
-    g.run(0.3);
+    g.run(KICK.contact + DT);
     expect(d.total).toBe(KICK.damage);
-    expect(g.weapons.reloading).toBeGreaterThan(0);
-    g.run(0.3);
+    g.run(KICK.cooldown - KICK.contact);
     g.player.sprinting = true;
     g.tap('kick');
-    g.run(0.2);
+    g.run(KICK.contact + DT);
     expect(d.total).toBe(KICK.damage + KICK.runDamage);
+  });
+
+  test('a kick stops the reload, and the gun fires once it is back up', () => {
+    const g = rig('smg');
+    g.input.fire = true;
+    g.run(0.3);
+    g.input.fire = false;
+    g.run(0.3);
+    const mag = g.weapons.mag;
+    g.tap('reload');
+    g.run(0.5);
+    expect(g.weapons.reloading).toBeGreaterThan(0);
+    g.tap('kick');
+    expect(g.weapons.reloading).toBe(0);
+    g.input.fire = g.input.ads = true;
+    g.run(KICK.gunDown - 3 * DT);
+    expect(g.weapons.mag).toBe(mag);
+    expect(g.weapons.aim).toBe(0);
+    g.run(4 * DT);
+    expect(g.weapons.mag).toBe(mag - 1);
+  });
+
+  test('an empty gun reloads by itself after a kick, and a shell already in stays in', () => {
+    const g = rig('shotgun');
+    const { ReloadStart, ReloadInsert } = CLIPS.shotgun;
+    while (g.weapons.mag > 0) {
+      g.tap('fire');
+      g.run(1);
+    }
+    g.run(ReloadStart.seconds + ReloadInsert.seconds);
+    const mag = g.weapons.mag;
+    expect(mag).toBeGreaterThan(0);
+    g.tap('kick');
+    g.run(1.5);
+    expect(g.weapons.mag).toBe(mag);
+
+    const s = rig('smg');
+    s.input.fire = true;
+    while (s.weapons.mag > 0) s.step();
+    s.input.fire = false;
+    s.run(0.6);
+    s.tap('kick');
+    s.run(KICK.gunDown - 3 * DT);
+    expect(s.weapons.reloading).toBe(0);
+    s.run(0.1);
+    expect(s.weapons.reloading).toBeGreaterThan(0);
+  });
+
+  test('a kick drops the guard and cuts a swing short', () => {
+    const g = rig('machete');
+    g.input.ads = true;
+    g.run(0.2);
+    expect(g.weapons.guarding).toBe(true);
+    g.tap('kick');
+    expect(g.weapons.guarding).toBe(false);
+    g.run(KICK.cooldown);
+    expect(g.weapons.guarding).toBe(true);
+    g.input.ads = false;
+    g.run(0.1);
+    const d = new Dummy(1, 0.9, -1.3);
+    g.actors.push(d);
+    g.tap('fire');
+    g.tap('kick');
+    g.run(0.4);
+    expect(d.taken.filter((t) => t.source === 'machete')).toHaveLength(0);
   });
 });
 
 test('clip times match the models', () => {
-  for (const id of SLOTS) {
-    const glb = readFileSync(`public/models/${id}.glb`);
+  const read = (name: string) => {
+    const glb = readFileSync(`public/models/${name}.glb`);
     const json = JSON.parse(glb.subarray(20, 20 + glb.readUInt32LE(12)).toString());
-    const rigNode = json.nodes.find((n: { extras?: { clips?: string } }) => n.extras?.clips);
-    const info = JSON.parse(rigNode.extras.clips);
+    return JSON.parse(json.nodes.find((n: { extras?: { clips?: string } }) => n.extras?.clips).extras.clips);
+  };
+  const leg = read('leg').Kick;
+  expect(Math.abs(leg.contact_s - KICK.contact)).toBeLessThan(DT);
+  expect(leg.seconds).toBeLessThan(KICK.gunDown);
+  for (const id of SLOTS) {
+    const info = read(id);
     for (const [clip, def] of Object.entries(CLIPS[id])) {
       expect(info[clip], `${id} ${clip}`).toMatchObject(def);
       expect(info[clip].loop).toBe(!!def.loop);

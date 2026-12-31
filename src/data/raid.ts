@@ -44,7 +44,7 @@ export const RAID = {
       ['possessed', 'possessed', 'sprinter', 'sprinter', 'electrician'],
       ['possessed', 'possessed', 'sprinter', 'sprinter', 'bruiser'],
     ] as EnemyKind[][],
-    /** Nobody is sent while this many are alive. */
-    most: 60,
+    /** Nobody is sent while this many are alive. Has to leave room above the number the map starts with. */
+    most: 100,
   },
 };

@@ -28,6 +28,17 @@ edits them live and copies the changes as text.
   the same map, about four times the favela's size, with a third way out, few but rich finds and a possible start. Its own
   threat comes later. Undergrowth hides the player and rustles.
 - The forest's look is approved. It is built by hand in `mata.ts`, using blocks only where they help.
+- Downtown is the ruins of a city, with roads, buildings and more open ground. The favela is a hill, so downtown joins it at
+  the bottom, on the side away from the forest.
+- **Two human factions** who aren't possessed: Scavengers and Gangsters. Everybody attacks members of the other factions on sight, the
+  possessed included. Gangsters avoid setting the possessed off and fight them when they are a threat. Scavengers avoid fights with
+  anybody: they run, take a lot of damage before they die, and attack only at an advantage, such as shooting first, or when they
+  can't avoid it. Later they throw a smoke grenade when they run. Gangs hold the top of the hill, Scavengers roam alone below and in the
+  forest, and they took the place of some possessed rather than adding to them. Scavengers really empty containers.
+- A third human faction, **the Militia**, dressed like the special police, with armour and military weapons. They have to be more organized than the
+  others: they take cover and fight as a unit.
+- A cable car goes from downtown over the favela to the forest, two cabins in opposite directions that meet in the middle, all the way and back.
+  It is there to jump out of, anywhere. The map will grow and the line will move, so its route is worked out from the stations.
 - Later: a dive.
 
 ## Movement
@@ -38,6 +49,8 @@ edits them live and copies the changes as text.
 | Slide | Crouch while sprinting. Starts at 11.6 m/s, lasts 0.9 s on the flat, gains speed downhill |
 | Slide hop | Jump out of a slide keeps the speed, landing into another adds 0.8 m/s, up to 13.5 |
 | Mantle | Move at a ledge 0.6 to 3.1 m high and jump, so a storey can be climbed. Ledges up to 1.1 m are vaulted at speed |
+
+Inside a cabin or under a balcony the ledge below the ceiling is climbed, not the roof above it.
 
 Tac sprint isn't available while reloading. Shooting and aiming interrupt sprint. It resumes 0.36 s after the last shot, so the
 gun mostly stays up between shots, or at once when Shift is pressed again. A press only stops a sprint that is running.
@@ -50,9 +63,16 @@ gun mostly stays up between shots, or at once when Shift is pressed again. A pre
 | Revolver | 2 body, 1 head | Accurate, unlimited spare rounds |
 | Shotgun | 1 shell within 7 m, 10 m aimed | Knocks down. Reloads shell by shell, firing interrupts it |
 | SMG | 5 body, 3 head | Recoil follows a fixed pattern, so it can be learned |
+| Marksman rifle | 1 body, 1 head | One headshot for anybody, exact when aimed and hopeless from the hip. A shot every 1.2 s, the bolt in between |
 
+- The marksman rifle loads like a Kar98k. Empty, five rounds go in at once from a stripper clip, in 2.4 s. The last case stays in
+  until that reload opens the bolt. With rounds left, or fewer than five spare, they go in one by one, and a click closes the
+  bolt (0.6 s) and then fires. Working the bolt doesn't end the aim. It holds 5 and 40 spare, 20 at the start.
 - V swings the machete from any gun. E kicks: little damage, always knocks light enemies down.
-- Kick has three parts. Recoil moves the aim: about 4 degrees for the revolver, 8 for the shotgun, 30 over an SMG
+- A kick shows the player's left leg, after death-grid's. The weapon drops out of view and can fire again after 0.72 s, with a
+  click in between kept. It stops a reload, aiming, a machete swing and the guard. Rounds already loaded stay in, an empty gun
+  starts over by itself, and any other gun waits for R. Levers: `KICK` and `VIEW.kickLower` in `weapons.ts`.
+- Kick has three parts. Recoil moves the aim: about 4 degrees for the revolver, 8 for the shotgun, 5 for the rifle when aimed, 30 over an SMG
   magazine. The gun model rears up on springs. A camera punch (roll, push back, wider view) adds weight without moving
   the aim, and follows the motion setting.
 - Recoil comes back by itself. What the player pulled down stays as their aim.
@@ -79,6 +99,10 @@ plate in 1 s.
 | Electrician | 105 | 3.7 to 4.2 m/s | Throws volleys of 2 or 3 lightning balls for 14 each, runs to another spot. Up close he holds on and shocks |
 | Bruiser | 260 | 2.6 to 2.9 m/s | Spins up a minigun for 0.6 s, then fires 48 rounds of 3 in 3.4 s. Kicks whoever comes close for 15 and throws them back |
 
+| Gangster | 90 | 4.3 to 5 m/s | Mostly a shotgun, 48 up close. In gangs of three |
+| Militia | 140 | 4.9 to 5.3 m/s | Military guns from cover, as a squad of three or four |
+| Scavenger | 200 | 7.2 to 7.6 m/s | One marksman rifle shot of 45, from hiding or in the back. Runs when found, and is hard to stop |
+
 - **Dodging:** attacks aim where the player is heading, then commit. Walking straight on gets hit, changing direction after
   the wind-up starts doesn't.
 - **Crowd:** two enemies attack at once, with 0.4 s between blows. The rest surround the player and wait. One that attacks
@@ -102,10 +126,50 @@ plate in 1 s.
 - **Bodies stop shots:** bullets and balls hit the first body in the way, friend or not. Whoever gets hit fights back.
 - **Senses:** calm enemies see 24 m in a cone and hear shots, steps and impacts, less through walls. They come to look, search
   around the clue and calm down after 25 s. Crouching makes the player harder to spot. Shouts, deaths and bodies alert others.
-- **Infighting:** one that hits another starts a fight between them for up to 8 s.
+- **Infighting:** a possessed that hits another starts a fight between them for up to 8 s.
 - **Reactions:** quick damage makes them flinch, but automatic fire can't hold them forever. Leg damage trips them. Kicks and
   close shotgun blasts knock them down and into their neighbours. The Possessed and the Sprinter both get up again.
 - **Navigation:** they use stairs, drop off roofs and climb ledges up to 2.1 m. Only the Bruiser can't climb.
+
+## Factions
+
+Tuning is in `src/data/humans.ts`.
+
+- **Guns:** Gangsters carry an SMG (6 rounds of 6), a shotgun (8 pellets of 6) or a revolver (2 rounds of 17), Scavengers always the marksman rifle
+  (one round of 45, on the owner's request). They hit other enemies about twice as hard. Every
+  attack starts with the sound of the gun being readied and 0.6 s of aiming. Just before the shotgun, the revolver and the rifle fire their aim stops
+  following, so changing direction then dodges it. They share the shooters' limit of two at once.
+- **Gangsters** shout when they see the player, and those within 27 m come running. They close in, shoot, and run sideways between
+  shots. They hold fire when a friend is in the way, and a stray bullet doesn't split a gang. They leave the possessed alone
+  unless one comes within 5 m, or is after somebody within 14 m.
+- **Scavengers** walk from container to container and empty up to three each, never the safes. They are heard searching from 9 m, and an emptied
+  one has lost its light strip. A Scavenger who notices the player makes no sound. He hides out of sight, waits and creeps
+  closer. He shoots only at an advantage: when somebody who hasn't found him comes within 16 m of his hiding place, or
+  looks the other way within 30 m. The owner wanted these distances to suit the rifle. After one attack he runs to hide somewhere else.
+- **Running:** a Scavenger who is hit, or whom the player has had in view for 0.7 s, runs out of sight, away from them, and tries
+  no ambush for 20 s unless they come to him. He outruns a walking player and most possessed, but not a sprinting player or a Sprinter. He fights when he
+  can't avoid it: somebody stays within 3.5 m for 0.8 s, keeps him in sight for 4 s without falling behind, or there is nowhere to go. Then he
+  shoots once and runs again. After each shot he stands there for 0.85 s, working the bolt. Hits barely slow him and rarely knock him down.
+- His breathing through the mask can be heard within 9 m, and his bolt 0.8 s before the shot, on the awareness ring from 32 m.
+- He is hard to notice for others as well while he isn't running: from 6 m instead of 17. He hides from possessed within 15 m, and
+  runs from those who are after him, or fights when he can't.
+- **The Militia** patrols in formation, each man watching another side, and kneels when the leader stops. What one of them sees or hears they all know. Each
+  man of a squad has his own gun: carbine (4 rounds of 7), machine gun (14 of 5, scattered and slow to follow), battle rifle (2 of 19, and changing
+  direction just before the shot dodges it), and the fourth a pistol (3 of 10).
+  - **Cover:** each looks for a place where he is hidden on one knee and can shoot standing up, or by a step around the corner. He comes up when it is his
+    turn, shoots and goes down again. Hit or seen behind his cover he runs to another one. Without any cover he fights in the open.
+  - **As a unit:** at most half of them run at once, after a shout, while the others shoot. The healthiest man but the leader goes around the side, to 65
+    degrees from the rest. When the player hides, they keep shooting at the spot while somebody runs, and close in on it. After 9 s without
+    seeing them they go and search. Badly wounded men fall back.
+  - At most two shoot at the player at once, as for all shooters. They hold fire when a friend is in the way, also in the middle of a burst.
+  - They shoot Gangsters and Scavengers on sight, and possessed who come within 9 m or are after somebody. Within 4.5 m of the player they leave
+    their cover and shoot. Levers: `SQUAD` in `humans.ts`.
+- **Who they fight:** the nearest one in sight. An enemy that is after the player turns to somebody else only if they are clearly
+  closer, and hitting it gets its attention back.
+- The factions only notice each other within 45 m of the player. Otherwise they would wipe each other out before
+  anybody gets there. Lever: `FOES.nearPlayer`.
+- **What they carry:** ammo for their gun, except the revolver's, and a bag with their finds. Every Scavenger has at least one, and what
+  he took from containers. 40% of the Gangsters have cash, a phone or a gold chain, half of the Militia a radio, a watch, cash or a police file, and often a plate. Bags don't vanish.
 
 ## Noise
 
@@ -116,7 +180,7 @@ Every sound the player makes has a radius in which enemies who don't know about 
 | Crouching, walking, sprinting, tac sprint | 2, 7, 22, 28 |
 | Sliding, climbing, landing | 14, 6, 9 or more from high up |
 | Machete, kick, bullet hitting a wall | 4, 8, 11 |
-| SMG, revolver, shotgun | 60, 75, 100 |
+| SMG, revolver, shotgun, rifle | 60, 75, 100, 110 |
 
 - In undergrowth and in the stream the player's steps and slides carry 1.7 times as far: walking 12 m, sprinting 37.
 - After a quiet sound they walk over to look. After a gunshot they run.
@@ -129,19 +193,22 @@ Every sound the player makes has a radius in which enemies who don't know about 
 The title screen starts a raid in Morro do Sereno, the first district. Rules are in `src/data/raid.ts`, finds in `loot.ts`.
 
 - **District:** 72 x 84 m, five levels climbing 12 m from the street to the football court, the boss's house and the water
-  tower. Flat roofs continue the lane behind them. The forest lies above that. A raid begins at
-  either end of the street or at the far end of the forest. `?start=1`, `2` or `3` always picks the same one, 3 is the forest.
-- **Enemies:** 53, 15 of them in the forest, all calm. They stroll around where they were placed, so a quiet corner doesn't stay quiet.
+  tower. Flat roofs continue the lane behind them. The forest lies above that, downtown below the street. A raid begins at
+  either end of the street, at the far end of the forest or in the far corner of downtown. `?start=1` to `4` always picks the
+  same one, 3 is the forest and 4 downtown.
+- **Enemies:** 86, 16 of them in the forest and 32 downtown, all calm: 52 possessed, 15 Gangsters in five gangs (the lane on level 3, the
+  court, the boss's house, the bank and the police station) and 9 Scavengers (4 in the favela, 2 in the forest, 3 downtown), and 10 of the Militia: three in
+  the first lane, three by the jeep and four on the square above the metro. They stroll around where they were placed, so a quiet corner doesn't stay quiet.
 - **Searching:** hold F in front of a container with a lit strip. It makes noise. The safes take 5 s, carry 26 m and
   hold the best finds. Some containers also hold ammo, a plate or a medkit. Pickups in the map don't come back during a raid.
 - **Backpack:** 8 finds. When it is full a better find replaces the cheapest one, so there is no inventory screen.
 - **Alarm:** gunshots fill it, running doesn't. Full, it brings a group that knows where the player is, larger each time.
-- **Getting out:** the Kombi on the street, the water tower on the hilltop or the jeep at the far corner of the forest. F signals, then hold out 25 s in the zone while a
+- **Getting out:** the Kombi on the street, the water tower on the hilltop, the jeep at the far corner of the forest or the metro under downtown. F signals, then hold out 25 s in the zone while a
   horn calls everyone within 65 m and two groups arrive. Outside the zone the clock runs backwards.
 - **The end:** getting out moves the backpack into the stash, which is saved in the browser. Dying, restarting or leaving
   loses it. Weapons and ammo are always given back in full.
 
-Measured with a bot that loots level 1 without fighting: 3 to 8 enemies end up in the fight when it walks, 6 to 16 when it
+Measured before the human factions came, with a bot that loots level 1 without fighting: 3 to 8 enemies end up in the fight when it walks, 6 to 16 when it
 sprints, 23 to 29 when it also fires a shotgun shell every 5 s.
 
 ## Forest
@@ -163,9 +230,44 @@ sprints, 23 to 29 when it also fires a shotgun shell every 5 s.
 Measured with a guard 12 m away looking at the player: standing on a trail 9 of 12 were noticed within half a second,
 crouching in dense undergrowth 6 of 31.
 
+## Downtown
+
+Centro, 120 x 107 m of ruined city, one storey below the favela's street. The layout is in `src/data/maps/centro.ts`, with a sketch at the top.
+
+- **Ways in:** the avenue slopes down through a gap in the last row of houses, and there is a flight of stairs on either side of it.
+- **Open ground:** the avenue, three cross streets, a square with a fountain and a car park. Wrecks and a bus are the only
+  cover, so being seen from far away is the danger here. It is brighter than the forest and the haze starts far off.
+- **The viaduct** crosses the middle, broken, and looks over everything. Up by the fallen piece in the middle, the ramp in the
+  east or the stairs in the west. A Bruiser lives underneath.
+- **Buildings to enter:** a shopping gallery, collapsed offices with a way up to the roof, a petrol station, a cinema, and the two
+  richest places, the bank with its vault and the police station with its cells. A gang holds each of those two.
+- **Getting out:** the metro station under the square, with two flights of stairs down. The bottom has no other way out.
+- **Finds of its own:** cash registers and filing cabinets are quick and fairly quiet. The vault's deposit boxes take 4 s, carry 22 m and can hold
+  bearer bonds or a gold bar, the most valuable find in the game.
+
+The metro is 116 m on foot from the favela's nearest start and a run of about 14 s from the downtown one.
+
+## Cable car
+
+The Teleférico runs from the avenue downtown to a clearing beside the giant tree in the forest, 250 m, over the favela's roofs. Tuning is in
+`src/data/cableway.ts`.
+
+- **Two cabins,** turquoise and ochre, leave opposite ends at the same time and pass each other in the middle. A trip takes 42 s at 7 m/s, and
+  they wait 12 s at each end. Two strokes on a bell warn 2.5 s before they leave.
+- **Getting out:** the cabins are open all around, with a doorway on either side and low walls to climb over. Whoever jumps keeps the cabin's speed on top
+  of their own. There is no fall damage, so every roof, lane and trail below the line is in reach. The floor is 14 to 20 m above the ground over the
+  favela and up to 25 m over the forest.
+- Landing on a cabin works too, also on its roof. Walking, jumping and aiming inside feel as they do on the ground.
+- The walls stop bullets and hide the player below the waist. Enemies don't use the cable car, though they can walk up to the platforms.
+- **Seen from afar:** the cabins' lamps, and a red light on each pylon.
+- It is a way past the favela's gangs and out of downtown, in plain sight.
+
+The invisible walls over the last rows of houses on the street and at the forest are gone, because the cabins cross them. Those rows can now be
+stood on. The map's outer edges are still closed.
+
 ## Drops
 
-Kills drop SMG rounds, shells, plates or medkits: 70% of the Possessed, every Sprinter and Electrician, three from a Bruiser, and always after two kills without
+Kills drop SMG rounds, shells, rifle rounds, plates or medkits: 70% of the Possessed, every Sprinter and Electrician, three from a Bruiser, and always after two kills without
 one. What the player lacks is likelier. Drops vanish after 60 s. The ones placed in the arena return after 20 s.
 
 ## Waves
@@ -183,11 +285,13 @@ G starts them, with full health and plates, and also cuts a rest short. 0 stops 
 ## Practice arena
 
 Steel plates and dummies stand on the range. The turret in the back court fires only at players inside the striped area. A
-few enemies who haven't noticed the player wait in and around the house. Number keys call more, who hunt at once:
+few enemies who haven't noticed the player wait in and around the house. Keys call more, who hunt at once:
 
 | Key | Calls |
 |---|---|
-| 5, 6 | One Possessed, one Sprinter |
+| K, 6 | One Possessed, one Sprinter |
 | 7, 8 | One Electrician, one Bruiser |
+| H, J | Three Gangsters, one Scavenger |
+| L | A Militia squad of four, from one side |
 | 9 | Five Possessed, two Sprinters and an Electrician |
 | 0 | Removes all of them |

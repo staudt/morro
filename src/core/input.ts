@@ -5,7 +5,7 @@ import { SprintToggle } from './sprintToggle';
 
 export const BUTTONS = [
   'jump', 'sprint', 'crouch', 'fire', 'ads', 'reload', 'melee', 'kick', 'plate', 'use', 'inspect',
-  'slot1', 'slot2', 'slot3', 'slot4', 'next', 'prev',
+  'slot1', 'slot2', 'slot3', 'slot4', 'slot5', 'next', 'prev',
 ] as const;
 export type Button = (typeof BUTTONS)[number];
 
@@ -30,7 +30,7 @@ export const PITCH_LIMIT = 1.54;
 
 const KEYS: Record<string, Button> = {
   Space: 'jump', ShiftLeft: 'sprint', ControlLeft: 'crouch', KeyC: 'crouch', KeyR: 'reload', KeyV: 'melee',
-  KeyE: 'kick', KeyX: 'plate', KeyF: 'use', KeyI: 'inspect', Digit1: 'slot1', Digit2: 'slot2', Digit3: 'slot3', Digit4: 'slot4',
+  KeyE: 'kick', KeyX: 'plate', KeyF: 'use', KeyI: 'inspect', Digit1: 'slot1', Digit2: 'slot2', Digit3: 'slot3', Digit4: 'slot4', Digit5: 'slot5',
 };
 
 /** Collects keyboard and mouse. Taps shorter than a sim step still reach the sim for one step. */

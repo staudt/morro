@@ -5,6 +5,8 @@ import {
   BODY, CROWD, ENEMIES, ENEMY_CLIPS, PATHING, REACTION as R, SEARCH, SENSES, SIZES, VANTAGE,
   type BodySize, type EnemyDef, type EnemyKind,
 } from '../data/enemies';
+import { FOES, HUMAN_GUNS } from '../data/humans';
+import type { LootId } from '../data/loot';
 import { MOVEMENT } from '../data/movement';
 import type { FlowField, NavGrid, PointFields } from '../world/nav';
 import { EnemyBody } from './enemyBody';
@@ -16,7 +18,7 @@ import { EnemySenses } from './enemySenses';
 import type { AttackSlots } from './enemySlots';
 import { spill, strike } from './enemyStrike';
 import type { Orbs } from './orbs';
-import type { Actor, ActorAnim, Damage, Hitbox, Noise, SimContext } from './types';
+import type { Actor, ActorAnim, Damage, Dress, Hitbox, Noise, SimContext } from './types';
 
 export type EnemyState =
   | 'idle' | 'search' | 'alert' | 'chase' | 'attack' | 'climb'
@@ -30,6 +32,8 @@ export interface Ways {
   readonly field: FlowField;
   /** Lead to anything else. */
   readonly points: PointFields;
+  /** The same for places close by, at once rather than after a while. For those who run. */
+  readonly near: PointFields;
 }
 
 /** What enemies share. Implemented by Enemies. */
@@ -58,6 +62,10 @@ export abstract class Enemy implements Actor {
   readonly guide: EnemyGuide;
   readonly senses: EnemySenses;
   readonly search: EnemySearch;
+  /** What humans carry and wear. */
+  dress?: Dress;
+  /** Finds he has on him, for whoever kills him. */
+  readonly carried: LootId[] = [];
   alive = true;
   hp: number;
   yaw = 0;
@@ -95,6 +103,8 @@ export abstract class Enemy implements Actor {
   protected cooldown = 0;
   /** Seconds it has had the target in sight while chasing. */
   protected seen = 0;
+  /** Which way it goes around the target: 1 left, -1 right. */
+  protected side: number;
   /** Has screamed at the player once. */
   protected alerted = false;
   /** Different for every enemy, so a crowd doesn't move as one. */
@@ -114,8 +124,11 @@ export abstract class Enemy implements Actor {
   private gaitWait = 0;
   private stepped = 0;
   private groanIn: number;
-  private roams = false;
+  protected roams = false;
   private rivalUntil = 0;
+  private foeIn: number;
+  /** Looks in a row at the same foe. */
+  private foeLooks = 0;
   /** Length of the current flinch or rest on the ground. */
   private hold = 0;
   private fallYaw = 0;
@@ -154,6 +167,8 @@ export abstract class Enemy implements Actor {
     this.yaw = wrapAngle(yaw);
     this.roll = rng.next();
     this.phase = rng.range(0, Math.PI * 2);
+    this.side = this.phase < Math.PI ? 1 : -1;
+    this.foeIn = this.roll * FOES.every;
     this.groanIn = rng.range(0.5, this.def.groan[1]);
   }
 
@@ -169,6 +184,33 @@ export abstract class Enemy implements Actor {
   /** Holds something that goes off when it is killed or thrown over. */
   protected get charged() { return false; }
   protected goOff(_byPlayer: boolean) {}
+  /** Keeps to itself when it finds the player: no scream, no shout. */
+  protected get quiet() { return false; }
+  /** Hard to make out for other enemies. */
+  get low() { return false; }
+  /** Would it start a fight with this member of another faction, which it can see `dist` metres away? */
+  protected wants(_foe: Enemy, _dist: number) { return true; }
+  /** Doesn't stroll there. */
+  shuns(_at: Vec3) { return false; }
+  /** Nothing going on. */
+  protected calm(dt: number) { if (this.roams) this.search.update(dt); }
+  /** Looking for the player. */
+  protected seek(dt: number) { this.search.update(dt); }
+  /** Goes there rather than to the target. */
+  protected post(dt: number): Vec3 | null { return this.rival ? null : this.vantage?.update(dt) ?? null; }
+  /** Is this post good enough to stop? */
+  protected atPost(post: Vec3) { return this.guide.sees || Math.hypot(post.x - this.pos.x, post.z - this.pos.z) < VANTAGE.arrive; }
+  /** What it does once there. */
+  protected stay(dt: number) { this.jostle(dt); }
+  protected get postSpeed() { return this.speed; }
+  /** Which paths lead there. */
+  protected get postWays(): 'points' | 'near' { return 'points'; }
+  /** Is it a step away, with nothing in between? Then it needs no path. */
+  protected beside(_post: Vec3) { return false; }
+  /** The clip for standing, walking or running. */
+  protected stance(gait: 'Idle' | 'Walk' | 'Run'): string { return gait; }
+  /** Walks up to this speed, runs above it. */
+  protected get walks() { return 0.95; }
 
   // State ---------------------------------------------------------------------------------------------------------
 
@@ -177,10 +219,13 @@ export abstract class Enemy implements Actor {
   get speed() { return lerp(this.def.speed[0], this.def.speed[1], this.roll); }
   /** Placed, and hasn't seen the player yet or has lost them. */
   get unaware() { return !this.hunting && this.senses.awareness !== 'combat'; }
+  /** After somebody. */
+  get roused() { return this.alive && (this.hunting || this.rival !== null || this.senses.awareness === 'combat'); }
   /** Only those on their feet are in the way. */
   get yields() { return this.standing ? this.def.yields : undefined; }
   get standing() { return this.alive && this.state !== 'fall' && this.state !== 'lie' && this.state !== 'rise'; }
-  protected get targetPos(): Vec3 { return this.rival ? this.rival.pos : this.ctx.player.pos; }
+  hostile(other: Enemy) { return other.def.faction !== this.def.faction; }
+  get targetPos(): Vec3 { return this.rival ? this.rival.pos : this.ctx.player.pos; }
   protected get targetVel(): { x: number; z: number } {
     if (!this.rival) return this.ctx.player.vel;
     this.rivalVel.x = this.rival.body.vx;
@@ -213,16 +258,16 @@ export abstract class Enemy implements Actor {
   }
 
   /** Something other enemies hear. */
-  protected noise(radius: number, known?: Vec3) {
+  noise(radius: number, known?: Vec3) {
     this.noiseAt.x = this.pos.x;
     this.noiseAt.y = this.pos.y;
     this.noiseAt.z = this.pos.z;
-    this.ctx.noise(this.noiseAt, radius, false, known);
+    this.ctx.noise(this.noiseAt, radius, false, known, this.def.faction);
   }
 
   growl() {
     this.growledAt = this.ctx.time;
-    this.say('enemy_groan', CROWD.attackCue, this.def.pitch * 0.8);
+    this.say(this.def.voice.groan, CROWD.attackCue, this.def.pitch * 0.8);
   }
 
   update(dt: number) {
@@ -249,10 +294,11 @@ export abstract class Enemy implements Actor {
     this.driven = false;
     if (this.rival && (!this.rival.alive || ctx.time > this.rivalUntil)) this.setRival(null);
     if (!this.hunting) this.perceive(dt);
+    if ((this.foeIn -= dt) <= 0) this.lookForFoes();
     if (this.standing && (this.groanIn -= dt) <= 0) this.groan();
 
     switch (this.state) {
-      case 'idle': if (this.roams) this.search.update(dt); break;
+      case 'idle': this.calm(dt); break;
       case 'search': this.updateSearch(dt); break;
       case 'chase': this.updateChase(dt); break;
       case 'attack': this.attack(dt); break;
@@ -294,7 +340,7 @@ export abstract class Enemy implements Actor {
       this.play('Run', 1.2);
       return;
     }
-    const slow = 1 - (1 - R.slow) * (this.slowLeft / R.slowTime);
+    const slow = 1 - (1 - R.slow) * (this.def.slowed ?? 1) * (this.slowLeft / R.slowTime);
     if (!this.driven) {
       // Little control in the air, unless it stepped off on purpose.
       const rate = body.grounded || guide.link === 'drop' ? this.def.accel : 1;
@@ -327,11 +373,14 @@ export abstract class Enemy implements Actor {
     const { anim, body } = this;
     const clips = ENEMY_CLIPS[this.kind];
     this.pace = damp(this.pace, Math.min(body.moved / dt, Math.hypot(body.vx, body.vz)), 12, dt);
-    const clip = this.pace < 0.25 ? 'Idle' : clips.Walk && this.pace < 0.95 ? 'Walk' : 'Run';
+    const gait = this.pace < 0.25 ? 'Idle' : clips.Walk && this.pace < this.walks ? 'Walk' : 'Run';
+    const clip = this.stance(gait);
     this.gaitWait = clip === anim.clip ? 0 : this.gaitWait + dt;
-    if (this.gaitWait > 0.1 || (anim.clip !== 'Idle' && !clips[anim.clip].pace)) this.play(clip);
-    anim.speed = anim.clip === 'Idle' ? 1 : clamp(this.pace / clips[anim.clip].pace!, 0.35, 1.6);
-    if (anim.clip !== 'Run' || !body.grounded) return;
+    // Out of a reaction or an attack at once, between standing and walking not on every whim.
+    if (this.gaitWait > 0.1 || (this.gaitWait > 0 && anim.clip !== 'Idle' && !clips[anim.clip].pace)) this.play(clip);
+    const { pace } = clips[anim.clip];
+    anim.speed = pace ? clamp(this.pace / pace, 0.35, 1.9) : 1;
+    if (gait !== 'Run' || !body.grounded) return;
     this.stepped += body.moved;
     if (this.stepped < this.def.stride) return;
     this.stepped = 0;
@@ -348,7 +397,7 @@ export abstract class Enemy implements Actor {
 
   private groan() {
     this.groanIn = this.ctx.rng.range(...this.def.groan);
-    if (this.horde.mayGroan()) this.say('enemy_groan', CROWD.groanCue, this.def.pitch * this.ctx.rng.range(0.92, 1.08));
+    if (this.horde.mayGroan()) this.say(this.def.voice.groan, this.quiet ? this.def.stepCue : CROWD.groanCue, this.def.pitch * this.ctx.rng.range(0.92, 1.08));
   }
 
   // Moving --------------------------------------------------------------------------------------------------------
@@ -410,11 +459,13 @@ export abstract class Enemy implements Actor {
       this.askedSince = Math.min(this.askedSince, ctx.time);
       horde.slots.ask(this, delay);
     } else this.askedSince = Infinity;
-    const post = rival ? null : this.vantage?.update(dt);
+    const post = this.post(dt);
     if (post) {
-      guide.steer(dt, post, this.ways.points.get(post, ctx.time));
-      if (guide.sees || Math.hypot(post.x - this.pos.x, post.z - this.pos.z) < VANTAGE.arrive) return this.jostle(dt);
-      return this.walkSpread(guide.dirX, guide.dirZ, this.speed);
+      // The straight line it knows of leads to the target, not there.
+      const beside = this.beside(post);
+      guide.steer(dt, post, beside ? this.ways.field : this.ways[this.postWays].get(post, ctx.time), beside);
+      if (this.atPost(post)) return this.stay(dt);
+      return this.walkSpread(guide.dirX, guide.dirZ, this.postSpeed);
     }
     guide.steer(dt, p, rival ? this.ways.points.get(rival.pos, ctx.time) : this.ways.field);
     this.approach(dt);
@@ -455,6 +506,20 @@ export abstract class Enemy implements Actor {
     if (guide.open(dt, way.x, way.z)) return;
     way.x = guide.dirX;
     way.z = guide.dirZ;
+  }
+
+  /** Runs around the target, a little closer when `closing`. False when there is no room for it. */
+  protected strafe(dt: number, closing: boolean): boolean {
+    const { guide, way, side } = this;
+    const inward = closing ? 0.5 : 0, l = Math.hypot(1, inward);
+    way.x = (guide.dirX * inward + guide.dirZ * side) / l;
+    way.z = (guide.dirZ * inward - guide.dirX * side) / l;
+    if (!guide.open(dt, way.x, way.z)) {
+      this.side *= -1;
+      return false;
+    }
+    this.walkSpread(way.x, way.z, this.speed);
+    return true;
   }
 
   /** Walk this way while keeping some distance to the neighbours. */
@@ -544,7 +609,31 @@ export abstract class Enemy implements Actor {
     else this.investigate(found, Math.hypot(found.x - this.pos.x, found.z - this.pos.z));
   }
 
-  private investigate(at: Vec3, distance: number, hurry = false) {
+  /** Somebody of another faction in sight? */
+  private lookForFoes() {
+    const { ctx, senses, rival } = this;
+    this.foeIn += FOES.every;
+    if (!this.standing || this.state === 'climb') return;
+    const { player } = ctx;
+    const x = player.pos.x - this.pos.x, z = player.pos.z - this.pos.z;
+    const toPlayer = Math.hypot(x, z);
+    if (toPlayer > FOES.nearPlayer) return;
+    const after = ctx.playerAlive && (this.hunting || senses.awareness === 'combat');
+    if (rival) {
+      if (!this.hostile(rival)) return;
+      if (after && this.guide.sees && toPlayer < this.dist * FOES.prefer) return this.setRival(null);
+    }
+    const foe = senses.findFoe(this, this.horde.list, this.worth);
+    this.foeLooks = foe ? this.foeLooks + 1 : 0;
+    if (!foe || (!rival && this.foeLooks < FOES.looks)) return;
+    const dist = Math.hypot(foe.pos.x - this.pos.x, foe.pos.z - this.pos.z);
+    if (foe !== rival && dist > (rival ? this.dist : after ? toPlayer : Infinity) * FOES.prefer) return;
+    if (!rival) this.say(this.def.voice.alert, CROWD.attackCue);
+    this.setRival(foe);
+  }
+  private readonly worth = (foe: Enemy, dist: number) => this.wants(foe, dist);
+
+  protected investigate(at: Vec3, distance: number, hurry = false) {
     const calm = this.senses.awareness === 'calm';
     this.senses.awareness = 'alert';
     this.search.start(at, true, calm ? SEARCH.react + SEARCH.reactFar * Math.min(1, distance / SENSES.calmRange) : SEARCH.reactAgain, hurry);
@@ -556,9 +645,12 @@ export abstract class Enemy implements Actor {
     if (!this.alive || !this.unaware || this.rival) return;
     if (n.pos.x === this.noiseAt.x && n.pos.z === this.noiseAt.z && n.pos.y === this.noiseAt.y) return;
     if (!this.senses.hears(n, this, this.ways.field)) return;
-    const at = n.known ?? n.pos;
+    // Only friends pass on where the player is. Humans don't go looking for other people's trouble, the possessed do.
+    const friend = !n.by || n.by === this.def.faction;
+    if (!friend && this.def.faction !== 'possessed') return;
+    const at = (friend && n.known) || n.pos;
     const { search } = this;
-    const loud = n.radius >= SENSES.loud;
+    const loud = n.radius >= SENSES.loud || (friend && (this.def.faction === 'gangster' || this.def.faction === 'militia'));
     if (n.fromPlayer) this.ctx.emit({ type: 'heard' });
     if (this.senses.awareness !== 'calm') {
       // Under sustained fire, follow the first lead for a moment before switching.
@@ -573,16 +665,20 @@ export abstract class Enemy implements Actor {
   }
 
   /** The player is spotted: scream, which tells the others, and attack. */
-  private engage() {
+  protected engage() {
     const { senses, state } = this;
     if (senses.awareness === 'combat') return;
     senses.awareness = 'combat';
     senses.spot = 1;
     senses.sawPlayer();
+    if (this.quiet) {
+      if (state === 'idle' || state === 'search') this.enter('chase');
+      return;
+    }
     if (state !== 'idle' && state !== 'search') return this.noise(SENSES.shout, senses.lastSeen);
     if (!this.alerted) return this.scream();
     this.noise(SENSES.shout, senses.lastSeen);
-    this.say('enemy_groan', CROWD.alertCue, this.def.pitch * 1.12);
+    this.say(this.def.voice.groan, CROWD.alertCue, this.def.pitch * 1.12);
     this.enter('chase');
   }
 
@@ -590,7 +686,7 @@ export abstract class Enemy implements Actor {
     this.alerted = true;
     this.enter('alert');
     this.play('Alert');
-    this.say('enemy_alert', CROWD.alertCue);
+    this.say(this.def.voice.alert, CROWD.alertCue);
     this.noise(SENSES.shout, this.ctx.player.pos);
   }
 
@@ -602,7 +698,7 @@ export abstract class Enemy implements Actor {
       senses.spot = 0;
       return this.enter('idle');
     }
-    search.update(dt);
+    this.seek(dt);
   }
 
   // Taking hits ---------------------------------------------------------------------------------------------------
@@ -621,9 +717,14 @@ export abstract class Enemy implements Actor {
       return true;
     }
     if (d.attacker) this.setRival(d.attacker as Enemy);
+    else {
+      // Whoever shoots it from the side of a fight gets its attention.
+      if (this.rival && this.hostile(this.rival)) this.setRival(null);
+      this.foeIn = FOES.hitByPlayer;
+    }
     if (ctx.time - this.criedAt > R.cryEvery) {
       this.criedAt = ctx.time;
-      this.say('enemy_hurt', R.hurtCue);
+      this.say(def.voice.hurt, R.hurtCue);
       this.noise(SENSES.cry);
     }
     // All pellets of a shell share one roll, however many zones they hit.
@@ -662,8 +763,10 @@ export abstract class Enemy implements Actor {
     if (this.state === 'idle') this.enter('search');
   }
 
-  private setRival(enemy: Enemy | null) {
+  protected setRival(enemy: Enemy | null) {
     if (enemy === this || (enemy && !enemy.alive)) return;
+    // A stray bullet doesn't split a gang. The possessed don't care who it was.
+    if (enemy && this.def.faction !== 'possessed' && !this.hostile(enemy)) return;
     if (enemy) this.rivalUntil = this.ctx.time + CROWD.grudge;
     if (enemy === this.rival) return;
     this.rival = enemy;
@@ -758,9 +861,9 @@ export abstract class Enemy implements Actor {
         this.yaw = this.fallYaw;
       } else this.play('DeathBack');
     }
-    this.say('enemy_death', R.deathCue);
+    this.say(this.def.voice.death, R.deathCue);
     this.noise(SENSES.death);
-    ctx.enemyDied(this.kind, copy3(this.pos));
+    ctx.enemyDied(this.kind, copy3(this.pos), this.dress && HUMAN_GUNS[this.dress.gun].ammo, this.carried);
     if (charged) this.goOff(!d.attacker);
   }
 

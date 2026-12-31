@@ -15,8 +15,6 @@ export class Electrician extends Enemy {
   private nextTick = 0;
   /** Runs to another spot until then. */
   private moveUntil = 0;
-  /** 1: left, -1: right. */
-  private side = this.phase < Math.PI ? 1 : -1;
   private readonly hand = v3();
   private readonly dir = v3();
 
@@ -29,17 +27,11 @@ export class Electrician extends Enemy {
   }
 
   protected approach(dt: number) {
-    const { guide, way, ctx } = this;
+    const { guide, ctx } = this;
     if (!guide.sees || this.dist > V.near) return super.approach(dt);
     if (ctx.time >= this.moveUntil) return this.jostle(dt);
     // Mostly sideways, a little closer.
-    const inward = this.dist > V.near * 0.6 ? 0.5 : 0;
-    const l = Math.hypot(1, inward);
-    way.x = (guide.dirX * inward + guide.dirZ * this.side) / l;
-    way.z = (guide.dirZ * inward - guide.dirX * this.side) / l;
-    if (guide.open(dt, way.x, way.z)) return this.walkSpread(way.x, way.z, this.speed);
-    this.side *= -1;
-    this.jostle(dt);
+    if (!this.strafe(dt, this.dist > V.near * 0.6)) this.jostle(dt);
   }
 
   beginAttack() {

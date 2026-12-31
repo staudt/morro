@@ -42,18 +42,20 @@ export const NAV = {
   lookahead: 24,
 
   field: {
-    /** Nodes settled per update. Sereno with its forest has about 100,000, so this rebuilds it in 0.25 s of sim time. */
-    nodesPerUpdate: 3500,
+    /** Nodes settled per update. Sereno with its forest and downtown has about 155,000, so this rebuilds it in 0.25 s of sim time. */
+    nodesPerUpdate: 5200,
     /** Distances are whole multiples of 1/this metres, which allows a queue without sorting. */
     unitsPerMetre: 64,
   },
 
   points: {
     /** Fields kept for goals other than the player. */
-    count: 6,
+    count: 12,
     /** A field asked for within this many seconds is in use and won't be recycled. */
     hold: 0.25,
     /** While a new field is being built, a finished one with its goal this close stands in. Keeps moving goals smooth. */
     standIn: 2,
   },
+  /** The same for goals close by. Ways longer than `reach` count as none, so a field takes a few steps whatever the size of the map. */
+  near: { count: 6, reach: 45 },
 };

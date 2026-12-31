@@ -31,6 +31,11 @@ interface BlockBase {
   surface?: Surface;
   collide?: boolean;
   blocksShots?: boolean;
+  /**
+   * Open ground: a wide, level slab that joins its neighbours without gaps or overhangs. Navigation then skips its checks
+   * wherever nothing else stands, which is what keeps large maps quick to load.
+   */
+  ground?: boolean;
   note?: string;
 }
 
@@ -109,6 +114,15 @@ export interface ForestDef {
   air: { open: Air; deep: Air };
 }
 
+/**
+ * A cable car between two stations. Everything else about it follows from what stands in between: see src/data/cableway.ts.
+ * `at` is the spot between its two cabins, on the ground, `deck` how high the platform is, a multiple of 0.25.
+ */
+export interface CablewayDef {
+  stations: [CableStation, CableStation];
+}
+export interface CableStation { at: V3; deck: number }
+
 export interface MapDef {
   version: 1;
   name: string;
@@ -118,7 +132,10 @@ export interface MapDef {
   /** Moon or sun. dir points from the light into the scene. */
   sun: { color: string; intensity: number; dir: V3 };
   fog: { color: string; near: number; far: number };
+  /** Districts with air of their own. It sets in over `fade` metres from their edges, and hides this share of the lower sky. */
+  airs?: (Air & { x: [number, number]; z: [number, number]; fade: number; haze: number })[];
   forest?: ForestDef;
+  cableway?: CablewayDef;
   prefabs?: Record<string, Block[]>;
   blocks: Block[];
   entities: MapEntity[];

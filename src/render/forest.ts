@@ -486,9 +486,4 @@ export class ForestView {
     for (const { mesh, x, z } of this.low) if (Math.hypot(x - eye.x, z - eye.z) > this.range + F.chunk * 0.5) mesh.visible = false;
   }
 
-  /** Hides the lower sky, or trees far away would look lighter than the night behind them. */
-  tint(sky: Record<string, { value: unknown }>) {
-    (sky.mist.value as Color).copy(this.air.color);
-    sky.misty.value = this.wild;
-  }
 }

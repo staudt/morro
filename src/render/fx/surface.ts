@@ -38,8 +38,8 @@ export class Surfaces {
     return p;
   }
 
-  /** A mark on this solid would hang in the holes. */
+  /** A mark on this solid would hang in the holes, or stay behind when it moves away. */
   open(solid: number): boolean {
-    return !!this.solids[solid]?.faces.some((f) => CUTOUT.has(f.tex));
+    return solid < 0 || !!this.solids[solid]?.faces.some((f) => CUTOUT.has(f.tex));
   }
 }

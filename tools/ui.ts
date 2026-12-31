@@ -14,7 +14,7 @@ import { Menus, type Screen } from '../src/ui/menus';
 
 const params = new URLSearchParams(location.search);
 const WEAPONS: Record<WeaponId, [name: string, mag: number]> = {
-  machete: ['Machete', 0], revolver: ['Revolver', 6], shotgun: ['Shotgun', 6], smg: ['SMG', 30],
+  machete: ['Machete', 0], revolver: ['Revolver', 6], shotgun: ['Shotgun', 6], smg: ['SMG', 30], rifle: ['Marksman rifle', 5],
 };
 const num = (key: string, fallback: number) => Number(params.get(key) ?? fallback);
 

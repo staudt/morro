@@ -1,4 +1,5 @@
 import { BLADE, CLAW, CROWD, ENEMIES, REACTION, SENSES } from '../data/enemies';
+import { FOES, HUMAN_GUNS, HUMANS, PROWL, SQUAD } from '../data/humans';
 import { HEALTH } from '../data/health';
 import { MOVEMENT } from '../data/movement';
 import { DROPS, PICKUPS } from '../data/pickups';
@@ -8,7 +9,8 @@ import { WEAPONS } from '../data/weapons';
 type Tree = Record<string, unknown>;
 const ROOTS = {
   movement: MOVEMENT, weapons: WEAPONS, health: HEALTH, enemies: ENEMIES, 'possessed attack': CLAW, 'sprinter attack': BLADE,
-  'enemy crowd': CROWD, 'enemy reactions': REACTION, 'enemy senses': SENSES, drops: DROPS, pickups: PICKUPS, turret: TURRET,
+  'enemy crowd': CROWD, 'enemy reactions': REACTION, 'enemy senses': SENSES,
+  'human guns': HUMAN_GUNS, humans: HUMANS, factions: FOES, scavenger: PROWL, militia: SQUAD, drops: DROPS, pickups: PICKUPS, turret: TURRET,
 } as unknown as Record<string, Tree>;
 
 /** F2 panel that edits the gameplay numbers live. Copy gives a list of the changes to paste into a message. */

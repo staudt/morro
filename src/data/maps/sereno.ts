@@ -5,11 +5,13 @@ import type { Block, MapDef, MapEntity, TexSet } from '../../world/mapFormat';
 import {
   box, crate, facades, find as searchable, light, panel, prefabs, stairs, tank, wallEW, wallNS, woodCrate, type Deco, type Dir, type Hole, type Tex,
 } from './kit';
-import { forest, forestBlocks, forestEntities, GAPS } from './mata';
+import { centroAir, centroBlocks, centroEntities, centroStation, WAYS } from './centro';
+import { forest, forestBlocks, forestEntities, forestStation, GAPS } from './mata';
 
 /**
- * Morro do Sereno: the first district, 72 x 84 m and a forest above it, climbing a hill from south to north. x east, y up, z south.
+ * Morro do Sereno: the first district, 72 x 84 m with a forest above it and downtown below it, climbing a hill from south to north. x east, y up, z south.
  *
+ *   downtown y -3  south of z 46, down through three gaps between the last houses. See centro.ts.
  *   level 0  y 0   z  30 to  46   the street
  *   level 1  y 3   z  14 to  30
  *   level 2  y 6   z  -2 to  14
@@ -38,7 +40,8 @@ for (let l = 0; l <= 4; l++) {
 }
 blocks.push(
   box(WEST, EAST, 0, 0.125, 30, 33.5, { all: 'favela_concrete', top: 'sidewalk' }),
-  box(WEST, EAST, 0, 0.125, 43.5, 46, { all: 'favela_concrete', top: 'sidewalk' }),
+  // Interrupted where the avenue goes down to the city.
+  ...[[WEST, WAYS[1][0]], [WAYS[1][1], EAST]].map(([a, b]) => box(a, b, 0, 0.125, 43.5, 46, { all: 'favela_concrete', top: 'sidewalk' })),
 );
 
 /** A low wall along a level's southern edge, except where something opens onto it. */
@@ -432,14 +435,14 @@ const row = (dir: Dir, line: number, start: number, y: number, widths: number[],
   widths.forEach((w, i) => {
     const n = i * 5 + seed, from = at;
     at += w;
-    if (gaps.some(([a]) => a === from)) return;
+    if (gaps.some(([a, b]) => from >= a && from < b)) return;
     blocks.push(...facades(dir, line, from, [{
       w, h: tall + ((n * 7) % 4) * 0.75, tex: colours[n % colours.length], out: i % 2 ? 0.25 : 0,
       deco: [[-w / 4 + 0.25, 0, 2.5, low[n % 4]], [w / 4 - 0.25, 3.5, 2, high[n % 6]], [-w / 4, 6.75, 2, high[(n + 2) % 6]]] as Deco[],
     }], 3, y));
   });
 };
-row('n', 46, WEST, 0, [6, 7, 5.5, 6.5, 6, 7, 5, 6, 6.5, 5.5, 5.5, 5.5], 9, 1);
+row('n', 46, WEST, 0, [6, 7, 5.5, 6.5, 6, 7, 5, 6, 6.5, 5.5, 5.5, 5.5], 9, 1, WAYS);
 row('s', -38, WEST, L4, [7, 6, 7, 5, 6, 7, 6.5, 5.5, 7, 7.5, 7.5], 9, 4, GAPS);
 // Their backs, as the forest sees them.
 for (const [x, up, size, pic] of [
@@ -455,7 +458,6 @@ for (let l = 0; l <= 4; l++) {
 const out = { blocksShots: false, surface: 'concrete' as const, note: 'edge of the map' };
 blocks.push(
   { ...box(WEST - 3, WEST, 0, 40, -41, 49, ''), ...out }, { ...box(EAST, EAST + 3, 0, 40, -41, 49, ''), ...out },
-  { ...box(WEST, EAST, 0, 40, 46, 49, ''), ...out },
 );
 
 // Who lives here now -----------------------------------------------------------------------------------------------------
@@ -465,39 +467,42 @@ foe('possessed', 10, 0, 34.5, 270);
 foe('possessed', 4, 0, 41, 90);
 foe('possessed', 15, 0, 34, 90);
 foe('possessed', -30, L1, 20.5, 180);
-foe('possessed', -20, L1, 26, 90);
-foe('possessed', -16, L1, 17, 0);
-foe('possessed', -31, L1 + 3, 18, 200);
-foe('possessed', 2, L1, 19, 180);
 foe('possessed', 12, L1, 21, 270);
-foe('possessed', 24, L1, 18, 180);
 foe('sprinter', 28, L1, 26, 90);
 foe('possessed', -25, L2, 5, 0);
-foe('possessed', -14, L2, 11, 90);
 foe('possessed', -10, L2, 1, 180);
 foe('sprinter', -9, L2 + 3, 3, 90);
 foe('possessed', 2, L2, 10, 90);
 foe('electrician', 23, L2, 3, 180);
 foe('possessed', 15, L2 + 3, 3, 180);
 foe('possessed', 32, L2, 3, 90);
-foe('possessed', 32, L2, 11, 90);
 foe('sprinter', -30, L3, -5, 270);
 foe('possessed', -30, L3, -10, 180);
 foe('possessed', -10, L3, -11, 180);
 foe('electrician', -0.5, L3, -6, 180);
 foe('possessed', 7, L3, -11, 90);
-foe('sprinter', 18, L3, -7, 90);
 foe('possessed', 30, L3, -13, 180);
-foe('possessed', 26, L3, -4, 90);
-foe('bruiser', -2, L4, -26, 180);
-foe('possessed', -8, L4, -33, 90);
-foe('possessed', 5, L4, -28, 180);
-foe('sprinter', -22, L4, -23, 180);
-foe('electrician', 13, L4, -31, 90);
-foe('possessed', 20, L4, -29, 180);
-foe('bruiser', 26, L4, -28, 180);
-foe('possessed', 26, L4 + 3, -33, 90);
-foe('electrician', 24, L4 + 3, -28, 0);
+foe('bruiser', -12, L3, -5, 90);
+foe('sprinter', -30, L4, -34, 180);
+// Gangs of three hold a lane, the court and the boss's house. The possessed are kept at a distance, or they'd be at each other all the time.
+foe('gangster', 19, L3, -6, 90);
+foe('gangster', 22.5, L3, -7, 180);
+foe('gangster', 25.5, L3, -5, 270);
+foe('gangster', -6, L4, -27.5, 180);
+foe('gangster', -1, L4, -33, 180);
+foe('gangster', 5, L4, -26.5, 90);
+foe('gangster', 20.5, L4, -28.5, 180);
+foe('gangster', 26, L4, -28.5, 180);
+foe('gangster', 25, L4 + 3, -28, 180);
+// The Militia comes up from the street and holds the first lane.
+foe('militia', -14, L1, 25.5, 270);
+foe('militia', -11.5, L1, 24.5, 270);
+foe('militia', -11.5, L1, 26.5, 270);
+// Alone in the alleys and houses below.
+foe('scavenger', -31, L1 + 3, 18, 200);
+foe('scavenger', 24, L1, 18, 180);
+foe('scavenger', -14, L2, 11, 90);
+foe('scavenger', 32, L2, 11, 90);
 
 supply('smg_ammo', -21, L1, 22);
 supply('shells', 14, L1, 16);
@@ -523,7 +528,9 @@ export const sereno: MapDef = {
   sun: { color: '#a9bbdc', intensity: 1.75, dir: [-0.55, -0.75, -0.35] },
   fog: { color: '#0c0f13', near: 14, far: 90 },
   prefabs,
+  airs: [centroAir],
   forest,
-  blocks: [...blocks, ...forestBlocks],
-  entities: [...entities, ...forestEntities],
+  cableway: { stations: [centroStation, forestStation] },
+  blocks: [...blocks, ...forestBlocks, ...centroBlocks],
+  entities: [...entities, ...forestEntities, ...centroEntities],
 };

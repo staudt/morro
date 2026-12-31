@@ -22,6 +22,8 @@ export interface Species {
   cover?: readonly (readonly [radius: number, height: number, thickness: number])[];
   /** What shades the ground: radius of the crown and its height above the foot. */
   crown?: readonly [radius: number, height: number];
+  /** Height of the highest leaves, for plants without a crown that are taller than a person. */
+  tall?: number;
 }
 
 /** Ferns count as taller than they are drawn: a crouching player's head pokes out, but nobody makes it out at night. */
@@ -33,11 +35,11 @@ export const SPECIES = {
   embauba: { layer: 'tree', shapes: ['embauba'], open: 1, deep: 0.1, wet: 0.5, scale: [0.8, 1.15], lean: 0.06, room: 0.8, solid: { post: [0.15, 9.5] }, crown: [2, 10.5] },
   palm: { layer: 'tree', shapes: ['palm'], open: 0.35, deep: 0.55, wet: 0.8, scale: [0.75, 1.15], lean: 0.05, room: 0.8, solid: { post: [0.12, 8.5] }, crown: [2, 9] },
 
-  treefern: { layer: 'shrub', shapes: ['treefern'], open: 0.25, deep: 0.5, wet: 1.6, scale: [0.7, 1.15], lean: 0.1, solid: { post: [0.15, 2.7] } },
-  bamboo: { layer: 'shrub', shapes: ['bamboo'], open: 0.3, deep: 0.08, wet: 0.5, scale: [0.8, 1.1], lean: 0, room: 1.8, solid: { post: [0.55, 4] }, cover: [[1, 4, 1.4]] },
-  banana: { layer: 'shrub', shapes: ['banana'], open: 0.35, deep: 0, wet: 0.7, scale: [0.8, 1.2], lean: 0.06, solid: { post: [0.15, 2] }, cover: [[1.1, 2.5, 0.45]] },
+  treefern: { layer: 'shrub', tall: 3.4, shapes: ['treefern'], open: 0.25, deep: 0.5, wet: 1.6, scale: [0.7, 1.15], lean: 0.1, solid: { post: [0.15, 2.7] } },
+  bamboo: { layer: 'shrub', tall: 9.3, shapes: ['bamboo'], open: 0.3, deep: 0.08, wet: 0.5, scale: [0.8, 1.1], lean: 0, room: 1.8, solid: { post: [0.55, 4] }, cover: [[1, 4, 1.4]] },
+  banana: { layer: 'shrub', tall: 3, shapes: ['banana'], open: 0.35, deep: 0, wet: 0.7, scale: [0.8, 1.2], lean: 0.06, solid: { post: [0.15, 2] }, cover: [[1.1, 2.5, 0.45]] },
   thicket: { layer: 'shrub', shapes: ['bush_a', 'bush_b'], open: 1, deep: 1.3, wet: 0.2, scale: [0.75, 1.2], lean: 0.04, room: 0.8, cover: [[1.05, 1.95, 1], [0.8, 1.2, 1]] },
-  sapling: { layer: 'shrub', shapes: ['sapling'], open: 0.5, deep: 1, wet: 0, scale: [0.7, 1.4], lean: 0.12, room: 0.7, cover: [[0.7, 2.6, 0.45]] },
+  sapling: { layer: 'shrub', tall: 3.4, shapes: ['sapling'], open: 0.5, deep: 1, wet: 0, scale: [0.7, 1.4], lean: 0.12, room: 0.7, cover: [[0.7, 2.6, 0.45]] },
   rock: { layer: 'shrub', shapes: ['rock_a'], open: 0.14, deep: 0.16, wet: 1, scale: [0.7, 1.5], lean: 0.08, solid: { post: [0.78, 0.85], stone: true } },
   log: { layer: 'shrub', shapes: ['log'], open: 0.08, deep: 0.2, wet: 0.1, scale: [0.8, 1.15], lean: 0, room: 2.2, solid: { lying: [5, 0.6, 0.6] } },
   stump: { layer: 'shrub', shapes: ['stump'], open: 0.1, deep: 0.08, wet: 0, scale: [0.8, 1.2], lean: 0.04, solid: { post: [0.38, 0.72] } },

@@ -1,9 +1,10 @@
 import type { Surface } from '../core/events';
 import type { Vec3 } from '../core/math';
 import { SKIES, TEXTURES } from '../data/textures';
+import { layCableway, withClearings, type Route } from './cableway';
 import type { ConvexSolid, Face } from './convex';
 import type { Block, MapDef, MapEntity, TexSet, V3 } from './mapFormat';
-import { plantForest, plantSolids, type Footprint, type Forest } from './scatter';
+import { plantForest, plantSolids, reach, type Footprint, type Forest } from './scatter';
 import { Ground } from './terrain';
 import { Undergrowth } from './undergrowth';
 
@@ -16,6 +17,8 @@ export interface CompiledMap {
   entities: MapEntity[];
   /** Drawn by the forest renderer. What can be hit of it is among the solids, without pictures. */
   forest?: Forest;
+  /** The line of its cable car. Stations and pylons are among the solids, the cabins aren't: they move. */
+  cableway?: Route;
   errors: string[];
 }
 
@@ -77,6 +80,7 @@ function solid(b: Block, faces: Face[], height: number): ConvexSolid {
   const s: ConvexSolid = { faces, surface: surfaceOf(b, height) };
   if (b.collide === false) s.collide = false;
   if (b.blocksShots === false) s.blocksShots = false;
+  if (b.ground) s.terrain = true;
   return s;
 }
 
@@ -183,7 +187,8 @@ function footprint(s: ConvexSolid): Footprint {
   return { x0: Math.min(...x), x1: Math.max(...x), z0: Math.min(...z), z1: Math.max(...z) };
 }
 
-export function compileMap(def: MapDef): CompiledMap {
+/** Needs only what stands in the map, so that parts of one can be compiled on their own. */
+export function compileMap(def: Pick<MapDef, 'blocks' | 'entities'> & Partial<MapDef>): CompiledMap {
   const solids: ConvexSolid[] = [];
   const errors: string[] = [];
   const positive = (...v: number[]) => v.every((n) => Number.isFinite(n) && n > 0);
@@ -258,19 +263,31 @@ export function compileMap(def: MapDef): CompiledMap {
     }
   };
 
-  const ground = def.forest && new Ground(def.forest);
+  const ground = def.forest && new Ground(def.cableway ? withClearings(def.forest, def.cableway) : def.forest);
   /** Height that things placed on the ground are lifted by. */
   const lift = (on: boolean | undefined, [x, , z]: V3) => (on && ground ? ground.height(x, z) : 0);
   def.blocks.forEach((b, i) => add(b, { x: 0, y: lift(b.onGround, b.at), z: 0, yaw: 0 }, `block ${i}`, []));
 
+  const entities = def.entities.map((e): MapEntity => ({ ...e, at: [e.at[0], e.at[1] + lift(e.onGround, e.at), e.at[2]] }));
+
+  // Goes over everything built so far, and before the forest, which leaves room for it.
+  const line = def.cableway && layCableway(def.cableway, solids, entities, ground, errors);
+  for (const p of line?.parts ?? []) p.blocks.forEach((b, i) => add(b, { x: p.at[0], y: p.at[1], z: p.at[2], yaw: p.yaw }, `cableway ${p.name} block ${i}`, []));
+
   let forest: Forest | undefined;
   if (ground) {
-    const plants = plantForest(ground, solids.filter((s) => s.collide !== false && s.blocksShots !== false).map(footprint).filter((f) => ground.touches(f)));
+    const built = solids.filter((s) => s.collide !== false && s.blocksShots !== false).map(footprint).filter((f) => ground.touches(f));
+    const plants = plantForest(ground, built, line?.route);
+    for (const p of plants.slice(0, def.forest!.placed?.length)) {
+      const { wide, tall } = reach(p.kind, p.scale);
+      if (line && p.pos.y + tall > line.route.headroom(p.pos.x, p.pos.z, wide)) errors.push(`cableway: runs through the ${p.kind} at ${p.pos.x}, ${p.pos.z}`);
+    }
     solids.push(...ground.solids(), ...plantSolids(plants));
     forest = { ground, plants, undergrowth: new Undergrowth(ground, plants) };
   }
 
-  if (!SKIES.includes(def.sky)) errors.push(`unknown sky '${def.sky}'`);
-  if (!def.entities.some((e) => e.type === 'player_start')) errors.push(`map '${def.name}': no player_start`);
-  return { solids, entities: def.entities.map((e) => ({ ...e, at: [e.at[0], e.at[1] + lift(e.onGround, e.at), e.at[2]] })), ...(forest && { forest }), errors };
+  // Parts have neither a name nor a sky.
+  if (def.sky !== undefined && !SKIES.includes(def.sky)) errors.push(`unknown sky '${def.sky}'`);
+  if (def.name !== undefined && !def.entities.some((e) => e.type === 'player_start')) errors.push(`map '${def.name}': no player_start`);
+  return { solids, entities: [...entities, ...(line?.lights ?? [])], ...(forest && { forest }), ...(line && { cableway: line.route }), errors };
 }

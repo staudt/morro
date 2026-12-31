@@ -12,11 +12,14 @@ export const ARENA = {
 };
 
 /** Keys that call them. `clear` removes everybody. */
-export const ARENA_KEYS: Record<string, { kind: EnemyKind; count: number }[] | 'clear'> = {
-  Digit5: [{ kind: 'possessed', count: 1 }],
+export const ARENA_KEYS: Record<string, { kind: EnemyKind; count: number; /** From one side rather than from all around. */ together?: boolean }[] | 'clear'> = {
   Digit6: [{ kind: 'sprinter', count: 1 }],
   Digit7: [{ kind: 'electrician', count: 1 }],
   Digit8: [{ kind: 'bruiser', count: 1 }],
   Digit9: [{ kind: 'possessed', count: 5 }, { kind: 'sprinter', count: 2 }, { kind: 'electrician', count: 1 }],
+  KeyH: [{ kind: 'gangster', count: 3 }],
+  KeyJ: [{ kind: 'scavenger', count: 1 }],
+  KeyL: [{ kind: 'militia', count: 4, together: true }],
+  KeyK: [{ kind: 'possessed', count: 1 }],
   Digit0: 'clear',
 };

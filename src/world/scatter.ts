@@ -1,6 +1,7 @@
 import { clamp, lerp, smooth, type Vec3 } from '../core/math';
 import { hash3, Rng } from '../core/rng';
 import { GROWTH, SPECIES, type Flora, type Layer, type Species } from '../data/flora';
+import type { Route } from './cableway';
 import type { ConvexSolid, Face } from './convex';
 import type { Ground } from './terrain';
 import type { Undergrowth } from './undergrowth';
@@ -41,6 +42,12 @@ const thick = (kind: Flora, scale: number) => {
   return s && 'post' in s ? s.post[0] * scale : 0;
 };
 
+/** How far a plant's leaves reach to the sides and up. */
+export function reach(kind: Flora, scale: number): { wide: number; tall: number } {
+  const { crown, tall = 1.5 } = species(kind);
+  return crown ? { wide: crown[0] * scale, tall: (crown[1] + crown[0]) * scale } : { wide: scale, tall: tall * scale };
+}
+
 /** Side of the squares neighbours are looked up by, metres. */
 const SQUARE = 4;
 
@@ -79,8 +86,8 @@ function patch(x: number, z: number, size: number, seed: number): number {
   return lerp(lerp(hash3(i, 1, j, seed), hash3(i + 1, 1, j, seed), fu), lerp(hash3(i, 1, j + 1, seed), hash3(i + 1, 1, j + 1, seed), fu), fv);
 }
 
-/** Plants the forest: the same one every time for the same map. */
-export function plantForest(ground: Ground, built: readonly Footprint[] = []): Plant[] {
+/** Plants the forest: the same one every time for the same map. `route`: a cable car that needs room. */
+export function plantForest(ground: Ground, built: readonly Footprint[] = [], route?: Route): Plant[] {
   const { def } = ground;
   const { x: [x0, x1], z: [z0, z1] } = def;
   const rng = new Rng(def.seed);
@@ -120,6 +127,10 @@ export function plantForest(ground: Ground, built: readonly Footprint[] = []): P
       if (offTrail < girth + (girth ? GROWTH.verge[layer] * 0.5 : 0)) continue;
       if (own.some(x, z, Math.max(room, wide * 2), (p, d) => d < Math.max(room, tight * (species(p.kind).room ?? 1)))) continue;
       if (built.some((b) => x > b.x0 - clear && x < b.x1 + clear && z > b.z0 - clear && z < b.z1 + clear)) continue;
+      if (route) {
+        const { wide: out, tall } = reach(kind, scale);
+        if (ground.height(x, z) + tall > route.headroom(x, z, out)) continue;
+      }
       // Nothing grows out of a trunk, and between two of them there is always a way through.
       const lying = !!s.solid && 'lying' in s.solid;
       if (all.some(x, z, 5, (p, d) => {

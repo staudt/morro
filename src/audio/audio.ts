@@ -52,7 +52,7 @@ const BEAT_HIGH = { level: 1, bpm: 130 };
 
 /** Reverb send per sound. Unlisted: a touch for positional sounds, none for the player's own. */
 const SEND: Partial<Record<SoundName, number>> = {
-  revolver_fire: 0.45, shotgun_fire: 0.5, smg_fire: 0.2, minigun_fire: 0.18, glass_break: 0.2,
+  revolver_fire: 0.45, shotgun_fire: 0.5, smg_fire: 0.2, rifle_fire: 0.6, minigun_fire: 0.18, glass_break: 0.2,
   target_hit: 0.25, plate_break: 0.12, electric_release: 0.2, electric_impact: 0.2,
 };
 const DEFAULT_SEND = 0.08;
@@ -61,13 +61,13 @@ const DEFAULT_SEND = 0.08;
 const DEFAULT_GAP = 0.025;
 const GAP: Partial<Record<SoundName, number>> = {
   footstep: 0.08, sprint_step: 0.08, step_earth: 0.08, rustle: 0.08, splash: 0.08, smg_fire: 0.04, minigun_fire: 0.03, impact_wall: 0.035, impact_flesh: 0.035,
-  hitmarker: 0.035, glass_break: 0.06, enemy_groan: 0.4, enemy_hurt: 0.08, ui_click: 0.04,
+  hitmarker: 0.035, glass_break: 0.06, enemy_groan: 0.4, enemy_hurt: 0.08, human_mutter: 0.6, human_hurt: 0.08, mask_breath: 0.6, ui_click: 0.04,
 };
 /** Most simultaneous copies of one sound. */
 const DEFAULT_COPIES = 6;
-const COPIES: Partial<Record<SoundName, number>> = { enemy_groan: 3, footstep: 8, sprint_step: 8, step_earth: 8, rustle: 8, splash: 6 };
+const COPIES: Partial<Record<SoundName, number>> = { enemy_groan: 3, human_mutter: 2, mask_breath: 2, footstep: 8, sprint_step: 8, step_earth: 8, rustle: 8, splash: 6 };
 
-const GUNS = new Set<SoundName>(['revolver_fire', 'shotgun_fire', 'smg_fire', 'minigun_fire']);
+const GUNS = new Set<SoundName>(['revolver_fire', 'shotgun_fire', 'smg_fire', 'rifle_fire', 'minigun_fire']);
 /** Feedback the player must not miss. */
 const VITAL = new Set<SoundName>(['hitmarker', 'headshot', 'kill', 'plate_hit', 'plate_break', 'player_hurt', 'player_death']);
 /** Never muffled by danger. */

@@ -35,6 +35,8 @@ export class AttackSlots {
 
   get count() { return this.busy.length; }
   get shooters() { return this.shooting.length; }
+  /** Room for one more to shoot at the player. */
+  get canShoot() { return this.shooting.length < CROWD.shooters; }
 
   /** No other blow lands around this time. */
   clearAt(time: number, me: Enemy): boolean {

@@ -123,7 +123,7 @@ export class Effects {
         break;
       case 'casing':
         // The revolver keeps its brass until reload, and the machete has none.
-        if (e.weapon === 'smg' || e.weapon === 'shotgun') {
+        if (e.weapon === 'smg' || e.weapon === 'shotgun' || e.weapon === 'rifle') {
           this.casings.spawn(e.weapon === 'shotgun', view.eject, view.right, view.up, view.forward);
         }
         break;
@@ -335,7 +335,7 @@ export class Effects {
   }
 
   private impact(e: Impact): void {
-    const { pos, normal, surface, kind } = e;
+    const { pos, normal, surface, kind, moving } = e;
     const floor = this.floorUnder(pos.x + normal.x * 0.1, pos.y + normal.y * 0.1, pos.z + normal.z * 0.1);
     const colour = DUST[surface];
     const mark = MARK[surface];
@@ -351,7 +351,9 @@ export class Effects {
       this.flashes.at(surface === 'metal' ? 'metal' : 'impact', pos, normal, 0.25);
       if (surface === 'concrete' || surface === 'brick' || surface === 'tile') this.sparks(pos, normal, this.n(FX.impact.sparks * k), 0.8, floor);
     }
-    if (kind === 'blade') {
+    if (moving) {
+      // Leaves no mark.
+    } else if (kind === 'blade') {
       // A slash: mostly diagonal, either way.
       const roll = rnd(0.35, 0.8) * (Math.random() < 0.5 ? 1 : -1);
       this.decals.add(at, normal, D.scratch, rnd(0.45, 0.6), 0.13, roll, mark[0], mark[1], mark[2]);

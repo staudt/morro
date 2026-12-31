@@ -3,8 +3,13 @@
  * Senses, crowd and body are shared by every kind; ENEMIES holds what makes each one different.
  */
 
-export const ENEMY_KINDS = ['possessed', 'sprinter', 'electrician', 'bruiser'] as const;
+import type { SoundName } from './sounds';
+
+export const ENEMY_KINDS = ['possessed', 'sprinter', 'electrician', 'bruiser', 'scavenger', 'gangster', 'militia'] as const;
 export type EnemyKind = (typeof ENEMY_KINDS)[number];
+export type HumanKind = 'scavenger' | 'gangster' | 'militia';
+/** Members of different factions fight on sight. What each one does about it is in FOES, in humans.ts. */
+export type Faction = 'possessed' | HumanKind;
 
 const DEG = Math.PI / 180;
 
@@ -30,6 +35,15 @@ const SHARED_CLIPS = {
   DeathFront: { seconds: 0.9 },
   DeathHead: { seconds: 0.6 },
   Alert: { seconds: 0.6 },
+} satisfies Record<string, EnemyClip>;
+
+/** Every human. They hold a long gun in these. */
+const HUMAN_CLIPS = {
+  ...SHARED_CLIPS,
+  Alert: { seconds: 0.8 },
+  Idle: { seconds: 3, loop: true },
+  Run: { seconds: 0.6, loop: true, pace: 4.056 },
+  Aim: { seconds: 2, loop: true },
 } satisfies Record<string, EnemyClip>;
 
 /** Must match the .glb files: the sim times hits by these numbers. */
@@ -76,6 +90,40 @@ export const ENEMY_CLIPS: Record<EnemyKind, Record<string, EnemyClip>> = {
     DeathHead: { seconds: 0.9 },
     Alert: { seconds: 0.9 },
   },
+  scavenger: {
+    ...HUMAN_CLIPS,
+    Walk: { seconds: 1, loop: true, pace: 1 },
+    Hide: { seconds: 4, loop: true },
+    Sneak: { seconds: 1.133, loop: true, pace: 0.689 },
+    Loot: { seconds: 4, loop: true },
+    FireBolt: { seconds: 1 },
+  },
+  gangster: {
+    ...HUMAN_CLIPS,
+    Walk: { seconds: 0.933, loop: true, pace: 1.25 },
+    // The ones starting with Pistol are for the revolver.
+    PistolIdle: { seconds: 3, loop: true },
+    PistolWalk: { seconds: 0.933, loop: true, pace: 1.25 },
+    PistolRun: { seconds: 0.6, loop: true, pace: 4.056 },
+    PistolAim: { seconds: 2, loop: true },
+    FireAuto: { seconds: 0.6, loop: true },
+    FirePump: { seconds: 0.867 },
+    PistolFire: { seconds: 0.433 },
+  },
+  militia: {
+    ...HUMAN_CLIPS,
+    Alert: { seconds: 0.967 },
+    Walk: { seconds: 0.933, loop: true, pace: 1.214 },
+    Hide: { seconds: 4, loop: true },
+    FireAuto: { seconds: 0.6, loop: true },
+    FireSemi: { seconds: 0.4 },
+    PistolIdle: { seconds: 3, loop: true },
+    PistolWalk: { seconds: 0.933, loop: true, pace: 1.214 },
+    PistolRun: { seconds: 0.6, loop: true, pace: 4.056 },
+    PistolAim: { seconds: 2, loop: true },
+    PistolHide: { seconds: 4, loop: true },
+    PistolFire: { seconds: 0.433 },
+  },
 };
 
 /** Seconds to blend into a reaction or attack, and between loops such as standing and running. */
@@ -88,7 +136,13 @@ export const SIZES = {
 };
 export type BodySize = keyof typeof SIZES;
 
+/** What it sounds like. */
+export type Voice = Record<'groan' | 'alert' | 'hurt' | 'death', SoundName>;
+const DEAD_VOICE: Voice = { groan: 'enemy_groan', alert: 'enemy_alert', hurt: 'enemy_hurt', death: 'enemy_death' };
+
 export interface EnemyDef {
+  faction: Faction;
+  voice: Voice;
   size: BodySize;
   /** Thickness of the hitboxes, compared to the Possessed. */
   girth: number;
@@ -109,6 +163,8 @@ export interface EnemyDef {
   knock: number;
   /** Damage taken in quick succession that makes it flinch. Legs always stagger. */
   flinchAt: number;
+  /** Share of the slowdown from being hit that it feels. All of it unless given. */
+  slowed?: number;
   /** Leg damage that trips it. */
   tripAt: number;
   /** Share of a weapon's knockdown chance that works on it. */
@@ -140,18 +196,21 @@ export interface EnemyDef {
 
 export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   possessed: {
+    faction: 'possessed', voice: DEAD_VOICE,
     size: 'man', girth: 1, topple: 1, kneels: false,
     hp: 60, speed: [3, 4.4], searchSpeed: 0.55, wanderSpeed: 0.8, turn: 7, accel: 6,
     damage: 12, push: 2.5, knock: 1, flinchAt: 24, tripAt: 38, hearing: 1, pitch: 1, groan: [3, 8],
     stepCue: 11, stride: 1, direct: 8, climb: 3, ring: 1.7, yields: 1.2, bars: 2.6,
   },
   sprinter: {
+    faction: 'possessed', voice: DEAD_VOICE,
     size: 'man', girth: 1, topple: 1, kneels: false,
     hp: 120, speed: [7.6, 8.3], searchSpeed: 0.5, wanderSpeed: 2.6, turn: 10, accel: 7,
     damage: 14, push: 3, knock: 1.15, flinchAt: 20, tripAt: 38, hearing: 1.25, pitch: 1.25, groan: [4, 9],
     stepCue: 14, stride: 1.4, direct: 14, climb: 4.5, ring: 4.5, yields: 1, bars: 0,
   },
   electrician: {
+    faction: 'possessed', voice: DEAD_VOICE,
     size: 'man', girth: 1.05, topple: 1, kneels: false,
     hp: 105, speed: [3.7, 4.2], searchSpeed: 0.55, wanderSpeed: 0.75, turn: 7, accel: 7,
     damage: 14, push: 1.5, knock: 0.9, flinchAt: 26, tripAt: 38, hearing: 1.1, pitch: 0.9, groan: [5, 10],
@@ -159,10 +218,35 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
   // Damage and push are the kick's.
   bruiser: {
+    faction: 'possessed', voice: DEAD_VOICE,
     size: 'giant', girth: 1.45, topple: 0.5, kneels: true,
     hp: 260, speed: [2.6, 2.9], searchSpeed: 0.6, wanderSpeed: 0.8, turn: 5, accel: 5,
     damage: 15, push: 11, knock: 0.25, flinchAt: 70, tripAt: 56, hearing: 0.9, pitch: 0.68, groan: [5, 11],
     stepCue: 18, stride: 0.95, direct: 12, climb: 0, ring: 6, yields: 0.3, bars: 0, gun: 1.05,
+  },
+  // The humans' damage and push are in HUMAN_GUNS, in humans.ts.
+  scavenger: {
+    faction: 'scavenger', voice: { groan: 'mask_breath', alert: 'mask_breath', hurt: 'human_hurt', death: 'human_death' },
+    // Hard to stop, so that he gets away: faster than the player walks, slower than they sprint.
+    size: 'man', girth: 1.1, topple: 0.35, kneels: false,
+    hp: 200, speed: [7.2, 7.6], searchSpeed: 0.35, wanderSpeed: 1.5, turn: 9, accel: 8,
+    damage: 0, push: 0, knock: 0.6, flinchAt: 60, slowed: 0.35, tripAt: 90, hearing: 1.3, pitch: 0.88, groan: [4, 8],
+    stepCue: 9, stride: 1.3, direct: 10, climb: 3, ring: 4, yields: 1.2, bars: 0, gun: 1.35,
+  },
+  gangster: {
+    faction: 'gangster', voice: { groan: 'human_mutter', alert: 'human_alert', hurt: 'human_hurt', death: 'human_death' },
+    size: 'man', girth: 1.05, topple: 1, kneels: false,
+    hp: 90, speed: [4.3, 5], searchSpeed: 0.6, wanderSpeed: 1.2, turn: 8, accel: 7,
+    damage: 0, push: 0, knock: 1, flinchAt: 28, tripAt: 38, hearing: 1, pitch: 1, groan: [5, 14],
+    stepCue: 13, stride: 1.3, direct: 12, climb: 3, ring: 4, yields: 1.2, bars: 0, gun: 1.35,
+  },
+  // Plates and training: takes more than a Gangster, and is harder to stagger or throw over.
+  militia: {
+    faction: 'militia', voice: { groan: 'human_mutter', alert: 'human_alert', hurt: 'human_hurt', death: 'human_death' },
+    size: 'man', girth: 1.1, topple: 0.6, kneels: false,
+    hp: 140, speed: [4.9, 5.3], searchSpeed: 0.5, wanderSpeed: 1.2, turn: 9, accel: 8,
+    damage: 0, push: 0, knock: 0.75, flinchAt: 45, slowed: 0.7, tripAt: 60, hearing: 1.15, pitch: 0.85, groan: [9, 20],
+    stepCue: 15, stride: 1.3, direct: 12, climb: 3, ring: 6, yields: 1, bars: 0, gun: 1.35,
   },
 };
 

@@ -212,6 +212,23 @@ const SPECS: Record<SoundName, Spec> = {
       k.clack(0.031 + v * 0.001, 3300 + v * 110, 0.14, 0.003),
     ], 1.9),
   },
+  // Sharper than the shotgun and longer than the revolver: a supersonic crack, then a roll over the hill.
+  rifle_fire: {
+    level: 0.98,
+    variants: 4,
+    make: (k, v) => k.mix(1.25, [
+      k.noise(0, 'hp', 2100 + v * 170, 0.7, 0.005, 1.7),
+      k.noise(0, 'lp', drop(7200 - v * 250, 520, 0.02), 0.8, 0.045, 1.8),
+      k.noise(0.001, 'bp', 1500 + v * 90, 0.7, 0.05, 1.6),
+      k.tone(0, drop(175 + v * 6, 56, 0.03), 0.12, 0.95),
+      k.harmonics(k.tone(0, drop(175 + v * 6, 56, 0.03), 0.09, 1), 5, 0.6),
+      k.noise(0, 'bp', 4300 + v * 260, 0.7, 0.007, 1.9),
+      k.noise(0.004, 'bp', 820 + v * 50, 0.6, 0.06, 1.1),
+      k.noise(0.012, 'lp', drop(2100, 210, 0.2), 0.5, 0.11, 0.7, 0.014),
+      k.noise(0.13, 'lp', 900, 0.6, 0.12, 0.14, 0.05),
+      k.clack(0.001, 3300, 0.4, 0.003),
+    ], 2),
+  },
   minigun_fire: {
     level: 0.87,
     variants: 4,
@@ -293,6 +310,46 @@ const SPECS: Record<SoundName, Spec> = {
       k.clack(0, 2300, 0.8, 0.008), k.noise(0.012, 'bp', 3200, 1.5, 0.016, 0.4, 0.006),
       k.clack(0.095, 1700, 1, 0.012), k.tone(0.095, 3150, 0.02, 0.1),
     ], 1.5),
+  },
+  // Handle up, the bolt runs back, stops.
+  rifle_open: {
+    level: 0.46,
+    make: (k) => k.mix(0.3, [
+      k.clack(0, 2500, 0.9, 0.006), k.tone(0, 640, 0.012, 0.3),
+      k.noise(0.05, 'bp', drop(1700, 2900, 0.06), 1.6, 0.045, 0.5, 0.03),
+      k.clack(0.165, 1500, 1, 0.011), k.tone(0.165, drop(280, 150, 0.012), 0.02, 0.55),
+    ], 1.5),
+  },
+  // It runs forward over the next round, locks, handle down.
+  rifle_close: {
+    level: 0.5,
+    make: (k) => k.mix(0.36, [
+      k.noise(0, 'bp', drop(2800, 1500, 0.05), 1.6, 0.045, 0.5, 0.025), k.clack(0.045, 3300, 0.35, 0.004),
+      k.clack(0.11, 1750, 1, 0.012), k.tone(0.11, drop(300, 140, 0.012), 0.022, 0.7),
+      k.clack(0.2, 2300, 0.9, 0.007), k.tone(0.2, 2950, 0.014, 0.1),
+    ], 1.5),
+  },
+  rifle_clip: {
+    level: 0.36,
+    make: (k) => k.mix(0.14, [
+      k.clack(0, 3100, 0.9, 0.005), k.noise(0.008, 'bp', 2300, 2, 0.012, 0.4, 0.004), k.tone(0.002, 3700, 0.018, 0.14), k.clack(0.036, 2100, 0.6, 0.006),
+    ]),
+  },
+  // Five rounds slide off the clip, one tick after the other.
+  rifle_press: {
+    level: 0.42,
+    make: (k) => k.mix(0.34, [
+      k.noise(0, 'bp', 1500, 1.4, 0.08, 0.35, 0.03),
+      ...[0.02, 0.06, 0.1, 0.14, 0.18].flatMap((at, i) => [k.clack(at, 2500 + i * 130, 0.5 + i * 0.05, 0.005), k.tone(at, 3300 + i * 90, 0.01, 0.06)]),
+      k.clack(0.2, 1450, 1, 0.01), k.tone(0.2, 240, 0.018, 0.45),
+    ], 1.4),
+  },
+  rifle_round: {
+    level: 0.36,
+    variants: 3,
+    make: (k, v) => k.mix(0.14, [
+      k.noise(0, 'bp', 1900, 1.8, 0.016, 0.45, 0.006), k.clack(0.038, 2350 + v * 130, 1, 0.008), k.tone(0.038, 3150 + v * 110, 0.014, 0.12), k.tone(0.038, 210, 0.014, 0.3),
+    ], 1.4),
   },
   weapon_switch: {
     level: 0.28,
@@ -631,6 +688,31 @@ const SPECS: Record<SoundName, Spec> = {
     },
   },
 
+  // The cable car: two strokes on a bell, wheels humming on the rope, and their clatter across a pylon.
+  cable_bell: {
+    level: 0.42,
+    make: (k) => k.mix(2.4, [0, 0.42].flatMap((at) => [
+      k.clack(at, 4200, 0.3, 0.003),
+      k.tone(at, 1180, 0.28, 0.6), k.tone(at, 1187, 0.24, 0.4), k.tone(at, 2790, 0.12, 0.3), k.tone(at, 4630, 0.05, 0.18), k.tone(at, 588, 0.2, 0.25),
+    ])),
+  },
+  cable_run: {
+    level: 0.16,
+    variants: 3,
+    make: (k, v) => {
+      // Longer than the pause between two, fading in and out, so they run into one another.
+      const LONG = 2, rope = k.filtered('bp', 310 + v * 25, 1.6), air = k.filtered('lp', 240, 0.7), motor = k.tone(0, 94 + v, 1e3, 0.12, 0.01, true), sheave = k.tone(0, 188 + v * 3, 1e3, 0.1);
+      return k.mix(LONG, [(t) => (rope(t) * (0.9 + 0.35 * Math.sin(TAU * 7 * t)) + air(t) * 1.3 + motor(t) + sheave(t)) * Math.sin((Math.PI * t) / LONG) ** 2]);
+    },
+  },
+  cable_wheels: {
+    level: 0.4,
+    variants: 2,
+    make: (k, v) => k.mix(1, [0, 0.09, 0.21, 0.3].flatMap((at, i) => [
+      k.clack(at, 1500 + v * 180 - i * 90, 0.5, 0.012), k.tone(at, drop(130, 68, 0.03), 0.06, 0.7), k.noise(at, 'bp', 620 + v * 40, 1.5, 0.05, 0.5), k.tone(at, 415 + v * 22, 0.09, 0.14),
+    ]), 1.3),
+  },
+
   // --- Enemies (death-grid's zombie voices). ---
   enemy_groan: {
     level: 0.32,
@@ -678,6 +760,52 @@ const SPECS: Record<SoundName, Spec> = {
         },
         // The body hitting the ground.
         k.tone(0.55, drop(130, 55, 0.02), 0.06, 0.6), k.noise(0.55, 'lp', 500, 0.7, 0.05, 0.8, 0.003),
+      ]);
+    },
+  },
+
+  // --- Humans: clearer voices than the dead, without words. ---
+  human_mutter: {
+    level: 0.24,
+    variants: 3,
+    make: (k, v) => {
+      const beats = [[0.02, 0.2, 0.42], [0.02, 0.26, 0.38, 0.6], [0.02, 0.3]][v % 3];
+      return voice(k, 0.85, (t) => 118 + v * 9 + 14 * Math.sin(TAU * 2.3 * t) - 22 * t, [540 + v * 70, 1250, 2450],
+        (t) => beats.reduce((sum, b) => sum + smooth((t - b) / 0.04) * smooth((b + 0.17 - t) / 0.07), 0) * smooth((0.85 - t) / 0.05), 0.05);
+    },
+  },
+  human_alert: {
+    level: 0.5,
+    variants: 3,
+    // Two syllables, the second higher: calling the others over.
+    make: (k, v) => voice(k, 0.62, (t) => (t < 0.2 ? 175 + v * 14 : 245 + v * 18) - 70 * smooth((t - 0.38) / 0.2), [640 + v * 60, 1300, 2600],
+      (t) => (0.75 * smooth(t / 0.015) * smooth((0.17 - t) / 0.04) + smooth((t - 0.2) / 0.02) * smooth((0.6 - t) / 0.18)), 0.12),
+  },
+  human_hurt: {
+    level: 0.45,
+    variants: 3,
+    make: (k, v) => voice(k, 0.32, drop(215 + v * 22, 130 + v * 8, 0.09), [700 + v * 40, 1200, 2500],
+      (t) => smooth(t / 0.012) * Math.exp(-t / 0.08) * smooth((0.32 - t) / 0.05), 0.05),
+  },
+  human_death: {
+    level: 0.48,
+    variants: 2,
+    make: (k, v) => {
+      const cry = voice(k, 1, drop(225 - v * 25, 85, 0.35), [660, 1150, 2400], (t) => smooth(t / 0.02) * Math.exp(-t / 0.22) * smooth((1 - t) / 0.1), 0.12);
+      // The body hitting the ground.
+      const thud = k.mix(1, [k.tone(0.55, drop(130, 55, 0.02), 0.06, 0.6), k.noise(0.55, 'lp', 500, 0.7, 0.05, 0.8, 0.003)]);
+      return cry.map((s, i) => s + thud[i] * 0.6);
+    },
+  },
+  // In and out through the filters of a gas mask. The only thing that gives a hidden Scavenger away.
+  mask_breath: {
+    level: 0.22,
+    variants: 2,
+    make: (k, v) => {
+      const inward = k.filtered('bp', (t) => 900 + v * 120 + 700 * t, 2.2), out = k.filtered('bp', (t) => 620 + v * 80 - 160 * t, 1.6);
+      return k.mix(1.7, [
+        (t) => inward(t) * smooth(t / 0.15) * smooth((0.62 - t) / 0.12), k.clack(0.68, 1500, 0.16, 0.004),
+        (t) => out(t) * 1.3 * smooth((t - 0.74) / 0.12) * smooth((1.6 - t) / 0.6),
       ]);
     },
   },

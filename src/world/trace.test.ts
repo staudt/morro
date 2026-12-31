@@ -102,3 +102,24 @@ test('sweeps agree with brute-force sampling in a random world', () => {
   }
   expect(hits).toBeGreaterThan(100);
 });
+
+test('something that moves is met where it is now, and the fixed world still counts', () => {
+  const w = new CollisionWorld([boxSolid(v3(10, 0, -5), v3(11, 4, 5))]), pos = v3(4, 0, 0);
+  w.movers.push({ shape: new CollisionWorld([boxSolid(v3(-1, 0, -1), v3(1, 2, 1), 'x', 'metal')]), pos });
+  const a = v3(0, 1, 0), b = v3(20, 1, 0);
+  let h = w.sweep(a, b, HALF, newHit());
+  expect(h).toMatchObject({ hit: true, mover: 0, solid: -1, surface: 'metal', normal: { x: -1 } });
+  expect(h.end.x).toBeCloseTo(3 - HALF.x, 2);
+  expect(w.clear(a, v3(9, 1, 0))).toBe(false);
+  expect(w.overlaps(v3(4, 1, 0), HALF)).toBe(true);
+  const stuck = v3(4.8, 1, 0);
+  expect(w.unstick(stuck, HALF)).toBe(true);
+  expect(stuck.x).toBeGreaterThanOrEqual(5 + HALF.x);
+
+  pos.z = 8;
+  h = w.ray(a, b, newHit());
+  expect(h).toMatchObject({ hit: true, mover: -1, solid: 0 });
+  expect(h.end.x).toBeCloseTo(10, 2);
+  expect(w.clear(a, v3(9, 1, 0))).toBe(true);
+  expect(w.overlaps(v3(4, 1, 0), HALF)).toBe(false);
+});
