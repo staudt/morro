@@ -272,4 +272,5 @@ def fronts():
     save("centro_vault", weather(im, .2, .1))
 
 
-for paint in (office, curtain, sobrado, wave, rubble, rust, tags, shop, signs, fronts, cableway): paint()
+if __name__ == "__main__":
+    for paint in (office, curtain, sobrado, wave, rubble, rust, tags, shop, signs, fronts, cableway): paint()

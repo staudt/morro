@@ -46,6 +46,33 @@ Together 340, the number in `src/data/budgets.ts`. Until the Legion exists, poss
 - **The Legion's ground:** the city blocks behind the seafront, with a camp in the mall.
 - **The cable car** gets a stop at the summit, about 340 m in all.
 
+## Materials ready for the build
+
+The new tiles in `public/textures` are 128 × 128 px. These are suggested repeat widths in metres.
+Build stalls, shop interiors, seats and vehicles in 3D. Keep the roofs and awnings on sloped or folded geometry.
+
+| Area | Surfaces and placement |
+|---|---|
+| Hill | `favela_stone` on retaining walls (3 m), `favela_clay` on exposed cuts (2 m), `favela_roof` on pitched roofs (2 m, channels downhill). Keep the existing brick, render and tin. |
+| Ring road and cordon | `road_double` and `road_edge` each cover a 2 m strip centred on the marking. Fill between strips with `aero_runway`, which shares their asphalt. Use `plywood` on barricades (2 m). |
+| Forest | Reuse the existing `mata_*` ground and `flora_*` set. Blend into the exposed clay at the north cut. |
+| Town market street | `feira_red` and `feira_green` on canvas canopies (2 m). Use existing boards and metal for counters and frames. |
+| Town roads | `centro_dirt` on packed earth, `centro_gravel` on shoulders and yards, `centro_setts` on old stone streets (2 m). Use `centro_asphalt` and `centro_rain` for dry and wet stretches without repeating drains (2 m). |
+| Town sidewalks and walls | `centro_walk` at 1.5 m gives 75 cm slabs. Use `centro_render` for bare cement, `centro_limewash` for faded house walls and `centro_shuttering` for board-formed concrete under the viaduct (2 m). |
+| City, mall and beach | `cidade_azulejo` on walls (1.5 m), `cidade_pavers` outside (2 m), `shopping_inlay` inside (3 m), `praia_sand` on shore (2 m). Reserve `praia_sea` for distant water (4 m). There is no water impact type yet. |
+| High-rises | `cidade_precast` on structural walls (3 m), `cidade_stone` on travertine cladding (2 m), `cidade_pastilha` on tiled towers (1 m). Use opaque `cidade_spandrel` between floors (2 m). Leave actual window openings in the geometry. |
+| Construction | `cidade_hollow` on unfinished clay block walls (1.6 m), `cidade_steel` along primed steel beams (1 m), `cidade_plate` on metal stairs and walkways (0.5 m). |
+| Sidewalks | `cidade_calcada` for Portuguese stone paving (2 m), `cidade_hex` for concrete pavers (1.6 m). Run `cidade_guide` ribs along paths and put `cidade_warning` dots at crossings (0.4 m each). |
+| Interiors | `cidade_marble` in lobbies (1.6 m), `cidade_walnut` on walls (1 m), `cidade_parquet` in apartments (1.2 m), `cidade_carpet` on office floors (2 m) and `cidade_acoustic` on suspended ceilings (2.4 m). |
+| Tide line | `praia_wet` on damp sand (2 m), `praia_shallows` and `praia_surf` on scenic water (3 m). Wrap boulders in `praia_granite` above and `praia_algae` below (2 m). |
+| Pier and shelters | `praia_deck` on boardwalks (1.5 m), `praia_timber` along posts (1 m), `praia_rust` on steelwork (1 m). Run `praia_sheet` ribs, `praia_canvas` stripes and `praia_thatch` fronds down roof slopes (2 m). |
+| Airport | `aero_runway` and yellow `aero_taxi` at 2 m. Use parallel 2 m strips of `aero_threshold` at runway ends. Use `aero_apron` for concrete slabs (4 m) and `aero_panel` for metal cladding (3 m). |
+| Container yard | `porto_blue`, `porto_red` and `porto_gold` on container sides (2.5 m, ribs vertical). Fit `porto_doors` once across the end of a blue container. |
+| Stadium | `estadio_turf` on the pitch and `estadio_track` on the running surface (2 m). Place field lines separately. |
+
+For road bends, run the texture's vertical axis along the road and keep the horizontal coordinates continuous across the strip.
+`python art/build_surfaces.py` generates missing geometric materials using the downtown palette and dithering. The other PNGs are original artwork.
+
 ## Raids on it
 
 - Three or four of the eight ways out are open, never the one nearest to the start: jeep (331, 19), metro (254, 420), delivery truck behind the mall (7, 253), cargo plane
