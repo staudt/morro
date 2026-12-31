@@ -351,7 +351,7 @@ export function hideFar(map: Group, eye: Vector3, sight: number) {
 
 /** The slow part, which needs neither pictures nor a browser. */
 export function shapeMap(solids: readonly ConvexSolid[], opts: MapMeshOptions = {}): MapShape {
-  const { chunkSize = 24, minChunkTriangles = 2000, fullChunk = 260 } = opts;
+  const { chunkSize = 24, minChunkTriangles = 2000, fullChunk = 420 } = opts;
   const inFrontOf = occluder(solids);
   /** By direction, then by place to the centimetre. */
   const aoCache = new Map<string, Map<number, number>>();

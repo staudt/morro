@@ -1,12 +1,12 @@
 import type { Block, MapDef, MapEntity, PalmDef, SeaDef, TexSet } from '../../world/mapFormat';
 import { cityKit, type Range, type Rect } from './city';
 import { box, crate, flight as stairway, light, stairs, wallEW, wallNS, woodCrate, type Tex } from './kit';
+import { east, EAST_STREETS, HARBOUR } from './praiaEast';
 import { west, WEST_STREETS } from './praiaWest';
 
 /**
- * Praia: the beach along the southern edge of the city, after Copacabana. x east, y up, z south. The finished one runs from x -280 to
- * 220. The east is still missing: that headland moves outwards. This file has the middle and what all of it shares, praiaWest.ts the
- * west. The city's blocks line up with those of the old map's downtown, which joins it in the north later.
+ * Praia: the beach along the southern edge of the city, after Copacabana. x east, y up, z south. It runs from x -280 to
+ * 220, the map's whole width. This file has the middle and what all of it shares, praiaWest.ts and praiaEast.ts the rest. The city's blocks line up with those of the old map's downtown, which joins it in the north later.
  *
  *   z 120  barricades across the side streets
  *   z 144  the city's front: apartments, a hotel, a bar and a market to go into
@@ -16,20 +16,22 @@ import { west, WEST_STREETS } from './praiaWest';
  *   z 198  waterline, y -5
  *   z 207  deep enough: nobody gets any farther, except along the pier
  */
-const WEST = -280, EAST = 90;
+const WEST = -280, EAST = 220;
 const G = -3;
 const NORTH = 120, FRONT = 144, KERB = 148, PROMENADE = 162, STRAND = 170, SLOPE = 186, DEEP = 207.5, END = 208;
 /** The level sand, and how far it falls until END. */
 const SAND = G - 0.875, FALL = 2.0625;
+/** Where the sand ends and the harbour begins. */
+const SANDS = HARBOUR.x[0];
 /** Everything solid reaches down to here, so that nobody sees under it. */
 const BASE = -8;
 /** Side streets, west to east. The middle one is the avenue that comes down from the hill. */
-const STREETS: Range[] = [...WEST_STREETS, [-58, -50], [-8, 10], [50, 58]];
+const STREETS: Range[] = [...WEST_STREETS, [-58, -50], [-8, 10], [50, 58], ...EAST_STREETS];
 
 const city = cityKit(G);
 const { S, blocks, entities, put, foe, supply, find, shell, flight, well, bulb, heap } = city;
 
-export const sea: SeaDef = { y: -5, shore: SLOPE + (SAND + 5) * ((END - SLOPE) / FALL), slope: FALL / (END - SLOPE), x: [-590, 400], z: 620 };
+export const sea: SeaDef = { y: -5, shore: SLOPE + (SAND + 5) * ((END - SLOPE) / FALL), slope: FALL / (END - SLOPE), x: [-590, 530], z: 620, sand: [WEST, HARBOUR.x[0]] };
 /** Height of the sand at z. */
 const sand = (z: number) => SAND - Math.max(0, z - SLOPE) * sea.slope;
 /** For things on the slope: a little into the sand, on the quarter grid. */
@@ -50,10 +52,10 @@ STREETS.forEach(([a, b]) => slab(a, b, NORTH, KERB, G, 'aero_runway'));
   for (let i = 0; i < cuts.length; i += 2) slab(cuts[i], cuts[i + 1], NORTH, KERB, S, 'cidade_pavers');
 }
 slab(WEST, EAST, PROMENADE, STRAND, S, 'centro_wave', { texScale: 4 });
-slab(WEST, EAST, STRAND, SLOPE, SAND, 'praia_sand');
+slab(WEST, SANDS, STRAND, SLOPE, SAND, 'praia_sand');
 put(
-  { ...box(WEST, EAST, BASE, SAND - FALL, SLOPE, END, 'praia_sand', { ground: true }) },
-  { shape: 'ramp', at: [(WEST + EAST) / 2, SAND - FALL, (SLOPE + END) / 2], size: [EAST - WEST, FALL, END - SLOPE], tex: 'praia_sand', ground: true },
+  { ...box(WEST, SANDS, BASE, SAND - FALL, SLOPE, END, 'praia_sand', { ground: true }) },
+  { shape: 'ramp', at: [(WEST + SANDS) / 2, SAND - FALL, (SLOPE + END) / 2], size: [SANDS - WEST, FALL, END - SLOPE], tex: 'praia_sand', ground: true },
 );
 /** Zebra crossings, where the side streets meet the avenue. */
 for (const [a, b] of STREETS) {
@@ -62,7 +64,7 @@ for (const [a, b] of STREETS) {
 }
 
 /** Steps from the promenade down to the sand. */
-const STEPS = [-242, -202, -187, -146, -118, -94, -62, -36, -4, 24, 56, 80];
+const STEPS = [-242, -202, -187, -146, -118, -94, -62, -36, -4, 24, 56, 80, 107];
 for (const x of STEPS) put(stairs('n', x, STRAND + 0.5, 4, S - SAND, { all: 'centro_shuttering', top: 'centro_render', pz: 'favela_riser' }, SAND));
 
 /** A wide, low mound of sand. */
@@ -106,7 +108,7 @@ flats(-36, -22, 8, 'cidade_azulejo');
 flats(10, 18, 10, 'favela_coral');
 flats(42, 50, 12, 'centro_render');
 flats(58, 72, 9, 'centro_limewash', undefined, 'feira_green');
-flats(72, EAST, 11, 'favela_cream', undefined, 'feira_red');
+flats(72, 90, 11, 'favela_cream', undefined, 'feira_red');
 
 // The market: one room of empty shelves below ten storeys.
 {
@@ -311,13 +313,13 @@ function boat(x: number, z: number, yaw: number, tex: string, long = 5.5, y = se
 }
 for (const [x, z, yaw, tex, long] of [[-90, 185, 75, 'porto_blue', 6], [-85, 187.5, 82, 'porto_red', 5.5], [-60, 178, 15, 'porto_gold', 5.5], [-16, 184, 100, 'porto_blue', 6.5], [4, 176, -20, 'porto_red', 5.5], [22, 189, 70, 'porto_gold', 6], [27, 190.5, 84, 'porto_blue', 5.5], [62, 187, 110, 'porto_red', 6.5]] as const) boat(x, z, yaw, tex, long);
 
-// The trawler that ran aground: something to climb, halfway into the water.
-{
-  const x = -58, z = 197, y = -6, deck = y + 3.25;
+/** A trawler, its bow towards -x before it is turned. Its deck is level with a quay. `planks`: a way up from the sand. */
+function trawler(x: number, z: number, yaw: number, planks = false) {
+  const y = -6, deck = y + 3.25;
   const hull = (k: number): [number, number][] => [[-9 * k, 0], [-5.5, 2.6 * k], [8 * k, 2.6 * k], [8 * k, -2.6 * k], [-5.5, -2.6 * k]];
   const turned = (b: Block): Block => {
-    const a = (62 * Math.PI) / 180, [bx, by, bz] = b.at;
-    return { ...b, at: [x + bx * Math.cos(a) + bz * Math.sin(a), y + by, z - bx * Math.sin(a) + bz * Math.cos(a)], yaw: (b.yaw ?? 0) + 62 };
+    const a = (yaw * Math.PI) / 180, [bx, by, bz] = b.at;
+    return { ...b, at: [x + bx * Math.cos(a) + bz * Math.sin(a), y + by, z - bx * Math.sin(a) + bz * Math.cos(a)], yaw: (b.yaw ?? 0) + yaw };
   };
   put(...([
     { shape: 'prism', at: [0, 0, 0], points: hull(0.92), height: 1.5, tex: 'praia_algae' }, { shape: 'prism', at: [0, 1.5, 0], points: hull(1), height: 1.75, tex: { all: 'praia_rust', top: 'praia_deck' } },
@@ -326,10 +328,14 @@ for (const [x, z, yaw, tex, long] of [[-90, 185, 75, 'porto_blue', 6], [-85, 187
     // Wheelhouse and mast.
     box(4, 4.2, 3.25, 5.75, -1.6, 1.6, 'centro_limewash'), box(6.6, 6.8, 3.25, 5.75, -1.6, 1.6, 'centro_limewash'), box(4.2, 6.6, 3.25, 4.25, -1.6, -1.4, 'centro_limewash'), box(4.2, 6.6, 5.25, 5.75, -1.6, -1.4, 'centro_limewash'),
     box(3.75, 7, 5.75, 6, -1.8, 1.8, 'praia_rust'), { shape: 'cylinder', at: [-2, 3.25, 0], size: [0.3, 6, 0.3], sides: 6, tex: 'praia_timber' }, box(-3.8, -0.2, 7, 7.15, -0.08, 0.08, 'praia_timber'),
-    { shape: 'ramp', at: [2.25, 0.35, 5.2], size: [1.75, 2.9, 5.2], tex: { all: 'praia_timber', top: 'praia_deck' }, texScale: 1.5 },
+    ...(planks ? [{ shape: 'ramp', at: [2.25, 0.35, 5.2], size: [1.75, 2.9, 5.2], tex: { all: 'praia_timber', top: 'praia_deck' }, texScale: 1.5 }] : []),
   ] as Block[]).map(turned));
-  const chest = turned(box(-0.4, 0.4, 3.25, 4.25, -0.5, 0.5, ''));
   put(turned({ ...woodCrate(-4, 3.25, 0.6, 20) }));
+  return { deck, turned };
+}
+// One ran aground: something to climb, halfway into the water.
+{
+  const x = -58, z = 197, { deck, turned } = trawler(x, z, 62, true), chest = turned(box(-0.4, 0.4, 3.25, 4.25, -0.5, 0.5, ''));
   find('cargo', 'n', chest.at[2] + 0.5, chest.at[0], deck);
   entities.push({ ...light([x + 2.6, deck + 1.9, z - 4.8], 7, 10, '#ffcf8a', 0.35), bare: true } as MapEntity);
 }
@@ -434,9 +440,9 @@ function headland(x: number, side: 1 | -1, loose = true) {
     [0, 173, SAND - 0.5, 6, 3.4, 5, 20, 0.6], [-1.5, 180, SAND - 0.5, 4, 1.9, 4.5, 70, 0.6], [0, 195, -7, 8, 5, 7, 35, 0.6], [-5, 201, -7, 6, 3.4, 5, 5, 0.55], [-3, 210, -7.5, 8, 4.6, 7, 80, 0.6], [-11, 214, -7.5, 6, 3.6, 5, 30, 0.6],
   ] as const) if (loose || dx > 0) boulder(x + side * dx, z, y, w, h, d, yaw * side, taper);
 }
-// The fort stands before the western one.
+// The fort stands before the western one, the lighthouse before the other.
 headland(WEST, -1, false);
-headland(EAST, 1);
+headland(EAST, 1, false);
 for (const [x, z, w, h, d, yaw] of [[-38, 204, 5, 2.9, 4, 20], [-35, 208.5, 6, 3.8, 5, 60], [18, 206, 5, 2.6, 4.5, 0], [44, 212, 7, 4, 6, 40]] as const) boulder(x, z, -6.75, w, h, d, yaw);
 
 put({ shape: 'prefab', name: 'jeep', at: [WEST + 6, G, 151.5], yaw: 172 });
@@ -445,9 +451,10 @@ entities.push({ type: 'extraction', at: [WEST + 6, G, 154], size: [8, 3, 9], nam
 /** What the other stretches are built with. */
 export type Beach = typeof beach;
 const beach = {
-  ...city, G, BASE, SAND, NORTH, FRONT, STRAND, sand, settled, flats, dune, kiosk, bench, lamppost, palm, post, boat, bathers, volleyball, boulder, thing,
+  ...city, G, BASE, SAND, NORTH, FRONT, STRAND, sand, settled, flats, dune, kiosk, bench, lamppost, palm, post, boat, bathers, volleyball, boulder, thing, trawler, container,
 };
 west(beach);
+east(beach);
 
 // Solid air: over the roofs of the front, over the rocks, and where the water gets too deep ---------------------------------------
 
@@ -456,8 +463,9 @@ for (const b of [
   box(WEST - 26, WEST, BASE, G + 6, STRAND, 240, ''), box(EAST, EAST + 26, BASE, G + 6, STRAND, 240, ''),
   // Lower over the hotel's terrace and the top of the building site, which are open to everybody.
   box(WEST, -244, S + 12.5, 60, NORTH - 4, FRONT, ''), box(-244, -214, S + 14, 60, NORTH - 4, FRONT, ''), box(-214, 18, S + 12.5, 60, NORTH - 4, FRONT, ''), box(42, EAST, S + 12.5, 60, NORTH - 4, FRONT, ''), box(18, 42, S + 12, 60, NORTH - 4, 126, ''),
-  box(WEST, PIER[0] - 0.25, BASE, 60, DEEP, HEAD[2], ''), box(PIER[1] + 0.25, EAST, BASE, 60, DEEP, HEAD[2], ''),
-  box(WEST, HEAD[0], BASE, 60, HEAD[2], 226, ''), box(HEAD[1], EAST, BASE, 60, HEAD[2], 226, ''), box(HEAD[0], HEAD[1], BASE, 60, HEAD[3], 226, ''),
+  box(WEST, PIER[0] - 0.25, BASE, 60, DEEP, HEAD[2], ''), box(PIER[1] + 0.25, SANDS, BASE, 60, DEEP, HEAD[2], ''),
+  box(WEST, HEAD[0], BASE, 60, HEAD[2], 226, ''), box(HEAD[1], SANDS, BASE, 60, HEAD[2], 226, ''), box(HEAD[0], HEAD[1], BASE, 60, HEAD[3], 226, ''),
+  box(SANDS, HARBOUR.x[1], BASE, 60, HARBOUR.end, 226, ''), box(HARBOUR.x[1], EAST, BASE, 60, HARBOUR.rock, 226, ''),
 ]) put({ ...b, blocksShots: false, surface: 'concrete', note: 'edge of the beach' });
 
 // Who is here ------------------------------------------------------------------------------------------------------------

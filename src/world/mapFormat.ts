@@ -136,6 +136,8 @@ export interface SeaDef {
   /** How far it is drawn. */
   x: [number, number];
   z: number;
+  /** From where to where the shore is sand, which is damp along the water. */
+  sand: [number, number];
 }
 
 /** A palm planted by hand. `at` is its foot. */

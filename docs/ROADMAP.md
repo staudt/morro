@@ -31,7 +31,8 @@ Combat and enemies are iterated first. The owner signed off on it, so maps and t
 | Final map 2: forest moved, town extended, gangs and Militia on their own ground | Not started. The owner wants the factions left as they are for now |
 | Final map 3, first part: 200 m of beach, promenade, avenue and city front, on a new map of its own | Built, waiting for the owner's playtest |
 | Final map 3, second part: 170 m of beach in the west, with a fort, a football pitch, a skate plaza, a building site and an arcade | Built, waiting for the owner's playtest |
-| Final map 3: the last 130 m of beach in the east, the city and the mall | Not started |
+| Final map 3, third part: the last 130 m of beach in the east, with a harbour and a lighthouse | Built, waiting for the owner's playtest |
+| Final map 3: the city and the mall | Not started |
 | Final map 4: airport and container yard | Not started |
 | Final map 5: stadium | Not started |
 | M4 Human factions: the Legion (working name), a primitive faction across the city | Later, needs a plan of its own |
@@ -42,17 +43,21 @@ Each round ends with a deployed build and the owner's playtest. The next one sta
 
 ## Where we left off
 
-**The beach reaches its western end,** 370 of 500 m. What is there is under Beach in [GAMEPLAY.md](GAMEPLAY.md). The owner asked for a small football pitch, since the stadium comes in the north-west.
-Decided without the owner, easy to change: the fort, the skate plaza, the building site and the arcade, 9 more possessed and a second Scavenger, two more starts, and still two ways out.
-Next: the owner's playtest, then the last 130 m in the east.
+**The beach has its whole width,** 500 m. What is there is under Beach in [GAMEPLAY.md](GAMEPLAY.md). The owner asked for a small football pitch, since the stadium comes in the north-west.
+Decided without the owner, easy to change: the fort, the skate plaza, the building site and the arcade, the harbour with its warehouse, customs house and lighthouse. There are now
+26 possessed, three Scavengers, seven starts and three ways out.
+Next: the owner's playtest, then the city behind it, growing north.
 
-| | 200 m | 370 m |
-|---|---|---|
-| Opening it in Node, without drawing | 133 ms | 265 ms |
-| Download of its prepared file | 1.2 MB | 1.9 MB |
-| Triangles | 143,000 | 219,000 |
-| Frame at 1600 x 900, worst of the long views | 5.8 ms, 509 calls | 6.2 ms, 548 calls |
-| Sim step with 40 / 80 enemies | 0.20 ms / not measured | 0.20 / 0.33 ms |
+| | 200 m | 370 m | 500 m |
+|---|---|---|---|
+| Opening it in Node, without drawing | 133 ms | 265 ms | 350 ms |
+| Download of its prepared file | 1.2 MB | 1.9 MB | 2.5 MB |
+| Triangles | 143,000 | 219,000 | 284,000 |
+| Frame at 1600 x 900, worst of the long views | 5.8 ms, 509 calls | 6.2 ms, 548 calls | 7.2 ms, 641 calls |
+| Sim step with 40 / 80 enemies | 0.20 ms / not measured | 0.20 / 0.33 ms | 0.18 ms with 58 enemies, 0.64 with 116 |
+
+By day two views near the lighthouse were just over the budget of 700 calls (704 and 706). Chunks now grow until they hold 420 triangles instead of 260 (`fullChunk` in `mapMesh.ts`): 641 at
+most, for the same frame time. The city will add more, so draw calls are the number to watch.
 
 Before that:
 

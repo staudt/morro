@@ -23,8 +23,8 @@ depot, the names, the Legion's blades and spears.
 ## Layout
 
 Metres from the north-west corner, x east, y south. In the game's own coordinates that is x - 280 and z = y - 279, so today's favela and downtown stay where they are.
-The beach is built in the same coordinates: city front at z 144, avenue 148 to 162, promenade to 170, waterline at 198. It reaches from x -280 to 90 so far, its
-full width is -280 to 220. The plan's waterline at y 463 (z 184) moved 14 m south to make room for sand. Its side streets line up with those of `centro.ts`.
+The beach is built in the same coordinates: city front at z 144, avenue 148 to 162, promenade to 170, waterline at 198. It has its
+full width, x -280 to 220. The plan's waterline at y 463 (z 184) moved 14 m south to make room for sand. Its side streets line up with those of `centro.ts`.
 
 | District | x | y | Enemies and NPCs | State |
 |---|---|---|---|---|
@@ -92,7 +92,8 @@ Each round ends with a deployed build and the owner's playtest.
 
 1. **The hill** and the ring road, see [HILL.md](HILL.md). Everything else hangs off them.
 2. **Move the forest, extend the town, move the factions.** Gangs leave the bank and police station, the Militia leaves the first lane.
-3. **City, mall and beach.** The owner began here: 370 of 500 m of beach are built, the east is missing. The sand goes on there too, although the picture ends it near x 65.
+3. **City, mall and beach.** The owner began here: all 500 m of beach are built. The sand reaches x 122, although the picture ends it near 65, and a harbour and a
+   lighthouse close it in the east.
 4. **Airport and container yard.** The yard is small enough to come first, as a test of close fights.
 5. **Stadium.**
 6. **The Legion**, with a plan of its own.

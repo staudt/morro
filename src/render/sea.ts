@@ -125,7 +125,7 @@ export class SeaView {
   }
 
   /** Lies on the slope, a hair above it. */
-  private damp({ y, x: [x0, x1], shore, slope }: SeaDef, picture: (name: string) => Texture): Mesh {
+  private damp({ y, sand: [x0, x1], shore, slope }: SeaDef, picture: (name: string) => Texture): Mesh {
     const from = shore - LOOK.damp - LOOK.ragged, to = shore + 12, columns = 4;
     const g = grid(columns + 1, 2, (i, j) => { const at = j ? to : from; return [x0 + ((x1 - x0) * i) / columns, y - (at - shore) * slope + 0.012, at]; });
     const m = new MeshLambertMaterial({ map: picture('praia_wet'), alphaTest: 0.5, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 });
