@@ -8,6 +8,7 @@ numbers are repeated here.
 
 - 500 x 500 m, 5 to 7 districts, 250 to 400 enemies and NPCs, with maps like DMZ's as inspiration.
 - The favela is a real hill and the hot zone. It needn't be in the exact centre. Ways out are nearer the edges, where it is calmer.
+- The favela's 180 x 185 m and the town's 180 x 108 m are confirmed: districts shouldn't be too small.
 - The mall is inside the city, in the west. The town (today's downtown) grows, the city is a bit smaller than first drawn.
 - The north-east gets a small area like Call of Duty's Shipment, and ground kept free for later.
 - Gangs hold the favela. The Militia surrounds and contains them, and holds military places: the airport, police stations, the higher-end parts of
@@ -56,12 +57,21 @@ Together 340, the number in `src/data/budgets.ts`. Until the Legion exists, poss
 
 Each round ends with a deployed build and the owner's playtest.
 
-1. **The hill** and the ring road. Everything else hangs off them.
+1. **The hill** and the ring road, see [HILL.md](HILL.md). Everything else hangs off them.
 2. **Move the forest, extend the town, move the factions.** Gangs leave the bank and police station, the Militia leaves the first lane.
 3. **City, mall and beach.**
 4. **Airport and container yard.** The yard is small enough to come first, as a test of close fights.
 5. **Stadium.**
 6. **The Legion**, with a plan of its own.
+
+## What today's code can't do yet
+
+| Today | Needed | With step |
+|---|---|---|
+| The forest joins the back of a favela 72 m wide (`join`, `FLANK` and `GAPS` in `mata.ts`) | A hill 180 m wide, 93 m farther north | 1 and 2 |
+| Opening the map takes 4.5 s, the budget is 1 s | Districts baked at build time, for four times the area | 1 |
+| A cable car has two stations and a straight line (`src/world/cableway.ts`) | A stop at the summit, with a bend | 1 |
+| All ways out are always open (`src/sim/raid.ts`) | Three or four of eight, depending on the start. The water tower after the boss | 3 |
 
 ## To watch
 

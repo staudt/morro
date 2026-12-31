@@ -25,7 +25,7 @@ Combat and enemies are iterated first. The owner signed off on it, so maps and t
 | Groundwork, round 2: graphics settings for slower PCs | Built, waiting for the owner's playtest |
 | Large map: districts baked at build time, then loaded in tiles | Planned again when building it starts |
 | Final map: layout and faction territories, see [MAP.md](MAP.md) | Approved by the owner |
-| Final map 1: the favela becomes a hill, with the ring road | Not started |
+| Final map 1: the favela becomes a hill, with the ring road, see [HILL.md](HILL.md) | Plan approved by the owner, not started. First bare grey terraces to play |
 | Final map 2: forest moved, town extended, gangs and Militia on their own ground | Not started. The owner wants the factions left as they are for now |
 | Final map 3: city, mall and beach | Not started |
 | Final map 4: airport and container yard | Not started |
