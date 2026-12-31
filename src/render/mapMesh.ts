@@ -6,7 +6,7 @@ import {
 import type { Vec3 } from '../core/math';
 import { GRAPHICS, type Graphics } from '../data/graphics';
 import { CUTOUT, GLOSSY, GLOWING, SCATTERED } from '../data/textures';
-import type { ConvexSolid, Face } from '../world/convex';
+import { isEdge, type ConvexSolid, type Face } from '../world/convex';
 import { addGrime } from './grime';
 
 /**
@@ -103,19 +103,31 @@ export function visibleFaces(solids: readonly ConvexSolid[]): { face: Face; soli
     o.solid !== f.solid && !CUTOUT.has(o.face.tex) && f.face.points.every((p) => insideFace(o, p))));
 }
 
-/** Point-in-solid lookup over a coarse hash, for the occlusion samples. */
+/** What can take light away. */
+interface Shade {
+  planes: Plane[];
+  points: Vec3[];
+  min: Vec3;
+  max: Vec3;
+  /** Drawn on all sides, so whatever is inside is never seen. */
+  hides: boolean;
+}
+
+/** Finds what is in front of a piece of a face, close enough for the occlusion samples. */
 function occluder(solids: readonly ConvexSolid[]) {
   const CELL = 2;
-  const cells = new Map<number, Plane[][]>();
+  const cells = new Map<number, Shade[]>();
   const key = (x: number, y: number, z: number) => ((x + 512) * 1024 + (y + 512)) * 1024 + (z + 512);
   for (const s of solids) {
-    if (s.collide === false || s.faces.some((f) => CUTOUT.has(f.tex))) continue;
+    if (s.collide === false || s.faces.some((f) => CUTOUT.has(f.tex)) || isEdge(s)) continue;
     const planes = s.faces.map((f) => planeOf(f.points));
     const pts = s.faces.flatMap((f) => f.points);
     const range = (get: (p: Vec3) => number) => {
       const v = pts.map(get);
       return [Math.floor(Math.min(...v) / CELL), Math.floor(Math.max(...v) / CELL)];
     };
+    const at = (pick: (...v: number[]) => number): Vec3 => ({ x: pick(...pts.map((p) => p.x)), y: pick(...pts.map((p) => p.y)), z: pick(...pts.map((p) => p.z)) });
+    const shade: Shade = { planes, points: pts, min: at(Math.min), max: at(Math.max), hides: s.faces.every((f) => f.tex) };
     const [x0, x1] = range((p) => p.x);
     const [y0, y1] = range((p) => p.y);
     const [z0, z1] = range((p) => p.z);
@@ -123,16 +135,50 @@ function occluder(solids: readonly ConvexSolid[]) {
       for (let y = y0; y <= y1; y++) {
         for (let z = z0; z <= z1; z++) {
           const k = key(x, y, z);
-          (cells.get(k) ?? cells.set(k, []).get(k)!).push(planes);
+          (cells.get(k) ?? cells.set(k, []).get(k)!).push(shade);
         }
       }
     }
   }
-  return (x: number, y: number, z: number) => {
-    const list = cells.get(key(Math.floor(x / CELL), Math.floor(y / CELL), Math.floor(z / CELL)));
-    return !!list?.some((planes) => planes.every((p) => p.nx * x + p.ny * y + p.nz * z - p.d < -EPS));
+  /** Every solid that a sample from this piece could end up in. None for most of a map. */
+  return (points: Vec3[], n: Plane): Shade[] => {
+    const found: Shade[] = [];
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, z0 = Infinity, z1 = -Infinity;
+    for (const { x, y, z } of points) {
+      x0 = Math.min(x0, x);
+      x1 = Math.max(x1, x);
+      y0 = Math.min(y0, y);
+      y1 = Math.max(y1, y);
+      z0 = Math.min(z0, z);
+      z1 = Math.max(z1, z);
+    }
+    x0 -= REACH;
+    y0 -= REACH;
+    z0 -= REACH;
+    x1 += REACH;
+    y1 += REACH;
+    z1 += REACH;
+    for (let x = Math.floor(x0 / CELL); x <= Math.floor(x1 / CELL); x++) {
+      for (let y = Math.floor(y0 / CELL); y <= Math.floor(y1 / CELL); y++) {
+        for (let z = Math.floor(z0 / CELL); z <= Math.floor(z1 / CELL); z++) {
+          for (const s of cells.get(key(x, y, z)) ?? []) {
+            if (s.min.x > x1 || s.max.x < x0 || s.min.y > y1 || s.max.y < y0 || s.min.z > z1 || s.max.z < z0) continue;
+            if (!found.includes(s) && s.points.some((p) => dot(n, p) - n.d > EPS)) found.push(s);
+          }
+        }
+      }
+    }
+    return found;
   };
 }
+
+const insideAny = (shades: readonly Shade[], x: number, y: number, z: number) => {
+  for (const { min, max, planes } of shades) {
+    if (x < min.x || x > max.x || y < min.y || y > max.y || z < min.z || z > max.z) continue;
+    if (planes.every((p) => p.nx * x + p.ny * y + p.nz * z - p.d < -EPS)) return true;
+  }
+  return false;
+};
 
 /** Sample offsets in a face's own space (two tangents, then the normal). */
 const SAMPLES: [number, number, number][] = (() => {
@@ -149,6 +195,13 @@ const SAMPLES: [number, number, number][] = (() => {
   ring(3, 80, 0.1, [0.8, 1.8]);
   return out;
 })();
+
+/** Buried in one of the solids as a whole. */
+const buried = (points: Vec3[], n: Plane, shades: readonly Shade[]) => shades.some(({ hides, planes }) => hides && points.every((p) =>
+  planes.every((s) => dot(s, p) + (s.nx * n.nx + s.ny * n.ny + s.nz * n.nz) * 0.02 - s.d < 1e-3)));
+
+/** No sample is farther from its vertex than this, metres. */
+const REACH = 1.85;
 
 /** Right and up directions of a face's texture. Vertical faces keep V upright; floors and ceilings are world x/z. */
 function uvAxes(n: Plane): [Vec3, Vec3] {
@@ -303,38 +356,42 @@ export function hideFar(map: Group, eye: Vector3, sight: number) {
 
 export function buildMapMeshes(solids: readonly ConvexSolid[], loadTexture: Loader, opts: MapMeshOptions = {}): Group {
   const { chunkSize = 24, minChunkTriangles = 2000, fullChunk = 260, anisotropy = 8 } = opts;
-  const solidAt = occluder(solids);
-  const aoCache = new Map<string, number>();
+  const inFrontOf = occluder(solids);
+  /** By direction, then by place to the centimetre. */
+  const aoCache = new Map<string, Map<number, number>>();
 
   /** Openness at a vertex, looking out from the face. */
-  const occlusion = (p: Vec3, n: Plane, centre: Vec3) => {
+  const occlusion = (p: Vec3, n: Plane, centre: Vec3, shades: readonly Shade[], known: Map<number, number>) => {
     // A vertex buried under another block (a floor running under a wall) samples from the nearest open point inwards.
     let { x, y, z } = p;
     for (const t of [0.02, 0.2, 0.4, 0.6, 0.8, 1]) {
       x = p.x + (centre.x - p.x) * t + n.nx * 0.02;
       y = p.y + (centre.y - p.y) * t + n.ny * 0.02;
       z = p.z + (centre.z - p.z) * t + n.nz * 0.02;
-      if (!solidAt(x, y, z)) break;
+      if (!insideAny(shades, x, y, z)) break;
     }
-    const key = `${x.toFixed(2)},${y.toFixed(2)},${z.toFixed(2)},${n.nx.toFixed(1)},${n.ny.toFixed(1)},${n.nz.toFixed(1)}`;
-    let ao = aoCache.get(key);
+    const key = ((Math.round(x * 100) + 65536) * 131072 + Math.round(y * 100) + 65536) * 131072 + Math.round(z * 100) + 65536;
+    let ao = known.get(key);
     if (ao === undefined) {
       const [u, v] = uvAxes(n);
       let blocked = 0;
       for (const [a, b, c] of SAMPLES) {
-        if (solidAt(x + u.x * a + v.x * b + n.nx * c, y + u.y * a + v.y * b + n.ny * c, z + u.z * a + v.z * b + n.nz * c)) blocked++;
+        if (insideAny(shades, x + u.x * a + v.x * b + n.nx * c, y + u.y * a + v.y * b + n.ny * c, z + u.z * a + v.z * b + n.nz * c)) blocked++;
       }
       ao = 1 - (1 - AO_MIN) * Math.min(1, (blocked / SAMPLES.length) * AO_GAIN);
-      aoCache.set(key, ao);
+      known.set(key, ao);
     }
     return ao;
   };
 
   const byTexture = new Map<string, Piece[]>(), faces = visibleFaces(solids);
-  for (const { face } of faces) {
+  for (const { face, solid } of faces) {
     const plane = planeOf(face.points);
+    // Nobody gets below the ground.
+    if (solids[solid].terrain && plane.ny < -0.5) continue;
     const scale = face.scale ?? DEFAULT_SCALE;
-    const [u, v] = uvAxes(plane);
+    let [u, v] = uvAxes(plane);
+    if (face.turn) [u, v] = [v, { x: -u.x, y: -u.y, z: -u.z }];
     // A square face exactly one repeat across is a picture (door, window, crate side): fit it instead of world-aligning.
     const us = face.points.map((p) => along(u, p));
     const vs = face.points.map((p) => along(v, p));
@@ -343,6 +400,8 @@ export function buildMapMeshes(solids: readonly ConvexSolid[], loadTexture: Load
     const fit = Math.abs(Math.max(...us) - u0 - scale) < 1e-3 && Math.abs(Math.max(...vs) - v0 - scale) < 1e-3;
     let list = byTexture.get(face.tex);
     if (!list) byTexture.set(face.tex, (list = []));
+    const facing = `${plane.nx.toFixed(1)},${plane.ny.toFixed(1)},${plane.nz.toFixed(1)}`;
+    const known = aoCache.get(facing) ?? aoCache.set(facing, new Map()).get(facing)!;
     for (const points of cut(face.points)) {
       const centre = { x: 0, y: 0, z: 0 };
       for (const p of points) {
@@ -350,11 +409,13 @@ export function buildMapMeshes(solids: readonly ConvexSolid[], loadTexture: Load
         centre.y += p.y / points.length;
         centre.z += p.z / points.length;
       }
+      const shades = inFrontOf(points, plane);
+      if (buried(points, plane, shades)) continue;
       list.push({
         plane,
         points,
         uvs: points.flatMap((p) => [(along(u, p) - (fit ? u0 : 0)) / scale, (along(v, p) - (fit ? v0 : 0)) / scale]),
-        ao: points.map((p) => occlusion(p, plane, centre)),
+        ao: points.map((p) => (shades.length ? occlusion(p, plane, centre, shades, known) : 1)),
       });
     }
   }
@@ -415,7 +476,7 @@ export function buildMapMeshes(solids: readonly ConvexSolid[], loadTexture: Load
 }
 
 /**
- * The night panorama on a dome that stays centred on the camera. The picture wraps once around the horizon;
+ * A panorama on a dome that stays centred on the camera. The picture wraps once around the horizon;
  * above and below it the sky fades into the average colour of its top and bottom rows. The uniforms `mist` and `misty` (0..1)
  * hide its lower part behind the air of a forest.
  */
@@ -460,8 +521,6 @@ export function buildSky(name: string, loadTexture: Loader): Mesh<SphereGeometry
         vec3 c = texture2D(map, vec2(u, clamp(v, 0.002, 0.998))).rgb;
         if (v > 0.85) c = mix(c, rowColour(0.998), smoothstep(0.85, 1.15, v));
         if (v < 0.08) c = mix(c, rowColour(0.002), smoothstep(0.08, -0.12, v));
-        // The painted sky is far bluer than anything lit by it. Muted here, so the texture stays as drawn.
-        c = mix(vec3(dot(c, vec3(0.3, 0.6, 0.1))), c, 0.38) * 0.5;
         c = mix(c, mist, misty * smoothstep(0.75, 0.12, normalize(dir).y));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>

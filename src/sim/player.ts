@@ -3,8 +3,10 @@ import { PITCH_LIMIT } from '../core/input';
 import { clamp, damp, lerp, v3 } from '../core/math';
 import { BODY } from '../data/enemies';
 import { MOVEMENT as M } from '../data/movement';
+import { WADE } from '../data/sea';
 import { newHit, type CollisionWorld } from '../world/trace';
 import type { SimContext } from './types';
+import { splashes, wadePace, wading } from './water';
 
 export type MoveState = 'ground' | 'air' | 'slide' | 'mantle';
 
@@ -75,6 +77,10 @@ export class Player {
   private stuck = true;
   /** Rubbing against an enemy since the last step. */
   private crowded = false;
+  /** How deep in the sea, 0..1. */
+  private wet = 0;
+  /** On sand or earth. */
+  private soft = false;
 
   private coyote = 0;
   private jumpBuffer = 0;
@@ -164,6 +170,7 @@ export class Player {
     this.pitch = clamp(input.pitch + this.recoilPitch, -PITCH_LIMIT, PITCH_LIMIT);
     this.stateTime += dt;
     if (this.stuck) this.free(world);
+    this.wet = wading(ctx.sea, this.pos.y);
 
     this.coyote -= dt;
     this.slideWait -= dt;
@@ -228,8 +235,8 @@ export class Player {
       if (tapped) {
         this.endSlide(ctx);
         this.crouchMuted = M.slide.cancelHold;
-      } else if (this.ownSpeed < M.slide.endSpeed) this.endSlide(ctx);
-    } else if (tapped && this.grounded) {
+      } else if (this.ownSpeed < M.slide.endSpeed || this.wet > WADE.noSlide) this.endSlide(ctx);
+    } else if (tapped && this.grounded && this.wet <= WADE.noSlide) {
       if (this.ownSpeed > (this.sprinting ? M.slide.minStartSprint : M.slide.minStart)) this.startSlide(ctx, false, false);
     }
     const low = this.state === 'slide' || (ctx.input.crouch && this.crouchMuted <= 0);
@@ -298,6 +305,7 @@ export class Player {
         * lerp(M.speed.strafeMul, f > 0 ? 1 : M.speed.backMul, Math.abs(f));
       if (mx === 0 && my === 0) top = 0;
     }
+    top *= wadePace(this.wet);
     if (this.crowded) top = Math.min(top, M.bodies.brush);
     const tx = this.wishX * top, tz = this.wishZ * top;
     const dx = tx - this.ownX, dz = tz - this.ownZ;
@@ -347,7 +355,7 @@ export class Player {
     const x = this.wishX / wish, z = this.wishZ / wish;
     const before = this.ownSpeed;
     // Holding forward at speed adds nothing and costs nothing. Holding sideways only turns the path.
-    const limit = Math.max(before, M.speed.walk * wish);
+    const limit = Math.max(before, M.speed.walk * wadePace(this.wet) * wish);
     const add = Math.min(M.air.accel * wish * dt, limit - (this.ownX * x + this.ownZ * z));
     if (add <= 0) return;
     this.ownX += x * add;
@@ -365,7 +373,7 @@ export class Player {
     const carry = this.grounded ? clamp(this.slopeRise(), 0, M.jump.slopeCarry) : 0;
     this.leaveGround(ctx);
     this.coyote = this.jumpBuffer = 0;
-    this.vel.y = Math.sqrt(2 * M.jump.gravityUp * M.jump.height) + carry;
+    this.vel.y = Math.sqrt(2 * M.jump.gravityUp * M.jump.height * lerp(1, WADE.jump, this.wet)) + carry;
     ctx.emit({ type: 'jump' });
     ctx.emit({ type: 'sound', name: 'jump' });
   }
@@ -390,7 +398,7 @@ export class Player {
       ctx.emit({ type: 'sound', name: 'land', volume: clamp(impact / 12, 0.3, 1) });
       ctx.noise(this.pos, clamp((M.noise.land * impact) / M.land.usual, M.noise.crouch, M.noise.landMost), true);
     }
-    if (ctx.input.crouch && this.crouchMuted <= 0 && this.ownSpeed >= M.slide.minStart) this.startSlide(ctx, this.hopping, real);
+    if (ctx.input.crouch && this.crouchMuted <= 0 && this.wet <= WADE.noSlide && this.ownSpeed >= M.slide.minStart) this.startSlide(ctx, this.hopping, real);
     this.hopping = false;
   }
 
@@ -550,6 +558,7 @@ export class Player {
         normal.y = hit.normal.y;
         normal.z = hit.normal.z;
         this.groundY = pos.y;
+        this.soft = hit.surface === 'dirt';
         this.on = hit.mover;
         return true;
       }
@@ -865,10 +874,11 @@ export class Player {
     const next = this.bobPhase + (own * dt) / (2 * stride);
     if (Math.floor(next * 2 + 0.5) > Math.floor(this.bobPhase * 2 + 0.5)) {
       const { x, y, z } = this.pos;
+      const splashing = splashes(this.wet);
       ctx.emit({ type: 'footstep', speed: own, pos: { x, y, z } });
-      ctx.emit({ type: 'sound', name: ctx.wild?.step(this.pos) ?? (fast ? 'sprint_step' : 'footstep'), volume: this.crouching ? 0.25 : fast ? 1 : 0.6 });
+      ctx.emit({ type: 'sound', name: splashing ? 'splash' : ctx.wild?.step(this.pos) ?? (this.soft ? 'step_earth' : fast ? 'sprint_step' : 'footstep'), volume: this.crouching ? 0.25 : fast ? 1 : 0.6 });
       const carries = this.crouching ? M.noise.crouch : !fast ? M.noise.walk : this.tacSprint ? M.noise.tacSprint : M.noise.sprint;
-      ctx.noise(this.pos, carries * (ctx.wild?.loud(this.pos) ?? 1), true);
+      ctx.noise(this.pos, carries * (splashing ? WADE.loud : ctx.wild?.loud(this.pos) ?? 1), true);
     }
     this.bobPhase = next % 1;
   }

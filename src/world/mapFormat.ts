@@ -27,6 +27,8 @@ interface BlockBase {
   tex?: string | TexSet;
   /** Metres per texture repeat. Default 2. */
   texScale?: number;
+  /** Turns the pictures on its floors a quarter, for markings that run along x instead of z. */
+  texTurn?: boolean;
   /** Default comes from the texture (src/data/textures.ts). */
   surface?: Surface;
   collide?: boolean;
@@ -48,7 +50,7 @@ export type Block =
   /** A box along X with rectangular holes. x is the hole's left edge from the wall's left end, y from its bottom. */
   | (BlockBase & { shape: 'wall'; size: V3; openings: { x: number; y: number; w: number; h: number }[] })
   /** Vertical prism with `sides` faces inscribed in size.x by size.z. */
-  | (BlockBase & { shape: 'cylinder'; size: V3; sides?: number })
+  | (BlockBase & { shape: 'cylinder'; size: V3; sides?: number; /** Size of its top compared to its bottom, 0 for a point: boulders, dunes, parasols, hipped roofs. */ taper?: number })
   /** Vertical extrusion of a convex outline given in x/z around `at`. */
   | (BlockBase & { shape: 'prism'; points: [number, number][]; height: number })
   /** Instance of map.prefabs[name]; its blocks are placed relative to `at` and turned by yaw. */
@@ -68,7 +70,8 @@ type Thing =
   | { type: 'turret'; at: V3; yaw?: number; zone: { at: V3; size: V3 } }
   | { type: 'light'; at: V3; color: string; intensity: number; radius: number; flicker?: number; /** An open fire of this size instead of a lamp. 1 is a campfire. */ fire?: number;
       /** Fixed to something that is built, so it brings no bracket or pole. */ bare?: boolean;
-      /** Its glow is seen from this many metres away, however thick the mist. */ beacon?: number }
+      /** Its glow is seen from this many metres away, however thick the mist. */ beacon?: number;
+      /** Street lighting: off by day. */ dusk?: boolean }
   /** Stands there, looking along yaw, until it notices the player. They stroll around the place while nothing is going on, or stand still with `still`. */
   | { type: 'enemy_spawn'; at: V3; yaw?: number; still?: boolean; enemy: EnemyKind }
   /** Comes back a while after being collected. */
@@ -123,6 +126,21 @@ export interface CablewayDef {
 }
 export interface CableStation { at: V3; deck: number }
 
+/** Open water beyond a shore that runs along x. The ground below it is made of ordinary blocks. */
+export interface SeaDef {
+  /** Height of the calm surface. */
+  y: number;
+  /** Where the ground meets the surface, and how much deeper it gets per metre from there. */
+  shore: number;
+  slope: number;
+  /** How far it is drawn. */
+  x: [number, number];
+  z: number;
+}
+
+/** A palm planted by hand. `at` is its foot. */
+export interface PalmDef { at: V3; yaw?: number; scale?: number }
+
 export interface MapDef {
   version: 1;
   name: string;
@@ -136,6 +154,10 @@ export interface MapDef {
   airs?: (Air & { x: [number, number]; z: [number, number]; fade: number; haze: number })[];
   forest?: ForestDef;
   cableway?: CablewayDef;
+  sea?: SeaDef;
+  palms?: PalmDef[];
+  /** The mist by day, where the usual colour doesn't suit the place. */
+  dayFog?: { color: string; near: number; far: number };
   prefabs?: Record<string, Block[]>;
   blocks: Block[];
   entities: MapEntity[];

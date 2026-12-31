@@ -56,6 +56,8 @@ test('every shape compiles to closed, outward, convex solids', () => {
   const out = compileMap(map([
     { shape: 'box', at, size: [2, 1, 3], yaw: 30 },
     { shape: 'ramp', at, size: [2, 1, 3], yaw: 105 },
+    { shape: 'cylinder', at, size: [2, 1, 3], sides: 7, yaw: 20, taper: 0.4 },
+    { shape: 'cylinder', at, size: [2, 1, 3], sides: 6, taper: 0 },
     { shape: 'stairs', at, size: [2, 1, 1], steps: 4, yaw: -90 },
     { shape: 'wall', at, size: [6, 3, 0.25], yaw: 45, openings: [{ x: 1, y: 0, w: 1.25, h: 2.25 }] },
     { shape: 'cylinder', at, size: [2, 2, 1.5] },

@@ -523,7 +523,7 @@ entities.push(
 export const sereno: MapDef = {
   version: 1,
   name: 'sereno',
-  sky: 'favela_sky',
+  sky: 'rio_night',
   ambient: { sky: '#7f8ba6', ground: '#463d36', intensity: 0.68 },
   sun: { color: '#a9bbdc', intensity: 1.75, dir: [-0.55, -0.75, -0.35] },
   fog: { color: '#0c0f13', near: 14, far: 90 },

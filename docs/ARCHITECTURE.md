@@ -22,11 +22,21 @@ their faces, so what you see is what you hit. Overlapping floors and angled wall
 
 The maps are listed in `src/data/maps/index.ts` and share the block helpers in `kit.ts`. `Game.open` builds one: a new
 `Sim`, and one group in the scene holding everything that belongs to the map, so changing maps discards it all at once.
-`?map=laje` opens a map directly, and `/tools/map.html?map=sereno` shows it without the game.
+`?map=laje` opens a map directly, and `/tools/map.html?map=rio&sky=day` shows it without the game.
 
 A district can live in a file of its own that exports blocks and entities for the map to include: `centro.ts` is the downtown part
 of `sereno.ts`. Its `WAYS` are the gaps that `sereno.ts` leaves in its last row of houses. `art/centro/build_pictures.py` painted the
 first versions of the `centro_*` pictures and leaves existing ones alone.
+
+`rio.ts` is the final map, made of districts the same way. `city.ts` has what its districts share with downtown: rooms with windows, stairs, lamps, containers.
+Cylinders can taper (`taper`, 0 is a point) for rocks, roofs and parasols, and `texTurn` turns the pictures of floors, for road markings along x.
+
+A map can have a `sea`: a height, a shore and a slope. The sim only knows how deep somebody stands in it (`sim/water.ts`). `render/sea.ts` draws it and the damp sand in two
+draw calls. `palms` are planted by hand (`render/palms.ts`) with the forest's shape. Their trunks are solid.
+
+Day and night are the same map: `daylight()` changes its sky, sun and mist, and `Game.light()` swaps them without building anything again. Lamps with `dusk` are off by day.
+
+A wall without pictures that lets shots through is the invisible edge of a map (`isEdge`): it gives no shade and its top is no floor.
 
 `mapMesh.ts` merges faces into square chunks, which grow where there is little in them, so that open ground doesn't cost a draw
 call for every few triangles. Shadows come from meshes of their own, `shadow:*`: one per chunk for all solid faces, whatever their pictures, invisible in the
@@ -176,6 +186,8 @@ What the graphics card needs for a frame at the first start / in the forest / do
 
 The processor's part goes from 6.1 / 1.9 / 4.3 ms on High to 2.2 / 1.7 / 1.4 on Low. Shadows save the most, then resolution and lights. View distance saves mostly
 the processor's time. Wet shine costs 1 to 1.6 ms at the larger size where the ground is wet, dirt only 0.2.
+
+Plain water saves 0.7 ms at 3840 x 2160 when the sea fills the picture, and nothing that can be measured at 1600 x 900.
 
 No row, because nothing could be measured: 1,500 particles at once, 560 blood marks, old stains, low plants beyond 22 m. They are the same on every setting.
 

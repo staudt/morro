@@ -10,6 +10,7 @@ import type { LootId } from '../data/loot';
 import { MOVEMENT } from '../data/movement';
 import type { FlowField, NavGrid, PointFields } from '../world/nav';
 import { EnemyBody } from './enemyBody';
+import { splashes, wadePace, wading } from './water';
 import { EnemyGuide } from './enemyGuide';
 import { EnemyHitboxes } from './enemyHitboxes';
 import { EnemySearch } from './enemySearch';
@@ -349,7 +350,7 @@ export abstract class Enemy implements Actor {
     if (!this.driven) {
       // Little control in the air, unless it stepped off on purpose.
       const rate = body.grounded || guide.link === 'drop' ? this.def.accel : 1;
-      const share = guide.linkShare(this.going) * slow;
+      const share = guide.linkShare(this.going) * slow * wadePace(wading(this.ctx.sea, this.pos.y));
       body.vx = damp(body.vx, this.goX * share, rate, dt);
       body.vz = damp(body.vz, this.goZ * share, rate, dt);
       if (this.going === 0 && Math.abs(body.vx) + Math.abs(body.vz) < 0.05) body.vx = body.vz = 0;
@@ -391,7 +392,7 @@ export abstract class Enemy implements Actor {
     this.stepped = 0;
     const p = this.ctx.player.pos;
     const near = Math.hypot(p.x - this.pos.x, p.y - this.pos.y, p.z - this.pos.z) < this.def.stepCue;
-    if (near && this.horde.mayStep()) this.say(this.ctx.wild?.step(this.pos) ?? (this.pace > 4.5 ? 'sprint_step' : 'footstep'), this.def.stepCue, this.def.pitch, 0.7, 0.1);
+    if (near && this.horde.mayStep()) this.say(splashes(wading(this.ctx.sea, this.pos.y)) ? 'splash' : this.ctx.wild?.step(this.pos) ?? (this.pace > 4.5 ? 'sprint_step' : 'footstep'), this.def.stepCue, this.def.pitch, 0.7, 0.1);
   }
 
   private returnToMap() {

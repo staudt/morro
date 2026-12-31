@@ -208,18 +208,16 @@ export class ForestView {
   private deep = 0;
   /** 0 in the rest of the map, 1 among the trees. */
   wild = 1;
-  private readonly home: Air;
+  private home!: Air;
   /** The air where the player is, eased. */
   readonly air = { color: new Color(), near: 0, far: 0, ambient: 1 };
-  private readonly colors: { open: Color; deep: Color; home: Color };
+  private colors!: { open: Color; deep: Color; home: Color };
   private readonly ground: Ground;
 
   constructor({ ground, plants }: Forest, def: MapDef, shapes: PlantShapes, load: (name: string) => Texture) {
     this.ground = ground;
     this.group.name = 'forest';
-    const { air } = ground.def;
-    this.home = { fog: def.fog, ambient: 1 };
-    this.colors = { open: new Color(air.open.fog.color), deep: new Color(air.deep.fog.color), home: new Color(def.fog.color) };
+    this.setAir(def);
     const canopy = new Canopy(ground, plants, def.sun.dir);
     const wood = new MeshLambertMaterial({ map: crisp(load('flora_bark')), vertexColors: true, color: new Color().setScalar(F.bark) });
     shaded(wood, 'wood', this.wind);
@@ -239,6 +237,13 @@ export class ForestView {
     this.drawGround(canopy, load);
     if (ground.def.stream) this.drawWater(canopy);
     this.drawBeams(canopy, new Vector3(...def.sun.dir).normalize(), new Color(def.sun.color));
+  }
+
+  /** The mist by day or by night. */
+  setAir(def: MapDef) {
+    const { open, deep } = def.forest!.air;
+    this.home = { fog: def.fog, ambient: 1 };
+    this.colors = { open: new Color(open.fog.color), deep: new Color(deep.fog.color), home: new Color(def.fog.color) };
   }
 
   private add(mesh: Mesh, name: string, cast: boolean) {

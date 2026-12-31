@@ -1,20 +1,22 @@
 /**
  * Map viewer with a fly camera. Click to look, WASD to move, Space/C up and down, Shift for speed.
  * Query: map=name  pos=x,y,z  look=yaw,pitch (degrees)  top=1 (plan view)  cut=height (plan view hides what is above)
- * hud=0  marks=0 (hide entity markers)  ride=0..1 (where the cable cars are).
+ * sky=day  hud=0  marks=0 (hide entity markers)  ride=0..1 (where the cable cars are).
  */
 import {
   BoxGeometry, DefaultLoadingManager, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, Vector3, type Object3D,
 } from 'three';
 import { settings } from '../src/core/settings';
 import { PRESETS } from '../src/data/graphics';
-import { MAPS, type MapName } from '../src/data/maps';
+import { daylight, MAPS, type MapName } from '../src/data/maps';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Airs } from '../src/render/airs';
 import { CableCarViews } from '../src/render/cableCar';
 import { ForestView, loadPlants } from '../src/render/forest';
 import type { LampDef } from '../src/render/lamps';
 import { buildMapMeshes, buildSky } from '../src/render/mapMesh';
+import { buildPalms } from '../src/render/palms';
+import { SeaView } from '../src/render/sea';
 import { Stage, textureLoader } from '../src/render/scene';
 import { compileMap } from '../src/world/compile';
 import { CollisionWorld } from '../src/world/trace';
@@ -26,11 +28,12 @@ const canvas = document.getElementById('view') as HTMLCanvasElement;
 const info = document.getElementById('info')!;
 const stage = new Stage(canvas);
 const load = textureLoader('/');
-const def = MAPS[(query.get('map') ?? 'laje') as MapName];
+const night = MAPS[(query.get('map') ?? 'laje') as MapName], day = query.get('sky') === 'day';
+const def = day ? daylight(night) : night;
 const map = compileMap(def);
 // The cabins stand where they start. `ride=0..1` puts them somewhere along the line.
 const cars = map.cableway && new CableCarViews(stage.scene, map.cableway, load);
-stage.setMap(def, new CollisionWorld(map.solids), [...map.entities.filter((e): e is LampDef => e.type === 'light'), ...(cars?.lamps ?? [])]);
+stage.setMap(def, new CollisionWorld(map.solids), [...map.entities.filter((e): e is LampDef => e.type === 'light' && !(day && e.dusk)), ...(cars?.lamps ?? [])]);
 if (cars) {
   const route = map.cableway!, first = Number(query.get('ride') ?? 0) * route.length;
   cars.update(([1, -1] as const).map((track, i) => {
@@ -47,7 +50,11 @@ stage.scene.add(meshes);
 const sky = buildSky(def.sky, load);
 stage.scene.add(sky);
 
-const forest = map.forest && new ForestView(map.forest, def, await loadPlants(new GLTFLoader(), '/'), load);
+const plants = (map.forest || map.palms) && await loadPlants(new GLTFLoader(), '/');
+const forest = map.forest && new ForestView(map.forest, def, plants!, load);
+const sea = map.sea && new SeaView(map.sea, load);
+if (sea) stage.scene.add(sea.group);
+if (map.palms) stage.scene.add(buildPalms(map.palms, plants!, load));
 if (forest) stage.scene.add(forest.group);
 
 const airs = new Airs(def);
@@ -124,6 +131,7 @@ function tick(now: number) {
   eye.y += axis('Space', 'KeyC') * speed;
   persp.position.copy(eye);
   persp.rotation.set(pitch, yaw, 0);
+  sea?.update(dt);
   // The plan view wants every lamp lit around the middle of the map.
   forest?.update(dt, eye, top ? Infinity : stage.sight);
   sky.material.uniforms.misty.value = forest?.wild ?? 0;

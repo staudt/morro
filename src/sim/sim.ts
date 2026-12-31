@@ -3,7 +3,7 @@ import { BUTTONS, emptyInput, type InputFrame } from '../core/input';
 import { copy3, wrapAngle, type Vec3 } from '../core/math';
 import { Rng } from '../core/rng';
 import type { Route } from '../world/cableway';
-import type { MapEntity } from '../world/mapFormat';
+import type { MapEntity, SeaDef } from '../world/mapFormat';
 import { NavGrid } from '../world/nav';
 import type { CollisionWorld } from '../world/trace';
 import type { Undergrowth } from '../world/undergrowth';
@@ -63,7 +63,7 @@ export class Sim implements SimContext {
   /** Always begin at this one of the map's starts instead of a random one. */
   startAt: number | null = null;
 
-  constructor(readonly world: CollisionWorld, readonly entities: readonly MapEntity[], seed = 1, readonly wild?: Undergrowth, route?: Route) {
+  constructor(readonly world: CollisionWorld, readonly entities: readonly MapEntity[], seed = 1, readonly wild?: Undergrowth, route?: Route, readonly sea?: SeaDef) {
     this.rng = new Rng(seed);
     this.nav = new NavGrid(world);
     this.enemies = new Enemies(this);

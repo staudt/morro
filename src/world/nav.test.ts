@@ -210,3 +210,12 @@ describe('Laje', () => {
     expect(sensible(p), JSON.stringify(p)).toBe(true);
   });
 });
+
+test('a room under a tower is still a room, and the top of an invisible wall is no floor', () => {
+  const tower = box(-4, 4, 3, 60, -4, 4), edge: ConvexSolid = { ...box(6, 60, -0.5, 40, -60, 60), blocksShots: false };
+  edge.faces.forEach((f) => { f.tex = ''; });
+  const nav = grid(floor(), tower, edge), at = nav.nodeAt(v3());
+  expect(at).toBeGreaterThanOrEqual(0);
+  expect(nav.position(at, v3())).toMatchObject({ x: 0, z: 0 });
+  for (let n = 0; n < nav.size; n++) expect(nav.position(n, v3()).y).toBeLessThan(1);
+});

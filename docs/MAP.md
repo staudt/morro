@@ -1,6 +1,7 @@
 # The final map
 
-The plan for the 500 x 500 m map, approved by the owner on 2026-12-31. Nothing here is built unless it says so. How the game behaves today is in
+The plan for the 500 x 500 m map, approved by the owner on 2026-12-31. Nothing here is built unless it says so. Building began with the beach, on a new map (`rio`) that
+grows north and replaces the old one (`sereno`), which stays for testing. How the game behaves today is in
 [GAMEPLAY.md](GAMEPLAY.md). The [picture](https://claude.ai/artifact/DCkXzKwT3DwJLxYgxGNLEp) shows it to scale, but only the owner can open it, so the
 numbers are repeated here.
 
@@ -22,6 +23,8 @@ depot, the names, the Legion's blades and spears.
 ## Layout
 
 Metres from the north-west corner, x east, y south. In the game's own coordinates that is x - 280 and z = y - 279, so today's favela and downtown stay where they are.
+The beach is built in the same coordinates: city front at z 144, avenue 148 to 162, promenade to 170, waterline at 198. Its first part reaches from x -110 to 90, the plan's
+full width is -280 to 220. The plan's waterline at y 463 (z 184) moved 14 m south to make room for sand. Its side streets line up with those of `centro.ts`.
 
 | District | x | y | Enemies and NPCs | State |
 |---|---|---|---|---|
@@ -59,7 +62,7 @@ Build stalls, shop interiors, seats and vehicles in 3D. Keep the roofs and awnin
 | Town market street | `feira_red` and `feira_green` on canvas canopies (2 m). Use existing boards and metal for counters and frames. |
 | Town roads | `centro_dirt` on packed earth, `centro_gravel` on shoulders and yards, `centro_setts` on old stone streets (2 m). Use `centro_asphalt` and `centro_rain` for dry and wet stretches without repeating drains (2 m). |
 | Town sidewalks and walls | `centro_walk` at 1.5 m gives 75 cm slabs. Use `centro_render` for bare cement, `centro_limewash` for faded house walls and `centro_shuttering` for board-formed concrete under the viaduct (2 m). |
-| City, mall and beach | `cidade_azulejo` on walls (1.5 m), `cidade_pavers` outside (2 m), `shopping_inlay` inside (3 m), `praia_sand` on shore (2 m). Reserve `praia_sea` for distant water (4 m). There is no water impact type yet. |
+| City, mall and beach | `cidade_azulejo` on walls (1.5 m), `cidade_pavers` outside (2 m), `shopping_inlay` inside (3 m), `praia_sand` on shore (2 m). `praia_sea` is the open water (4 m), drawn by `render/sea.ts`. Bullets splash on it. |
 | High-rises | `cidade_precast` on structural walls (3 m), `cidade_stone` on travertine cladding (2 m), `cidade_pastilha` on tiled towers (1 m). Use opaque `cidade_spandrel` between floors (2 m). Leave actual window openings in the geometry. |
 | Construction | `cidade_hollow` on unfinished clay block walls (1.6 m), `cidade_steel` along primed steel beams (1 m), `cidade_plate` on metal stairs and walkways (0.5 m). |
 | Sidewalks | `cidade_calcada` for Portuguese stone paving (2 m), `cidade_hex` for concrete pavers (1.6 m). Run `cidade_guide` ribs along paths and put `cidade_warning` dots at crossings (0.4 m each). |
@@ -89,7 +92,7 @@ Each round ends with a deployed build and the owner's playtest.
 
 1. **The hill** and the ring road, see [HILL.md](HILL.md). Everything else hangs off them.
 2. **Move the forest, extend the town, move the factions.** Gangs leave the bank and police station, the Militia leaves the first lane.
-3. **City, mall and beach.**
+3. **City, mall and beach.** The owner began here: 200 m of beach are built.
 4. **Airport and container yard.** The yard is small enough to come first, as a test of close fights.
 5. **Stadium.**
 6. **The Legion**, with a plan of its own.

@@ -66,6 +66,8 @@ export class Lamps {
     this.bulbs.instanceMatrix.needsUpdate = this.halos.instanceMatrix.needsUpdate = true;
   }
 
+  dispose() { for (const { light } of [...this.shadowed, ...this.plain]) light.dispose(); }
+
   /** Every material is compiled again when the number of lights changes. */
   apply(g: Graphics) {
     const { lamps, size } = GRAPHICS.shadows[g.shadows], lit = GRAPHICS.lights[g.lights].lamps;

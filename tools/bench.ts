@@ -3,7 +3,7 @@ import { emptyInput } from '../src/core/input';
 import { v3 } from '../src/core/math';
 import { BUDGETS } from '../src/data/budgets';
 import { SIZES } from '../src/data/enemies';
-import { MAPS } from '../src/data/maps';
+import { MAPS, type MapName } from '../src/data/maps';
 import { buildMapMeshes } from '../src/render/mapMesh';
 import { Sim } from '../src/sim/sim';
 import { compileMap } from '../src/world/compile';
@@ -26,15 +26,17 @@ export function run() {
     console.log(`  ${name.padEnd(22)}${ms.toFixed(0).padStart(6)} ms`);
     return out;
   };
-  console.log('Opening sereno');
-  const map = timed('compile', () => compileMap(MAPS.sereno));
+  // The map that grows is the one to watch. `npm run bench sereno` measures the old one.
+  const name = (process.argv[2] ?? 'rio') as MapName;
+  console.log(`Opening ${name}`);
+  const map = timed('compile', () => compileMap(MAPS[name]));
   const world = timed('collision', () => new CollisionWorld(map.solids));
   timed('navigation', () => new NavGrid(world));
   timed('navigation, giants', () => new NavGrid(world, SIZES.giant, SIZES.giant.climbs));
   timed('meshes', () => buildMapMeshes(map.solids, () => new Texture()));
   console.log(`  ${'together'.padEnd(22)}${total.toFixed(0).padStart(6)} ms  ${verdict(total, BUDGETS.open)}`);
 
-  const sim = new Sim(world, map.entities, 1, map.forest?.undergrowth, map.cableway);
+  const sim = new Sim(world, map.entities, 1, map.forest?.undergrowth, map.cableway, map.sea);
   const spawns = map.entities.flatMap((e) => (e.type === 'enemy_spawn' ? [e.enemy] : []));
   const input = emptyInput(), at = v3();
   console.log('\nOne sim step, the player standing at the first start');

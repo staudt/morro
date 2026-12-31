@@ -25,6 +25,8 @@ export const GRAPHICS = {
     dirt: { dirt: true, shine: false },
     full: { dirt: true, shine: true },
   },
+  /** The sea: one layer of open water without glints, or two that shine. Depth, foam and swell are the same. */
+  water: { plain: { shine: false }, full: { shine: true } },
   /** The mist never lets the player see farther than this many metres. Not below `SENSES.combatRange`, or enemies could fight unseen. */
   view: { near: 65, middle: 90, far: Infinity },
 };
@@ -34,7 +36,7 @@ export type Graphics = { [K in keyof Rows]: keyof Rows[K] };
 export type Preset = 'low' | 'medium' | 'high';
 
 export const PRESETS: Record<Preset, Graphics> = {
-  low: { resolution: 'reduced', shadows: 'off', lights: 'few', surface: 'plain', view: 'near' },
-  medium: { resolution: 'normal', shadows: 'some', lights: 'some', surface: 'full', view: 'middle' },
-  high: { resolution: 'full', shadows: 'all', lights: 'many', surface: 'full', view: 'far' },
+  low: { resolution: 'reduced', shadows: 'off', lights: 'few', surface: 'plain', water: 'plain', view: 'near' },
+  medium: { resolution: 'normal', shadows: 'some', lights: 'some', surface: 'full', water: 'full', view: 'middle' },
+  high: { resolution: 'full', shadows: 'all', lights: 'many', surface: 'full', water: 'full', view: 'far' },
 };

@@ -36,7 +36,7 @@ const OUTPUT_TRIM = 0.75;
 /** Footsteps are baked quiet for the player's own; others' need to be heard to be useful. */
 const POSITIONAL_STEP_BOOST = 1.8;
 const STEPS = new Set<SoundName>(['footstep', 'sprint_step', 'step_earth', 'rustle', 'splash']);
-const BED_GAIN: Record<Bed, number> = { city: 0.2, forest: 0.26 };
+const BED_GAIN: Record<Bed, number> = { city: 0.2, forest: 0.26, sea: 0.3 };
 
 /** Below this the player counts as fine: no heartbeat. */
 const DANGER_SILENT = 0.05;

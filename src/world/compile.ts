@@ -3,8 +3,8 @@ import type { Vec3 } from '../core/math';
 import { SKIES, TEXTURES } from '../data/textures';
 import { layCableway, withClearings, type Route } from './cableway';
 import type { ConvexSolid, Face } from './convex';
-import type { Block, MapDef, MapEntity, TexSet, V3 } from './mapFormat';
-import { plantForest, plantSolids, reach, type Footprint, type Forest } from './scatter';
+import type { Block, MapDef, MapEntity, SeaDef, TexSet, V3 } from './mapFormat';
+import { plantForest, plantPalms, plantSolids, reach, type Footprint, type Forest, type Plant } from './scatter';
 import { Ground } from './terrain';
 import { Undergrowth } from './undergrowth';
 
@@ -19,6 +19,10 @@ export interface CompiledMap {
   forest?: Forest;
   /** The line of its cable car. Stations and pylons are among the solids, the cabins aren't: they move. */
   cableway?: Route;
+  /** Its surface isn't a solid: bodies wade through and bullets go in. */
+  sea?: SeaDef;
+  /** Planted by hand, outside any forest. Their trunks are among the solids. */
+  palms?: Plant[];
   errors: string[];
 }
 
@@ -87,18 +91,20 @@ function solid(b: Block, faces: Face[], height: number): ConvexSolid {
 function face(b: Block, side: Side, points: Vec3[]): Face {
   const f: Face = { points, tex: texName(b.tex, side) };
   if (b.texScale !== undefined) f.scale = b.texScale;
+  if (b.texTurn && (side === 'top' || side === 'bottom')) f.turn = true;
   return f;
 }
 
-/** Vertical extrusion of a convex outline, given counter-clockwise from above in local x/z. */
-function extrude(b: Block, f: Frame, outline: P2[], y0: number, y1: number): ConvexSolid {
+/** Vertical extrusion of a convex outline, given counter-clockwise from above in local x/z. `taper` scales its top, and 0 makes that a point. */
+function extrude(b: Block, f: Frame, outline: P2[], y0: number, y1: number, taper = 1): ConvexSolid {
   const bottom = outline.map(([x, z]) => toWorld(f, x, y0, z));
-  const top = outline.map(([x, z]) => toWorld(f, x, y1, z));
+  const top = outline.map(([x, z]) => toWorld(f, x * taper, y1, z * taper));
   const faces = outline.map((p, i) => {
     const j = (i + 1) % outline.length;
-    return face(b, sideOfEdge(p, outline[j]), [bottom[i], bottom[j], top[j], top[i]]);
+    return face(b, sideOfEdge(p, outline[j]), taper ? [bottom[i], bottom[j], top[j], top[i]] : [bottom[i], bottom[j], top[i]]);
   });
-  faces.push(face(b, 'top', top), face(b, 'bottom', [...bottom].reverse()));
+  if (taper) faces.push(face(b, 'top', top));
+  faces.push(face(b, 'bottom', [...bottom].reverse()));
   return solid(b, faces, y1 - y0);
 }
 
@@ -252,12 +258,13 @@ export function compileMap(def: Pick<MapDef, 'blocks' | 'entities'> & Partial<Ma
       case 'cylinder': {
         const sides = b.sides ?? DEFAULT_CYLINDER_SIDES;
         if (!Number.isInteger(sides) || sides < 3) return fail('sides must be 3 or more');
+        if (b.taper !== undefined && !(b.taper >= 0)) return fail('taper must not be negative');
         // Half a step of offset puts flat faces, not corners, on the axes.
         const outline = Array.from({ length: sides }, (_, i): P2 => {
           const a = ((i + 0.5) / sides) * 2 * Math.PI;
           return [(Math.cos(a) * w) / 2, (-Math.sin(a) * d) / 2];
         });
-        solids.push(extrude(b, f, outline, 0, h));
+        solids.push(extrude(b, f, outline, 0, h, b.taper));
         break;
       }
     }
@@ -286,8 +293,11 @@ export function compileMap(def: Pick<MapDef, 'blocks' | 'entities'> & Partial<Ma
     forest = { ground, plants, undergrowth: new Undergrowth(ground, plants) };
   }
 
+  const palms = def.palms && plantPalms(def.palms);
+  if (palms) solids.push(...plantSolids(palms));
+
   // Parts have neither a name nor a sky.
   if (def.sky !== undefined && !SKIES.includes(def.sky)) errors.push(`unknown sky '${def.sky}'`);
   if (def.name !== undefined && !def.entities.some((e) => e.type === 'player_start')) errors.push(`map '${def.name}': no player_start`);
-  return { solids, entities: [...entities, ...(line?.lights ?? [])], ...(forest && { forest }), ...(line && { cableway: line.route }), errors };
+  return { solids, entities: [...entities, ...(line?.lights ?? [])], ...(forest && { forest }), ...(line && { cableway: line.route }), ...(def.sea && { sea: def.sea }), ...(palms && { palms }), errors };
 }

@@ -283,7 +283,7 @@ const entities: MapEntity[] = [
 export const laje: MapDef = {
   version: 1,
   name: 'laje',
-  sky: 'favela_sky',
+  sky: 'rio_night',
   ambient: { sky: '#7f8ba6', ground: '#463d36', intensity: 0.68 },
   // The moon in the panorama hangs in the east.
   sun: { color: '#a9bbdc', intensity: 1.75, dir: [-0.55, -0.75, -0.35] },

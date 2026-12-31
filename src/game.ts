@@ -5,12 +5,12 @@ import type { GameEvent } from './core/events';
 import { BrowserInput } from './core/input';
 import { FixedLoop } from './core/loop';
 import { onSettings, settings } from './core/settings';
-import type { Vec3 } from './core/math';
+import { smooth, type Vec3 } from './core/math';
 import { bringHome, loadStash, saveStash, stashWorth } from './core/stash';
 import { GRAPHICS, type Graphics } from './data/graphics';
 import { HEALTH } from './data/health';
 import { LOOT } from './data/loot';
-import { MAPS, type MapName } from './data/maps';
+import { daylight, MAPS, type MapName } from './data/maps';
 import { RAID } from './data/raid';
 import { WEAPONS } from './data/weapons';
 import { ARENA_KEYS } from './data/arena';
@@ -23,20 +23,24 @@ import { ForestView, loadPlants, type PlantShapes } from './render/forest';
 import { Effects } from './render/fx';
 import { buildMapMeshes, buildSky, hideFar, setSurface } from './render/mapMesh';
 import type { LampDef } from './render/lamps';
+import { buildPalms } from './render/palms';
 import { PickupViews } from './render/pickups';
 import { RaidViews } from './render/raid';
 import { Stage, textureLoader } from './render/scene';
+import { SeaView } from './render/sea';
 import { buildStains } from './render/stains';
 import { Viewmodels } from './render/viewmodel';
 import { Sim, SIM_HZ } from './sim/sim';
 import { Hud, TEXT } from './ui/hud';
 import type { HudState } from './ui/hudState';
 import { Menus, type Report } from './ui/menus';
-import { compileMap } from './world/compile';
+import { compileMap, type CompiledMap } from './world/compile';
 import { CollisionWorld } from './world/trace';
 
 /** Milliseconds between two readings of the frame counter. */
 const FPS_EVERY = 500;
+/** Metres from the waterline to where the surf can no longer be heard. */
+const SURF_HEARD = 130;
 
 /** Wires input, sim, rendering, sound and UI together. Holds no gameplay rules. */
 export class Game {
@@ -66,6 +70,11 @@ export class Game {
   private pickups!: PickupViews;
   private raid!: RaidViews;
   private sky!: ReturnType<typeof buildSky>;
+  /** What changes between day and night: sky and lamps. */
+  private lit?: Group;
+  private day: boolean;
+  private compiled!: CompiledMap;
+  private seaView?: SeaView;
   private forest?: ForestView;
   private cars?: CableCarViews;
   private airs!: Airs;
@@ -82,8 +91,13 @@ export class Game {
   private fpsFrom = 0;
   private frameMs = 0;
 
-  /** `seed`: for the finds and everything else left to chance. `start`: where every raid begins, instead of a random place. */
-  constructor(canvas: HTMLCanvasElement, ui: HTMLElement, private readonly first: MapName, private readonly seed: number, private readonly startAt: number | null = null) {
+  /**
+   * `seed`: for the finds and everything else left to chance. `start`: where every raid begins, instead of a random place.
+   * `time`: when it is, instead of either.
+   */
+  constructor(canvas: HTMLCanvasElement, ui: HTMLElement, private readonly first: MapName, private readonly seed: number,
+    private readonly startAt: number | null = null, private readonly time: 'day' | 'night' | null = null) {
+    this.day = time === 'day';
     this.input = new BrowserInput(canvas);
     this.stage = new Stage(canvas);
     this.hud = new Hud(ui);
@@ -128,10 +142,10 @@ export class Game {
     this.map = name;
     const { scene } = this.stage;
     const def = MAPS[name];
-    const map = compileMap(def);
+    const map = this.compiled = compileMap(def);
     if (map.errors.length) throw new Error(`Map ${name}: ${map.errors.join('; ')}`);
     const world = this.world = new CollisionWorld(map.solids);
-    this.sim = new Sim(world, map.entities, this.seed, map.forest?.undergrowth, map.cableway);
+    this.sim = new Sim(world, map.entities, this.seed, map.forest?.undergrowth, map.cableway, map.sea);
     if (this.startAt !== null) {
       this.sim.startAt = this.startAt;
       this.sim.restart();
@@ -149,11 +163,11 @@ export class Game {
     const level = this.level = new Group();
     scene.add(level);
     this.cars = map.cableway && new CableCarViews(level, map.cableway, this.loadTexture);
-    this.stage.setMap(def, world, [...map.entities.filter((e): e is LampDef => e.type === 'light'), ...(this.cars?.lamps ?? [])], level);
-    this.sky = buildSky(def.sky, this.loadTexture);
     this.walls = buildMapMeshes(map.solids, this.loadTexture);
-    level.add(this.walls, this.sky, buildStains(world, this.sim.nav).mesh);
-    this.airs = new Airs(def);
+    level.add(this.walls, buildStains(world, this.sim.nav).mesh);
+    this.seaView = map.sea && new SeaView(map.sea, this.loadTexture);
+    if (this.seaView) level.add(this.seaView.group);
+    if (map.palms) level.add(buildPalms(map.palms, this.plants, this.loadTexture));
     this.forest = undefined;
     if (map.forest) {
       this.forest = new ForestView(map.forest, def, this.plants, this.loadTexture);
@@ -166,12 +180,32 @@ export class Game {
     this.raid = new RaidViews(level, this.sim.raid);
     if (this.fx) this.fx.setWorld(world);
     else this.fx = new Effects(scene, world);
-    this.fx.ambient.set(def.ambient.sky).lerp(new Color(1, 1, 1), 0.35).multiplyScalar(def.ambient.intensity);
+    this.fx.setSea(map.sea);
+    this.lit = undefined;
+    this.light();
     this.hudState.exits = this.sim.raid.exits.map((e) => ({ name: e.name, x: 0, y: 0, far: 0, shown: false }));
     this.faceStart();
   }
 
+  /** Sky, sun, lamps and mist for the time of day. Nothing solid changes, so this takes no time. */
+  private light() {
+    const def = this.day ? daylight(MAPS[this.map]) : MAPS[this.map], { level } = this;
+    if (this.lit) {
+      level.remove(this.lit);
+      this.lit.traverse((o) => { if ((o as Mesh).isMesh) (o as Mesh).geometry.dispose(); });
+    }
+    level.add(this.lit = new Group());
+    const lamps = this.compiled.entities.filter((e): e is LampDef => e.type === 'light' && !(this.day && e.dusk));
+    this.stage.setMap(def, this.world, [...lamps, ...(this.cars?.lamps ?? [])], this.lit);
+    this.sky = buildSky(def.sky, this.loadTexture);
+    this.lit.add(this.sky);
+    this.airs = new Airs(def);
+    this.forest?.setAir(def);
+    this.fx.ambient.set(def.ambient.sky).lerp(new Color(1, 1, 1), 0.35).multiplyScalar(def.ambient.intensity);
+  }
+
   private applySurface() {
+    this.seaView?.setWater(settings.water);
     if (settings.surface === this.surface) return;
     this.surface = settings.surface;
     setSurface(this.level, GRAPHICS.surface[this.surface]);
@@ -185,7 +219,13 @@ export class Game {
   }
 
   private begin() {
-    if (this.sim.raid.state === 'on') {
+    // The practice arena is a place at night, whatever the last raid was.
+    const raid = this.sim.raid.state === 'on', day = this.time ? this.time === 'day' : raid && Math.random() < 0.5;
+    if (day !== this.day) {
+      this.day = day;
+      this.light();
+    }
+    if (raid) {
       this.stash.raids++;
       this.save();
     }
@@ -326,13 +366,17 @@ export class Game {
     this.audio.setListener(cam.position, view.forward, view.up);
     this.sky.position.copy(cam.position);
     this.forest?.update(dt, cam.position, this.stage.sight);
+    this.seaView?.update(dt);
     const wild = this.forest?.wild ?? 0, sky = this.sky.material.uniforms;
     // Trees and towers far away would look lighter than the night behind them if the mist didn't hide the lower sky.
     sky.misty.value = wild;
     if (sim.cars) this.cars?.update(sim.cars.cabins, alpha, this.stage);
     this.stage.update(dt, cam.position, this.airs.update(cam.position, sky, this.forest?.air));
     hideFar(this.walls, cam.position, this.stage.sight);
-    if (this.playing) this.audio.setAmbience({ city: 1 - wild * 0.85, forest: wild });
+    if (this.playing) {
+      const { sea } = this.compiled, surf = sea ? smooth(1 - (sea.shore - cam.position.z) / SURF_HEARD) : 0;
+      this.audio.setAmbience({ city: 1 - Math.max(wild * 0.85, surf * 0.6), forest: wild, sea: surf });
+    }
     this.updateHud(dt, def);
     const t = performance.now();
     this.stage.render(cam, sim.health.alive ? this.viewmodels : undefined);

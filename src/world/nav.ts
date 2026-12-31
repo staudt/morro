@@ -1,7 +1,7 @@
 import type { Vec3 } from '../core/math';
 import type { Rng } from '../core/rng';
 import { NAV } from '../data/nav';
-import type { ConvexSolid } from './convex';
+import { isEdge, type ConvexSolid } from './convex';
 import { newHit, type CollisionWorld } from './trace';
 
 /** walk: just go there, steps and ramps included. drop: walk off an edge. climb: a ledge too high to step onto. */
@@ -308,15 +308,30 @@ export class NavGrid {
     const { solids } = this.world;
     this.built = new Uint8Array(this.nx * this.nz).fill(solids.some((s) => s.terrain) ? 0 : BUILT);
     const reach = this.halfWidth + 2 * MARGIN;
-    for (const s of solids) {
-      if (s.terrain || s.collide === false) continue;
-      const { x0, x1, y0, y1, z0, z1 } = bounds(s);
+    /** Where the tall box in a column begins. */
+    const under = new Float64Array(this.built.length).fill(-Infinity);
+    const boxes = solids.filter((s) => s.collide !== false).map((s) => ({ s, ...bounds(s) }));
+    for (const { s, x0, x1, y0, y1, z0, z1 } of boxes) {
+      if (s.terrain) continue;
       const square = y1 - y0 > SKY && s.faces.every((f) => f.points.every((p) => (p.x === x0 || p.x === x1) && (p.z === z0 || p.z === z1)));
       const lastX = Math.floor((x1 + reach) / NAV.cell), lastZ = Math.floor((z1 + reach) / NAV.cell);
       for (let cz = Math.ceil((z0 - reach) / NAV.cell); cz <= lastZ; cz++) {
         for (let cx = Math.ceil((x0 - reach) / NAV.cell); cx <= lastX; cx++) {
           const c = this.columnOf(cx - this.x0, cz - this.z0), x = cx * NAV.cell, z = cz * NAV.cell;
-          if (c >= 0) this.built[c] = Math.max(this.built[c], square && x > x0 && x < x1 && z > z0 && z < z1 ? FULL : BUILT);
+          if (c < 0) continue;
+          const full = square && x > x0 && x < x1 && z > z0 && z < z1;
+          this.built[c] = Math.max(this.built[c], full ? FULL : BUILT);
+          if (full) under[c] = Math.max(under[c], y0);
+        }
+      }
+    }
+    // Unless there is a floor with room to stand below it: a shop under a tower.
+    for (const { x0, x1, y1, z0, z1 } of boxes) {
+      const lastX = Math.floor(x1 / NAV.cell), lastZ = Math.floor(z1 / NAV.cell);
+      for (let cz = Math.ceil(z0 / NAV.cell); cz <= lastZ; cz++) {
+        for (let cx = Math.ceil(x0 / NAV.cell); cx <= lastX; cx++) {
+          const c = this.columnOf(cx - this.x0, cz - this.z0);
+          if (c >= 0 && this.built[c] === FULL && y1 <= under[c] - this.height) this.built[c] = BUILT;
         }
       }
     }
@@ -330,7 +345,7 @@ export class NavGrid {
     // On open ground a body rests on the highest piece below it, and nothing else can be in the way.
     const top = new Float64Array(this.nx * this.nz).fill(-Infinity), level = new Uint8Array(this.nx * this.nz);
     this.world.solids.forEach((solid, index) => {
-      if (solid.collide === false) return;
+      if (solid.collide === false || isEdge(solid)) return;
       const { x0, x1, y0, y1, z0, z1 } = bounds(solid);
       const firstX = Math.ceil((x0 - this.halfWidth) / NAV.cell), lastX = Math.floor((x1 + this.halfWidth) / NAV.cell);
       const firstZ = Math.ceil((z0 - this.halfWidth) / NAV.cell), lastZ = Math.floor((z1 + this.halfWidth) / NAV.cell);

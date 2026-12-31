@@ -16,7 +16,7 @@ for (const el of document.querySelectorAll('input')) {
   show();
 }
 input('volume').addEventListener('input', () => audio.setVolume(value('volume')));
-input('ambience').addEventListener('input', () => audio.setAmbience({ city: value('ambience'), forest: 0 }));
+input('ambience').addEventListener('input', () => audio.setAmbience({ city: value('ambience'), forest: 0, sea: 0 }));
 
 function play(name: SoundName) {
   audio.unlock();

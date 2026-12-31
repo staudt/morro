@@ -8,6 +8,7 @@ import { clamp, copy3, type Vec3 } from '../core/math';
 import { FX, ORB } from '../data/fx';
 import { GRAPHICS } from '../data/graphics';
 import type { Orb } from '../sim/orbs';
+import type { SeaDef } from '../world/mapFormat';
 import { newHit } from '../world/trace';
 import { B, D, P, bloodAtlas, decalAtlas, particleAtlas } from './fx/atlas';
 import { Casings, type RayWorld } from './fx/casings';
@@ -31,6 +32,7 @@ type Blood = Extract<GameEvent, { type: 'blood' }>;
 type RGB = [number, number, number];
 
 const lin = (hex: number): RGB => new THREE.Color(hex).toArray() as RGB;
+const WATER = lin(0xc4d8d6), UP: Vec3 = { x: 0, y: 1, z: 0 };
 /** Colour of what gets knocked off each surface. */
 const DUST: Record<Surface, RGB> = {
   concrete: lin(0xb4ab9c), brick: lin(0xb5654a), metal: lin(0x9a9a9a), wood: lin(0xb98a55),
@@ -72,6 +74,7 @@ export class Effects {
   private readonly hit = newHit();
   private readonly end: Vec3 = { x: 0, y: 0, z: 0 };
   private readonly down: Vec3 = { x: 0, y: 0, z: 0 };
+  private sea?: SeaDef;
   /** Things that wait for a bullet or a drop of blood to arrive. */
   private readonly waiting: { left: number; run: () => void }[] = [];
   /** Where this frame's bullets ended and when their streaks get there. */
@@ -102,10 +105,11 @@ export class Effects {
     switch (e.type) {
       case 'tracer':
         this.arrivals.push({ at: e.to, time: this.tracers.add(e.owner === 'player' ? view.muzzle : e.from, e.to, e.owner === 'enemy') });
+        this.intoSea(e.from, e.to, this.arrivals[this.arrivals.length - 1].time);
         if (e.owner === 'enemy') this.flashes.add('gunfire', e.from.x, e.from.y, e.from.z);
         break;
       case 'impact':
-        this.onArrival(e.pos, () => this.impact(e));
+        if (!this.sea || e.pos.y > this.sea.y) this.onArrival(e.pos, () => this.impact(e));
         break;
       case 'spark':
         this.spark(e.pos, e.power);
@@ -322,6 +326,20 @@ export class Effects {
       spec.b = rnd(0.05, 0.35);
       this.particles.spawn();
     }
+  }
+
+  setSea(sea?: SeaDef) { this.sea = sea; }
+
+  /** A bullet that ends below the surface throws up water where it went in, `time` being when it would arrive. */
+  private intoSea(from: Vec3, to: Vec3, time: number): void {
+    if (!this.sea || to.y >= this.sea.y || from.y <= this.sea.y) return;
+    const k = (from.y - this.sea.y) / (from.y - to.y), p = { x: from.x + (to.x - from.x) * k, y: this.sea.y, z: from.z + (to.z - from.z) * k };
+    const run = () => {
+      const scale = this.reach(p);
+      this.dust(p, UP, WATER, this.n(5 * scale), scale * 1.2, p.y);
+      this.debris(p, UP, P.drop, WATER, this.n(9 * scale), scale, p.y - 1);
+    };
+    this.waiting.push({ left: time * k, run });
   }
 
   private impact(e: Impact): void {

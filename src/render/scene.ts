@@ -46,7 +46,7 @@ export class Stage {
 
   apply(s: Settings) {
     const { shadows, lights } = this.graphics;
-    this.graphics = { resolution: s.resolution, shadows: s.shadows, lights: s.lights, surface: s.surface, view: s.view };
+    this.graphics = { resolution: s.resolution, shadows: s.shadows, lights: s.lights, surface: s.surface, water: s.water, view: s.view };
     this.look = s.look;
     this.renderer.toneMappingExposure = s.brightness;
     const size = GRAPHICS.shadows[s.shadows].moon;
@@ -72,6 +72,7 @@ export class Stage {
     this.sun.color.set(def.sun.color);
     this.sun.intensity = def.sun.intensity;
     this.sunOffset.set(...def.sun.dir).normalize().multiplyScalar(-45);
+    this.lamps?.dispose();
     this.lamps = new Lamps(root, lights, world);
     this.fires = new Fires(root, lights);
     this.lamps.apply(this.graphics);

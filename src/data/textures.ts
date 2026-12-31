@@ -65,4 +65,4 @@ export const SCATTERED = new Set([
 /** Parts of these glow at night. */
 export const GLOWING = new Set(['favela_window_lit', 'favela_ceiling_lamp', 'ceiling_light_panel', 'favela_lamp', 'centro_metro', 'teleferico']);
 /** 2048x512 panoramas, wrapping horizontally. */
-export const SKIES = ['favela_sky', 'sky_night'];
+export const SKIES = ['favela_sky', 'sky_night', 'rio_day', 'rio_night'];

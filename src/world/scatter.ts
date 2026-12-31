@@ -3,6 +3,7 @@ import { hash3, Rng } from '../core/rng';
 import { GROWTH, SPECIES, type Flora, type Layer, type Species } from '../data/flora';
 import type { Route } from './cableway';
 import type { ConvexSolid, Face } from './convex';
+import type { PalmDef } from './mapFormat';
 import type { Ground } from './terrain';
 import type { Undergrowth } from './undergrowth';
 
@@ -164,7 +165,12 @@ function lay(p: Plant, ground: Ground) {
   p.leanZ = Math.atan2(a - b, half * 2);
 }
 
-/** What bodies and bullets hit of the plants. The forest renderer draws them, so these have no picture. */
+/** Palms planted by hand along streets and beaches. */
+export function plantPalms(palms: readonly PalmDef[]): Plant[] {
+  return palms.map(({ at: [x, y, z], yaw = 0, scale = 1 }): Plant => ({ kind: 'palm', shape: species('palm').shapes[0], pos: { x, y, z }, yaw: (yaw * Math.PI) / 180, scale, leanX: 0, leanZ: 0 }));
+}
+
+/** What bodies and bullets hit of the plants. Others draw them, so these have no picture. */
 export function plantSolids(plants: readonly Plant[]): ConvexSolid[] {
   const out: ConvexSolid[] = [];
   const quad = (points: Vec3[]): Face => ({ points, tex: '' });

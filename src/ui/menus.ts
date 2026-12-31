@@ -42,6 +42,7 @@ const ROWS: Row[] = [
   { kind: 'select', key: 'shadows', options: TEXT.shadowsOptions },
   { kind: 'select', key: 'lights', options: TEXT.lightsOptions },
   { kind: 'select', key: 'surface', options: TEXT.surfaceOptions },
+  { kind: 'select', key: 'water', options: TEXT.waterOptions },
   { kind: 'select', key: 'view', options: TEXT.viewOptions },
   { kind: 'check', key: 'soundRing' },
   { kind: 'check', key: 'fpsCounter' },
@@ -77,7 +78,7 @@ function row(r: Row): string {
 const HTML: Record<Exclude<Screen, null> | 'settings', string> = {
   title: `<header>${WORDMARK}<p>${TEXT.subtitle}</p></header>
     <div><p class="m-note"></p><p>${TEXT.briefing}</p></div>
-    <nav>${button('play:sereno', TEXT.raid, true)}${button('play:laje', TEXT.practice)}${button('settings', TEXT.settings)}</nav>${controls}`,
+    <nav>${button('play:rio', TEXT.raid, true)}${button('play:sereno', TEXT.oldRaid)}${button('play:laje', TEXT.practice)}${button('settings', TEXT.settings)}</nav>${controls}`,
   pause: `<header><h2>${TEXT.paused}</h2><p class="m-note"></p></header>
     <nav>${button('resume', TEXT.resume, true)}${button('restart', TEXT.restart)}${button('settings', TEXT.settings)}${button('quit', TEXT.toTitle)}</nav>${controls}`,
   dead: `<header><h2>${TEXT.dead}</h2></header><div>${REPORT}</div><nav>${button('restart', TEXT.again, true)}${button('quit', TEXT.toTitle)}</nav>`,

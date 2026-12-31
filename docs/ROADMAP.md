@@ -25,9 +25,10 @@ Combat and enemies are iterated first. The owner signed off on it, so maps and t
 | Groundwork, round 2: graphics settings for slower PCs | Built, waiting for the owner's playtest |
 | Large map: districts baked at build time, then loaded in tiles | Planned again when building it starts |
 | Final map: layout and faction territories, see [MAP.md](MAP.md) | Approved by the owner |
-| Final map 1: the favela becomes a hill, with the ring road, see [HILL.md](HILL.md) | Plan approved by the owner, not started. First bare grey terraces to play |
+| Final map 1: the favela becomes a hill, with the ring road, see [HILL.md](HILL.md) | Plan approved by the owner, not started. The owner chose to begin with the beach |
 | Final map 2: forest moved, town extended, gangs and Militia on their own ground | Not started. The owner wants the factions left as they are for now |
-| Final map 3: city, mall and beach | Not started |
+| Final map 3, first part: 200 m of beach, promenade, avenue and city front, on a new map of its own | Built, waiting for the owner's playtest |
+| Final map 3: the rest of the beach, the city and the mall | Not started |
 | Final map 4: airport and container yard | Not started |
 | Final map 5: stadium | Not started |
 | M4 Human factions: the Legion (working name), a primitive faction across the city | Later, needs a plan of its own |
@@ -37,6 +38,37 @@ Combat and enemies are iterated first. The owner signed off on it, so maps and t
 Each round ends with a deployed build and the owner's playtest. The next one starts only after sign-off.
 
 ## Where we left off
+
+**The final map has begun, from the south.** The owner decided: a new map from scratch that replaces Morro do Sereno, only the beach for now, growing north. The old map stays
+in the menu for testing. Each raid is by day or by night at random. The sea can be waded to the waist. A few possessed and one Scavenger, no Militia or gangs yet.
+The map is `rio.ts`, its first district `praia.ts`: 200 of the 500 m, between two headlands that move outwards as it grows. What is there is under Beach in [GAMEPLAY.md](GAMEPLAY.md).
+
+Decided without the owner, easy to change: two ways out (speedboat at the end of the pier, buggy by the western tunnel), the hotel, market and bar as the only buildings to enter,
+9 possessed, and the old map also gets day or night at random.
+
+What it costs (Node 22.4.1, frames at 1600 x 900 on the owner's PC):
+
+| | Before | After |
+|---|---|---|
+| Opening the old map, all / its meshes | 4746 / 2439 ms | 4500 to 5100 / 2000 to 2350 ms |
+| Opening the new map, all / its meshes | 2669 / 2035 ms as first built | 2300 / 1100 to 1470 ms, **over the budget of 1000** |
+| Triangles, new map / old map | 207,000 / 248,000 | 143,000 / 205,000 |
+| Frame at the starts, by day and night | | 4 to 9 ms, 170 to 500 calls. The budget is 8 |
+| Sim step with 10 / 40 enemies | | 0.05 / 0.20 ms |
+| The sea across the whole picture | | 0.7 ms, at 3840 x 2160 2.2 ms, plain 1.5 |
+
+The meshes were the largest cost: `mapMesh.ts` now leaves out whatever is buried in another solid, and only asks the solids nearby for corner shade. The pictures are the same.
+Baking at build time is what brings opening under a second. It has to come before the map gets much larger.
+
+Two faults came up on the way and are fixed for every map: rooms under tall towers were missing from the path grid, and invisible walls darkened whatever stood in them.
+
+Questions for the playtest: is the beach too open against a Scavenger's rifle, is the avenue too dark by day, does wading feel right, is the surf too loud?
+Still to come from the owner: pictures for the front of the flats, palm fronds and signs.
+
+Before that, both old maps got the Rio night horizon. `?sky=day` or `?sky=night` picks the time of day, with matching sun, ambient light and haze.
+Rebuild the two 2048 × 512 panoramas with `python art/build_skies.py`. They share the existing dome and only one loads per session.
+The Node benchmark excludes sky rendering. On Node 22.4, Sereno opened in 4659 ms before and 5136 ms after (1000 ms budget).
+At 344 enemies the step averaged 1.74 / 1.85 ms, p99 3.40 / 3.83 ms. A separate Node 24 run reached 4.32 ms p99 at 339 enemies.
 
 The owner approved M1 and asked to go on with the roadmap. Built since and deployed: their playtest
 notes (faster movement, higher climbs, wider spread, a stronger Sprinter, noise), then the first district and a raid loop on

@@ -8,6 +8,8 @@ export interface Face {
   tex: string;
   /** Metres covered by one texture repeat. Default 2. */
   scale?: number;
+  /** The picture is turned a quarter. Floors only. */
+  turn?: boolean;
 }
 
 /**
@@ -24,6 +26,9 @@ export interface ConvexSolid {
   /** Default true. False: bullets and sight pass (railings, fences). Bodies still collide. */
   blocksShots?: boolean;
 }
+
+/** An invisible wall at the edge of a map. It only stops bodies: it takes no light away, and its top is not a floor. */
+export const isEdge = (s: ConvexSolid) => s.blocksShots === false && s.faces.every((f) => !f.tex);
 
 /** Axis-aligned box from two corners. */
 export function boxSolid(min: Vec3, max: Vec3, tex = 'favela_concrete', surface: Surface = 'concrete'): ConvexSolid {

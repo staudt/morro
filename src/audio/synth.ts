@@ -945,6 +945,27 @@ export function renderForest(sr = DEFAULT_SAMPLE_RATE): Float32Array {
   return setPeak(seamless(raw, sr * LENGTH), 0.5);
 }
 
+/** Looping surf: three waves of uneven strength rolling in, breaking and hissing back over the sand, above a low roar. */
+export function renderSea(sr = DEFAULT_SAMPLE_RATE): Float32Array {
+  const k = kit(sr, 7717), LENGTH = 15;
+  const roar = k.filtered('lp', 210, 0.6), wash = k.filtered('bp', 620, 0.4), hiss = k.filtered('hp', 2600, 0.5);
+  /** When each wave breaks, and how strong it is. */
+  const waves = [[2.4, 0.8], [7.1, 1], [12.3, 0.65]];
+  const swell = (t: number, rise: number, fall: number, late: number) => {
+    let sum = 0;
+    // The ones before and after the loop too, so that its ends meet.
+    for (const [at, power] of waves) {
+      for (const turn of [-LENGTH, 0, LENGTH]) {
+        const d = t - at - late - turn;
+        sum += power * Math.exp(-((d / (d < 0 ? rise : fall)) ** 2));
+      }
+    }
+    return sum;
+  };
+  const raw = k.mix(LENGTH + 1, [(t) => roar(t) * (0.5 + 0.9 * swell(t, 1.5, 1.1, 0)) + wash(t) * 0.55 * swell(t, 0.5, 1.2, 0.2) + hiss(t) * 0.11 * swell(t, 0.4, 1.9, 0.7)]);
+  return setPeak(seamless(raw, sr * LENGTH), 0.5);
+}
+
 /** Stereo impulse response for a narrow alley: a few hard slaps, then a short dark wash. */
 export function renderImpulse(sr = DEFAULT_SAMPLE_RATE): [Float32Array, Float32Array] {
   const side = (seed: number, slaps: [number, number][]) => {

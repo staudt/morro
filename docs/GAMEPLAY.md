@@ -39,6 +39,9 @@ edits them live and copies the changes as text.
   others: they take cover and fight as a unit.
 - A cable car goes from downtown over the favela to the forest, two cabins in opposite directions that meet in the middle, all the way and back.
   It is there to jump out of, anywhere. The map will grow and the line will move, so its route is worked out from the stations.
+- **The final map starts at the beach**, inspired by Rio: sea, promenade, avenue, city. It grows north from there and replaces Morro do Sereno, which stays for testing.
+- **Day and night:** each raid is one or the other, at random, and stays that way until it ends.
+- The sea can be waded to about the waist, slower and slower, and no farther.
 - Later: a dive.
 
 ## Movement
@@ -49,6 +52,9 @@ edits them live and copies the changes as text.
 | Slide | Crouch while sprinting. Starts at 11.6 m/s, lasts 0.9 s on the flat, gains speed downhill |
 | Slide hop | Jump out of a slide keeps the speed, landing into another adds 0.8 m/s, up to 13.5 |
 | Mantle | Move at a ledge 0.6 to 3.1 m high and jump, so a storey can be climbed. Ledges up to 1.1 m are vaulted at speed |
+
+In the sea everybody slows down with the depth, to 42% of their speed at 0.9 m. Jumps get lower, slides end or don't start, and steps splash and carry 1.5 times as far.
+Levers: `WADE` in `src/data/sea.ts`.
 
 Inside a cabin or under a balcony the ledge below the ceiling is climbed, not the roof above it.
 
@@ -190,7 +196,9 @@ Every sound the player makes has a radius in which enemies who don't know about 
 
 ## Raids
 
-The title screen starts a raid in Morro do Sereno, the first district. Rules are in `src/data/raid.ts`, finds in `loot.ts`.
+The title screen starts a raid on the beach, or on the old map, Morro do Sereno. Rules are in `src/data/raid.ts`, finds in `loot.ts`. Every raid is by day or by night at random.
+Street lamps are dark by day. `?sky=day` or `?sky=night` picks one, `?map=sereno` opens the old map. The practice arena follows neither: it is always night. The points about
+the district, enemies and ways out below describe the old map.
 
 - **District:** 72 x 84 m, five levels climbing 12 m from the street to the football court, the boss's house and the water
   tower. Flat roofs continue the lane behind them. The forest lies above that, downtown below the street. A raid begins at
@@ -210,6 +218,18 @@ The title screen starts a raid in Morro do Sereno, the first district. Rules are
 
 Measured before the human factions came, with a bot that loots level 1 without fighting: 3 to 8 enemies end up in the fight when it walks, 6 to 16 when it
 sprints, 23 to 29 when it also fires a shotgun shell every 5 s.
+
+## Beach
+
+Praia, the first 200 m of the final map's southern edge. The layout is in `src/data/maps/praia.ts`.
+
+- **From north to south:** apartment fronts, the avenue with wrecks as cover, the promenade with five kiosks and palms, sand a metre lower, and the sea. Three side streets are
+  shut off with containers until the city behind them is built. Rock closes both ends, with the avenue running into collapsed tunnels.
+- **Buildings to enter:** the hotel, three floors and a terrace that overlooks everything, the corner bar and the market. On the sand two lifeguards' posts with a lookout, and a
+  trawler that ran aground.
+- **Enemies:** 9 possessed and a Scavenger in the market.
+- **Getting out:** the speedboat at the end of the pier, with no cover on the way, or the buggy by the western tunnel.
+- `?start=1` to `3` picks the start: the two western side streets' ends and the eastern pavement.
 
 ## Forest
 

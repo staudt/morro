@@ -7,6 +7,7 @@ import type { EnemyKind, Faction } from '../data/enemies';
 import type { HumanGun } from '../data/humans';
 import type { LootId } from '../data/loot';
 import type { PickupKind } from '../data/pickups';
+import type { SeaDef } from '../world/mapFormat';
 import type { NavGrid } from '../world/nav';
 import type { CollisionWorld } from '../world/trace';
 import type { Undergrowth } from '../world/undergrowth';
@@ -113,6 +114,8 @@ export interface SimContext {
   readonly nav: NavGrid;
   /** Leaves that hide and rustle, on maps with a forest. */
   readonly wild?: Undergrowth;
+  /** Open water to wade into, on maps with a shore. */
+  readonly sea?: SeaDef;
   readonly rng: Rng;
   readonly player: Player;
   readonly actors: Actor[];

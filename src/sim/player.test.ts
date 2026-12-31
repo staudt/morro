@@ -4,6 +4,7 @@ import { emptyInput, type InputFrame } from '../core/input';
 import { v3, type Vec3 } from '../core/math';
 import { Rng } from '../core/rng';
 import { MOVEMENT } from '../data/movement';
+import { WADE } from '../data/sea';
 import { boxSolid, type ConvexSolid } from '../world/convex';
 import { CollisionWorld } from '../world/trace';
 import { Player } from './player';
@@ -415,4 +416,28 @@ test('random play in a messy room never ends inside a solid, and repeats exactly
   let mantles = a.mantles;
   for (let s = 2; s < 8; s++) mantles += play(s).mantles;
   expect(mantles).toBeGreaterThan(5);
+});
+
+describe('in the sea', () => {
+  /** A flat sea bed this far under the surface. */
+  const under = (depth: number, hold: Partial<InputFrame> = {}) => {
+    const r = new Rig([FLOOR]);
+    Object.assign(r, { sea: { y: depth, shore: 0, slope: 0.1, x: [-100, 100], z: 100 } });
+    return r.step(240, { moveY: 1, ...hold });
+  };
+
+  test('wading slows down with the depth, and nobody slides through the water', () => {
+    const [dry, shallow, deep] = [-1, 0.3, 2].map((d) => under(d).player.speed);
+    expect(dry).toBeCloseTo(walk, 2);
+    expect(shallow).toBeLessThan(dry);
+    expect(deep).toBeCloseTo(walk * WADE.slow, 1);
+    const slides = (depth: number) => { const r = under(depth, { sprint: true }); r.step(30, { crouch: true }); return r.count('slide'); };
+    expect(slides(-1)).toBe(1);
+    expect(slides(WADE.deep)).toBe(0);
+  });
+
+  test('steps in the water carry farther', () => {
+    const loudest = (depth: number) => Math.max(...under(depth).noises);
+    expect(loudest(0.1)).toBeGreaterThan(loudest(-1));
+  });
 });
