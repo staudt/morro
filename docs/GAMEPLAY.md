@@ -240,15 +240,18 @@ sprints, 23 to 29 when it also fires a shotgun shell every 5 s.
 
 ## Beach
 
-Praia, the first 200 m of the final map's southern edge. The layout is in `src/data/maps/praia.ts`.
+Praia, the final map's southern edge, x -280 to 90. The last 130 m in the east are still missing. The layout is in `src/data/maps/praia.ts`, the west in `praiaWest.ts`.
 
-- **From north to south:** apartment fronts, the avenue with wrecks as cover, the promenade with five kiosks and palms, sand a metre lower, and the sea. Three side streets are
+- **From north to south:** apartment fronts, the avenue with wrecks as cover, the promenade with nine kiosks and palms, sand a metre lower, and the sea. Six side streets are
   shut off with containers until the city behind them is built. Rock closes both ends, with the avenue running into collapsed tunnels.
-- **Buildings to enter:** the hotel, three floors and a terrace that overlooks everything, the corner bar and the market. On the sand two lifeguards' posts with a lookout, and a
+- **Buildings to enter:** the hotel, three floors and a terrace that overlooks everything, the corner bar and the market. In the west a building site, three open floors below a crane, and an arcade of shops with a gym above. On the sand three lifeguards' posts with a lookout, and a
   trawler that ran aground.
-- **Enemies:** 9 possessed and a Scavenger in the market.
-- **Getting out:** the speedboat at the end of the pier, with no cover on the way, or the buggy by the western tunnel.
-- `?start=1` to `3` picks the start: the two western side streets' ends and the eastern pavement.
+- **The west:** a fort at the very end, with a yard, a guardroom, gun rooms with slits towards the sea, and a roof with battlements that overlooks half the beach. It holds the most
+  loot in one place: a safe, two crates, two lockers and more. East of it a small fenced football pitch, floodlit at night, with rows to sit on. Bullets go through its wire. Then the skate
+  plaza, sunk into a platform level with the promenade. The proper stadium comes later, in the north-west.
+- **Enemies:** 18 possessed all over, a Scavenger in the market and one on the building site.
+- **Getting out:** the speedboat at the end of the pier, with no cover on the way, or the buggy by the western tunnel, outside the fort. They are 340 m apart.
+- `?start=1` to `5` picks the start: the middle street, the one west of it, the eastern pavement, and two side streets in the west.
 
 ## Forest
 

@@ -139,6 +139,7 @@ export type BodySize = keyof typeof SIZES;
 /** What it sounds like. */
 export type Voice = Record<'groan' | 'alert' | 'hurt' | 'death', SoundName>;
 const DEAD_VOICE: Voice = { groan: 'enemy_groan', alert: 'enemy_alert', hurt: 'enemy_hurt', death: 'enemy_death' };
+const BRUTE_VOICE: Voice = { groan: 'brute_groan', alert: 'brute_alert', hurt: 'enemy_hurt', death: 'brute_death' };
 
 export interface EnemyDef {
   faction: Faction;
@@ -218,7 +219,7 @@ export const ENEMIES: Record<EnemyKind, EnemyDef> = {
   },
   // Damage and push are the kick's.
   bruiser: {
-    faction: 'possessed', voice: DEAD_VOICE,
+    faction: 'possessed', voice: BRUTE_VOICE,
     size: 'giant', girth: 1.45, topple: 0.5, kneels: true,
     hp: 260, speed: [2.6, 2.9], searchSpeed: 0.6, wanderSpeed: 0.8, turn: 5, accel: 5,
     damage: 15, push: 11, knock: 0.25, flinchAt: 70, tripAt: 56, hearing: 0.9, pitch: 0.68, groan: [5, 11],

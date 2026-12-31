@@ -160,7 +160,7 @@ function voice(k: Kit, dur: number, pitch: Freq, formants: number[], env: (t: nu
   }]);
 }
 
-const SPECS: Record<SoundName, Spec> = {
+const OWN: Record<Exclude<SoundName, `brute_${string}`>, Spec> = {
   // --- Guns: transient, saturated blast, 60-120 Hz thump, mechanics, tail. ---
   revolver_fire: {
     level: 0.95,
@@ -837,6 +837,9 @@ const SPECS: Record<SoundName, Spec> = {
   ui_click: { level: 0.2, make: (k) => k.mix(0.04, [k.tone(0, 1500, 0.006, 0.6), k.noise(0, 'hp', 3000, 0.7, 0.0015, 0.6)]) },
 };
 
+// Until its own recordings arrive, the Bruiser sounds like the others.
+const SPECS: Record<SoundName, Spec> = { ...OWN, brute_groan: OWN.enemy_groan, brute_alert: OWN.enemy_alert, brute_death: OWN.enemy_death };
+
 export function variantCount(name: SoundName): number {
   return SPECS[name].variants ?? 1;
 }
@@ -914,8 +917,8 @@ export function renderAmbience(sr = DEFAULT_SAMPLE_RATE): Float32Array {
   return setPeak(seamless(raw, sr * 6), 0.5);
 }
 
-/** Looping night forest: crickets near and far, two kinds of frogs, and wind in the roof of leaves. */
-export function renderForest(sr = DEFAULT_SAMPLE_RATE): Float32Array {
+/** Looping night forest: crickets near and far, two kinds of frogs, and wind in the roof of leaves. `under`: without the crickets, for under recorded ones. */
+export function renderForest(sr = DEFAULT_SAMPLE_RATE, under = false): Float32Array {
   const k = kit(sr, 9091), LENGTH = 12;
   const wind = k.filtered('bp', (t) => 520 + 240 * Math.sin((TAU * t) / 6 + 1), 0.5), leaves = k.filtered('hp', 3200, 0.6);
   /** Bursts of short pulses: a chirp every `every` seconds. */
@@ -939,14 +942,15 @@ export function renderForest(sr = DEFAULT_SAMPLE_RATE): Float32Array {
   }
   const raw = k.mix(LENGTH + 1, [
     (t) => wind(t) * (0.42 + 0.2 * Math.sin((TAU * t) / 4)) + leaves(t) * 0.035 * (1 + 0.6 * Math.sin((TAU * t) / 3)),
-    cricket(4350, 0.75, 4, 34, 0.12, 0), cricket(4720, 1, 5, 30, 0.07, 0.4), cricket(3980, 1.2, 3, 26, 0.06, 0.9), cricket(5600, 0.1, 5, 55, 0.022, 0),
+    ...(under ? [] : [cricket(4350, 0.75, 4, 34, 0.12, 0), cricket(4720, 1, 5, 30, 0.07, 0.4), cricket(3980, 1.2, 3, 26, 0.06, 0.9), cricket(5600, 0.1, 5, 55, 0.022, 0)]),
     ...frogs,
   ]);
   return setPeak(seamless(raw, sr * LENGTH), 0.5);
 }
 
-/** Looping surf: three waves of uneven strength rolling in, breaking and hissing back over the sand, above a low roar. */
-export function renderSea(sr = DEFAULT_SAMPLE_RATE): Float32Array {
+/** Looping surf: three waves of uneven strength rolling in, breaking and hissing back over the sand, above a low roar.
+ *  `under`: only an even roar, for under recorded waves. */
+export function renderSea(sr = DEFAULT_SAMPLE_RATE, under = false): Float32Array {
   const k = kit(sr, 7717), LENGTH = 15;
   const roar = k.filtered('lp', 210, 0.6), wash = k.filtered('bp', 620, 0.4), hiss = k.filtered('hp', 2600, 0.5);
   /** When each wave breaks, and how strong it is. */
@@ -962,6 +966,7 @@ export function renderSea(sr = DEFAULT_SAMPLE_RATE): Float32Array {
     }
     return sum;
   };
+  if (under) return setPeak(seamless(k.mix(LENGTH + 1, [roar]), sr * LENGTH), 0.145);
   const raw = k.mix(LENGTH + 1, [(t) => roar(t) * (0.5 + 0.9 * swell(t, 1.5, 1.1, 0)) + wash(t) * 0.55 * swell(t, 0.5, 1.2, 0.2) + hiss(t) * 0.11 * swell(t, 0.4, 1.9, 0.7)]);
   return setPeak(seamless(raw, sr * LENGTH), 0.5);
 }

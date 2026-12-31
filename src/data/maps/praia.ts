@@ -1,11 +1,12 @@
 import type { Block, MapDef, MapEntity, PalmDef, SeaDef, TexSet } from '../../world/mapFormat';
 import { cityKit, type Range, type Rect } from './city';
 import { box, crate, flight as stairway, light, stairs, wallEW, wallNS, woodCrate, type Tex } from './kit';
+import { west, WEST_STREETS } from './praiaWest';
 
 /**
  * Praia: the beach along the southern edge of the city, after Copacabana. x east, y up, z south. The finished one runs from x -280 to
- * 220. This is its first stretch, between two headlands that move outwards as it grows. The city's blocks line up with those of
- * the old map's downtown, which joins it in the north later.
+ * 220. The east is still missing: that headland moves outwards. This file has the middle and what all of it shares, praiaWest.ts the
+ * west. The city's blocks line up with those of the old map's downtown, which joins it in the north later.
  *
  *   z 120  barricades across the side streets
  *   z 144  the city's front: apartments, a hotel, a bar and a market to go into
@@ -15,7 +16,7 @@ import { box, crate, flight as stairway, light, stairs, wallEW, wallNS, woodCrat
  *   z 198  waterline, y -5
  *   z 207  deep enough: nobody gets any farther, except along the pier
  */
-const WEST = -110, EAST = 90;
+const WEST = -280, EAST = 90;
 const G = -3;
 const NORTH = 120, FRONT = 144, KERB = 148, PROMENADE = 162, STRAND = 170, SLOPE = 186, DEEP = 207.5, END = 208;
 /** The level sand, and how far it falls until END. */
@@ -23,11 +24,12 @@ const SAND = G - 0.875, FALL = 2.0625;
 /** Everything solid reaches down to here, so that nobody sees under it. */
 const BASE = -8;
 /** Side streets, west to east. The middle one is the avenue that comes down from the hill. */
-const STREETS: Range[] = [[-58, -50], [-8, 10], [50, 58]];
+const STREETS: Range[] = [...WEST_STREETS, [-58, -50], [-8, 10], [50, 58]];
 
-const { S, blocks, entities, put, foe, supply, find, shell, flight, well, bulb, heap } = cityKit(G);
+const city = cityKit(G);
+const { S, blocks, entities, put, foe, supply, find, shell, flight, well, bulb, heap } = city;
 
-export const sea: SeaDef = { y: -5, shore: SLOPE + (SAND + 5) * ((END - SLOPE) / FALL), slope: FALL / (END - SLOPE), x: [-420, 400], z: 620 };
+export const sea: SeaDef = { y: -5, shore: SLOPE + (SAND + 5) * ((END - SLOPE) / FALL), slope: FALL / (END - SLOPE), x: [-590, 400], z: 620 };
 /** Height of the sand at z. */
 const sand = (z: number) => SAND - Math.max(0, z - SLOPE) * sea.slope;
 /** For things on the slope: a little into the sand, on the quarter grid. */
@@ -60,7 +62,7 @@ for (const [a, b] of STREETS) {
 }
 
 /** Steps from the promenade down to the sand. */
-const STEPS = [-94, -62, -36, -4, 24, 56, 80];
+const STEPS = [-242, -202, -187, -146, -118, -94, -62, -36, -4, 24, 56, 80];
 for (const x of STEPS) put(stairs('n', x, STRAND + 0.5, 4, S - SAND, { all: 'centro_shuttering', top: 'centro_render', pz: 'favela_riser' }, SAND));
 
 /** A wide, low mound of sand. */
@@ -96,7 +98,7 @@ function flats(x0: number, x1: number, storeys: number, paint: string, from?: nu
   for (let i = 0; i < storeys; i++) put(box(x0 + 0.5, x1 - 0.5, y0 + i * STOREY - (i || from === undefined ? 0.15 : 0), y0 + i * STOREY + 0.9, FRONT - 1.25, FRONT - 0.125 * (i % 2), i % 5 === 3 ? paint : rail, plain));
 }
 
-flats(WEST, -97, 9, 'centro_limewash', undefined, 'feira_red');
+flats(-110, -97, 9, 'centro_limewash', undefined, 'feira_red');
 flats(-97, -84, 12, 'centro_render');
 flats(-70, -58, 10, 'favela_blue', undefined, 'feira_green');
 flats(-50, -36, 11, 'centro_render', undefined, 'praia_canvas');
@@ -217,8 +219,8 @@ STREETS.forEach(([a, b], i) => {
 
 // Avenue ----------------------------------------------------------------------------------------------------------------
 
+const thing = (name: string, x: number, z: number, yaw: number) => put({ shape: 'prefab', name, at: [x, G, z], yaw });
 {
-  const thing = (name: string, x: number, z: number, yaw: number, y = G) => put({ shape: 'prefab', name, at: [x, y, z], yaw });
   for (const [x, z, yaw] of [[-88, 151, 6], [-74, 158, 170], [-66, 152.5, 40], [-40, 158.5, 185], [-27, 151, -8], [5, 158, 160], [21, 150.5, 12], [44, 158.8, 178], [63, 152, 100], [79, 157.5, 10], [-54, 138, 85], [3, 137, 95]]) thing('wreck', x, z, yaw);
   thing('bus', -12, 154, 24);
   thing('bus', 52, 155.5, 172);
@@ -263,11 +265,13 @@ for (const [x, z] of [[-64, 147], [-30, 147], [14, 147], [62, 147]]) entities.pu
 
 /** Palms, in beds along the kerb and a few on the sand. */
 export const palms: PalmDef[] = [];
-for (const [i, x] of [-98, -88, -66, -58, -40, -32, -8, 6, 14, 27, 45, 58, 70, 88].entries()) {
-  put(box(x - 0.75, x + 0.75, S, S + 0.25, 163.5, 165, { all: 'centro_render', top: 'praia_sand' }));
-  palms.push({ at: [x, S + 0.2, 164.25], yaw: i * 77, scale: 0.85 + ((i * 5) % 7) * 0.05 });
+function palm(x: number, z: number, bed: boolean) {
+  const i = palms.length;
+  if (bed) put(box(x - 0.75, x + 0.75, S, S + 0.25, z - 0.75, z + 0.75, { all: 'centro_render', top: 'praia_sand' }));
+  palms.push({ at: [x, bed ? S + 0.2 : SAND - 0.1, z], yaw: i * 77, scale: 0.82 + ((i * 5) % 7) * 0.05 });
 }
-for (const [i, [x, z]] of ([[-86, 173.5], [-83.5, 175], [-18, 174], [10, 173.4], [12.5, 175.2], [43, 174], [60, 173.6]] as const).entries()) palms.push({ at: [x, SAND - 0.1, z], yaw: i * 101, scale: 0.8 + (i % 3) * 0.12 });
+for (const x of [-98, -88, -66, -58, -40, -32, -8, 6, 14, 27, 45, 58, 70, 88]) palm(x, 164.25, true);
+for (const [x, z] of [[-86, 173.5], [-83.5, 175], [-18, 174], [10, 173.4], [12.5, 175.2], [43, 174], [60, 173.6]]) palm(x, z, false);
 
 // Sand -------------------------------------------------------------------------------------------------------------------
 
@@ -330,10 +334,10 @@ for (const [x, z, yaw, tex, long] of [[-90, 185, 75, 'porto_blue', 6], [-85, 187
   entities.push({ ...light([x + 2.6, deck + 1.9, z - 4.8], 7, 10, '#ffcf8a', 0.35), bare: true } as MapEntity);
 }
 
-// What the bathers left.
-{
+const NET: Tex = { all: 'chainlink_fence', top: '', bottom: '' }, THIN = { collide: false, texScale: 2 };
+/** What the bathers left. */
+function bathers(spots: number[][]) {
   const cloth = ['praia_canvas', 'feira_red', 'feira_green'];
-  const spots = [[-104, 183], [-97, 187], [-71, 175], [-68, 183], [-64, 186], [-42, 176], [-40, 180], [-37, 187], [-22, 190], [-4, 181], [0, 184], [8, 188], [17, 175], [30, 179], [33, 176], [43, 182], [46, 189], [58, 182], [72, 176], [74, 184], [79, 189], [85, 176]];
   spots.forEach(([x, z], i) => {
     const y = sand(z), tex = cloth[(i * 2 + (i >> 2)) % 3];
     if (i % 4 !== 3) parasol(x, y - 0.1, z, tex);
@@ -343,14 +347,20 @@ for (const [x, z, yaw, tex, long] of [[-90, 185, 75, 'porto_blue', 6], [-85, 187
       for (const s of [-1, 1]) put({ shape: 'box', at: [x + s, y - 0.1, z + 0.5], yaw: s * 12, size: [0.7, 0.4, 1.7], tex: { all: 'praia_timber', top: tex }, texScale: 1.5, collide: false });
     }
   });
-  // Two goals and a volleyball net.
-  const net = { all: 'chainlink_fence', top: '', bottom: '' }, thin = { collide: false, texScale: 2 };
+}
+bathers([[-104, 183], [-97, 187], [-71, 175], [-68, 183], [-64, 186], [-42, 176], [-40, 180], [-37, 187], [-22, 190], [-4, 181], [0, 184], [8, 188], [17, 175], [30, 179], [33, 176], [43, 182], [46, 189], [58, 182], [72, 176], [74, 184], [79, 189], [85, 176]]);
+/** A net across the sand at x, from z on. */
+function volleyball(x: number, z: number) {
+  for (const at of [z, z + 8]) put(box(x - 0.1, x + 0.1, SAND - 0.1, SAND + 2.5, at - 0.1, at + 0.1, 'praia_timber'));
+  put(box(x - 0.01, x + 0.01, SAND + 1.4, SAND + 2.4, z, z + 8, NET, THIN));
+}
+volleyball(39, 178);
+{
+  // Two goals.
   for (const x of [-26, -2]) {
     for (const z of [188, 192]) put(box(x - 0.06, x + 0.06, sand(z) - 0.2, SAND + 1.6, z - 0.06, z + 0.06, 'praia_timber'));
-    put(box(x - 0.06, x + 0.06, SAND + 1.5, SAND + 1.62, 188, 192, 'praia_timber'), box(x - 0.01, x + 0.01, sand(192), SAND + 1.5, 188, 192, net, thin));
+    put(box(x - 0.06, x + 0.06, SAND + 1.5, SAND + 1.62, 188, 192, 'praia_timber'), box(x - 0.01, x + 0.01, sand(192), SAND + 1.5, 188, 192, NET, THIN));
   }
-  for (const z of [178, 186]) put(box(38.9, 39.1, SAND - 0.1, SAND + 2.5, z - 0.1, z + 0.1, 'praia_timber'));
-  put(box(38.99, 39.01, SAND + 1.4, SAND + 2.4, 178, 186, net, thin));
   put(woodCrate(-72, SAND, 172, 25, 1.25), crate(31, SAND, 171.5, 10), crate(32.1, SAND, 171.7, 35), crate(31.5, SAND + 1, 171.6, 20), woodCrate(83, SAND, 173, 40));
 }
 
@@ -401,8 +411,8 @@ function boulder(x: number, z: number, y: number, w: number, h: number, d: numbe
   const k = 1 - (1 - taper) * (line / h);
   put({ ...at, at: [x, y, z], size: [w, line, d], taper: k, tex: 'praia_algae' }, { ...at, at: [x, y + line, z], size: [w * k, h - line, d * k], taper: taper / k, tex: 'praia_granite', texScale: 3 });
 }
-/** Bare rock where this stretch ends. `side`: -1 in the west. The avenue goes on through a tunnel that fell in. */
-function headland(x: number, side: 1 | -1) {
+/** Bare rock where this stretch ends. `side`: -1 in the west. `loose`: with boulders on the sand and in the water before it. The avenue goes on through a tunnel that fell in. */
+function headland(x: number, side: 1 | -1, loose = true) {
   const out = (from: number, to: number): Range => (side > 0 ? [x + from, x + to] : [x - to, x - from]);
   const rock = (from: number, to: number, y0: number, y1: number, z0: number, z1: number) => put(box(...out(from, to), y0, y1, z0, z1, 'praia_granite', { texScale: 3 }));
   rock(0, 26, BASE, 15, NORTH - 6, KERB);
@@ -422,21 +432,30 @@ function headland(x: number, side: 1 | -1) {
   for (const [dx, z, y, w, h, d, yaw, taper] of [
     [12, 134, 8, 30, 18, 34, 10, 0.5], [16, 156, 12, 34, 17, 30, 40, 0.45], [13, 172, BASE, 26, 25, 26, 25, 0.5], [12, 188, BASE, 24, 17, 22, 60, 0.55], [12, 203, BASE, 24, 12, 20, 15, 0.6], [8, 217, BASE, 20, 8, 18, 45, 0.6],
     [0, 173, SAND - 0.5, 6, 3.4, 5, 20, 0.6], [-1.5, 180, SAND - 0.5, 4, 1.9, 4.5, 70, 0.6], [0, 195, -7, 8, 5, 7, 35, 0.6], [-5, 201, -7, 6, 3.4, 5, 5, 0.55], [-3, 210, -7.5, 8, 4.6, 7, 80, 0.6], [-11, 214, -7.5, 6, 3.6, 5, 30, 0.6],
-  ] as const) boulder(x + side * dx, z, y, w, h, d, yaw * side, taper);
+  ] as const) if (loose || dx > 0) boulder(x + side * dx, z, y, w, h, d, yaw * side, taper);
 }
-headland(WEST, -1);
+// The fort stands before the western one.
+headland(WEST, -1, false);
 headland(EAST, 1);
 for (const [x, z, w, h, d, yaw] of [[-38, 204, 5, 2.9, 4, 20], [-35, 208.5, 6, 3.8, 5, 60], [18, 206, 5, 2.6, 4.5, 0], [44, 212, 7, 4, 6, 40]] as const) boulder(x, z, -6.75, w, h, d, yaw);
 
 put({ shape: 'prefab', name: 'jeep', at: [WEST + 6, G, 151.5], yaw: 172 });
 entities.push({ type: 'extraction', at: [WEST + 6, G, 154], size: [8, 3, 9], name: 'Buggy' }, { ...light([WEST - 2, G + 5.2, 155], 14, 14, '#dfe8d0', 0.3), bare: true } as MapEntity);
 
+/** What the other stretches are built with. */
+export type Beach = typeof beach;
+const beach = {
+  ...city, G, BASE, SAND, NORTH, FRONT, STRAND, sand, settled, flats, dune, kiosk, bench, lamppost, palm, post, boat, bathers, volleyball, boulder, thing,
+};
+west(beach);
+
 // Solid air: over the roofs of the front, over the rocks, and where the water gets too deep ---------------------------------------
 
 for (const b of [
   box(WEST - 26, WEST, G + 6, 60, NORTH - 6, 240, ''), box(EAST, EAST + 26, G + 6, 60, NORTH - 6, 240, ''),
   box(WEST - 26, WEST, BASE, G + 6, STRAND, 240, ''), box(EAST, EAST + 26, BASE, G + 6, STRAND, 240, ''),
-  box(WEST, 18, S + 12.5, 60, NORTH - 4, FRONT, ''), box(42, EAST, S + 12.5, 60, NORTH - 4, FRONT, ''), box(18, 42, S + 12, 60, NORTH - 4, 126, ''),
+  // Lower over the hotel's terrace and the top of the building site, which are open to everybody.
+  box(WEST, -244, S + 12.5, 60, NORTH - 4, FRONT, ''), box(-244, -214, S + 14, 60, NORTH - 4, FRONT, ''), box(-214, 18, S + 12.5, 60, NORTH - 4, FRONT, ''), box(42, EAST, S + 12.5, 60, NORTH - 4, FRONT, ''), box(18, 42, S + 12, 60, NORTH - 4, 126, ''),
   box(WEST, PIER[0] - 0.25, BASE, 60, DEEP, HEAD[2], ''), box(PIER[1] + 0.25, EAST, BASE, 60, DEEP, HEAD[2], ''),
   box(WEST, HEAD[0], BASE, 60, HEAD[2], 226, ''), box(HEAD[1], EAST, BASE, 60, HEAD[2], 226, ''), box(HEAD[0], HEAD[1], BASE, 60, HEAD[3], 226, ''),
 ]) put({ ...b, blocksShots: false, surface: 'concrete', note: 'edge of the beach' });

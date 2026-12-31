@@ -11,7 +11,7 @@ input -> Sim.step (120 Hz) -> events + state -> render, audio, ui (every frame, 
 | `src/world` | Convex solids, map format and compiler, collision traces, navigation |
 | `src/sim` | Player, weapons, health, targets, enemies, raids |
 | `src/render` | Scene, map meshes, viewmodel, actors, effects |
-| `src/ui`, `src/audio`, `src/debug` | HUD and menus, synthesized sound, test API and tuning panel |
+| `src/ui`, `src/audio`, `src/debug` | HUD and menus, recorded and synthesized sound, test API and tuning panel |
 | `art` | Blender sources and build scripts. Output goes to `public/models`. The weapons and the kicking leg share `viewmodel_kit.py`, and their `.glb` is copied over by hand |
 
 ## World
@@ -220,12 +220,22 @@ No row, because nothing could be measured: 1,500 particles at once, 560 blood ma
 | Loading enemy models by district | Models exceed 20 MB |
 | Skipping containers, pickups and lamps far away | They show up in the benchmark |
 
+## Sound
+
+Every sound has a recipe in `synth.ts`. Those listed in `src/data/samples.ts` also have recordings in `public/sounds`, which start loading with the page and take over one sound at a time.
+A clip that is missing or can't be played leaves the generated sound in place. Each clip is made as loud as the generated one, so the mix is still set by `level` in `synth.ts`;
+`SAMPLE_TRIM` moves a recording away from that.
+
+`art/build_sounds.py` cuts the clips from CC0 packs, which aren't in the repo; it names each pack and the file behind every clip. Guns are a close take for the crack and a distant one for the tail.
+The beach and the forest have a recorded loop (`BED_LOOPS`) over a thinner generated one. The clips may take 1 MB together, which a test checks.
+`/tools/sounds.html` plays everything, and has a button to compare with the generated sounds.
+
 ## What came from death-grid
 
 | System | Decision |
 |---|---|
 | Software raycaster, grid map | Replaced. One floor and ceiling per cell can't do overlapping floors, ramps or angled walls |
 | Weapon and enemy tuning, perception, noise, infighting | Rules and values kept, geometry rewritten. One death-grid unit is about 2.7 m |
-| Synthesized sound | Ported to 3D panning |
+| Synthesized sound | Ported to 3D panning. Some have recordings since, see [SOUNDS.md](SOUNDS.md) |
 | Textures and skies | Copied. The procedural ones were exported to PNG |
 | Level editor | To be rebuilt in 3D (M2), keeping its undo, checks and playtest flow |

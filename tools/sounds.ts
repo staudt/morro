@@ -1,9 +1,12 @@
 /** Audition page for src/audio: npm run dev, then /tools/sounds.html. */
 import { GameAudio } from '../src/audio/audio';
 import { renderSound, variantCount } from '../src/audio/synth';
+import { SAMPLES } from '../src/data/samples';
 import { SOUNDS, type SoundName } from '../src/data/sounds';
 
-const audio = new GameAudio();
+/** ?generated=1: without the recordings, to compare. */
+const recordings = !new URLSearchParams(location.search).has('generated');
+const audio = new GameAudio(recordings);
 addEventListener('pointerdown', () => audio.unlock(), { capture: true });
 addEventListener('keydown', () => audio.unlock(), { capture: true });
 document.addEventListener('visibilitychange', () => audio.setHidden(document.hidden));
@@ -16,7 +19,9 @@ for (const el of document.querySelectorAll('input')) {
   show();
 }
 input('volume').addEventListener('input', () => audio.setVolume(value('volume')));
-input('ambience').addEventListener('input', () => audio.setAmbience({ city: value('ambience'), forest: 0, sea: 0 }));
+for (const bed of ['city', 'forest', 'sea']) {
+  input(bed).addEventListener('input', () => audio.setAmbience({ city: value('city'), forest: value('forest'), sea: value('sea') }));
+}
 
 function play(name: SoundName) {
   audio.unlock();
@@ -26,7 +31,7 @@ function play(name: SoundName) {
   audio.play(name, d > 0 ? { pos: { x: d * Math.sin(a), y: 0, z: -d * Math.cos(a) } } : {});
 }
 
-/** Peak and loudest 50 ms, so levels can be compared by eye. */
+/** Peak and loudest 50 ms of the generated sound, so levels can be compared by eye. A recording is made as loud. */
 function levels(name: SoundName): string {
   const sr = 44100;
   const data = renderSound(name, 0, sr);
@@ -40,7 +45,7 @@ function levels(name: SoundName): string {
     loudest = Math.max(loudest, sum / win);
   });
   const db = (x: number) => (20 * Math.log10(x)).toFixed(0);
-  return `peak ${db(peak)} / rms ${db(Math.sqrt(loudest))} dB, ${(data.length / sr).toFixed(2)} s, ${variantCount(name)}x`;
+  return `peak ${db(peak)} / rms ${db(Math.sqrt(loudest))} dB, ${(data.length / sr).toFixed(2)} s, ${recordings && SAMPLES[name] ? `${SAMPLES[name]}x recorded` : `${variantCount(name)}x`}`;
 }
 
 function button(parent: string, label: string, detail: string, onClick: () => void) {
@@ -55,8 +60,15 @@ function button(parent: string, label: string, detail: string, onClick: () => vo
 function burst(name: SoundName, count: number, gapMs: number) {
   for (let i = 0; i < count; i++) setTimeout(() => play(name), i * gapMs);
 }
+button('tools', recordings ? 'Compare: generated only' : 'Back to the recordings', '', () => { location.search = recordings ? '?generated=1' : ''; });
 button('tools', 'SMG burst (13/s)', '', () => burst('smg_fire', 20, 77));
 button('tools', 'Minigun burst', '', () => burst('minigun_fire', 40, 45));
 button('tools', 'Revolver x6', '', () => burst('revolver_fire', 6, 350));
+/** Clicks at the times the animations ask for them. */
+const reload = (...cues: [SoundName, number][]) => cues.forEach(([name, t]) => setTimeout(() => play(name), t * 1000));
+button('tools', 'Reload SMG', '', () => reload(['smg_mag_out', 0.24], ['smg_mag_in', 0.86], ['smg_bolt', 1.235]));
+button('tools', 'Reload revolver', '', () => reload(['revolver_open', 0.1], ['revolver_load', 0.92], ['revolver_close', 1.25]));
+button('tools', 'Reload rifle', '', () => reload(['rifle_open', 0.23], ['rifle_clip', 1.05], ['rifle_press', 1.15], ['rifle_close', 1.59]));
+button('tools', 'Load shells', '', () => reload(['shell_insert', 0], ['shell_insert', 0.5], ['shell_insert', 1], ['shotgun_pump', 1.6]));
 button('tools', 'Walk', '', () => burst('footstep', 10, 380));
 for (const name of SOUNDS) button('sounds', name, levels(name), () => play(name));

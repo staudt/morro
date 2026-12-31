@@ -28,7 +28,7 @@ test('everything on the beach can be walked to, nobody stands in a wall, and the
 
   // Straight out to sea from the open beach: as deep as `deep` says, and no farther.
   const hit = newHit(), half = v3(0.3, 0.9, 0.3);
-  for (const x of [-80, 0, 30]) {
+  for (const x of [-210, -165, -80, 0, 30]) {
     let z = sea.shore, feet = sea.y;
     for (; z < sea.shore + 30; z += 0.25) {
       if (world.overlaps(v3(x, sea.y + 1.5, z), half)) break;

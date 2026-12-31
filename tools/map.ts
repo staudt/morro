@@ -60,7 +60,7 @@ if (forest) stage.scene.add(forest.group);
 const airs = new Airs(def);
 
 let triangles = 0;
-meshes.traverse((o: Object3D) => { if (o instanceof Mesh && o.receiveShadow) triangles += o.geometry.attributes.position.count / 3; });
+meshes.traverse((o: Object3D) => { if (o instanceof Mesh && o.receiveShadow) triangles += (o.geometry.index ?? o.geometry.attributes.position).count / 3; });
 
 const top = query.get('top') === '1';
 if (query.get('marks') !== '0') {

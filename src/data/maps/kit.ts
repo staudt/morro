@@ -102,7 +102,6 @@ export const tank = (x: number, y: number, z: number): Block[] => [
 ];
 
 export const stairTex: TexSet = { all: 'favela_brick', top: 'favela_cement', pz: 'favela_riser' };
-/** Stairs rising towards `up` from `y`, 0.25 m rise and run. (x, z) is the centre of the footprint. */
 /** Stairs inside a building look the same everywhere, so that they are found at a glance: painted sides and a yellow edge on every step. */
 const FLIGHT: TexSet = { all: 'favela_coral', top: 'favela_cement', pz: 'favela_riser' };
 const EDGE = { tex: 'favela_ochre', high: 0.1, deep: 0.12, out: 0.012 };
@@ -119,6 +118,7 @@ export function flight(up: Dir, x: number, z: number, width: number, rise: numbe
   return [s, ...edges];
 }
 
+/** Stairs rising towards `up` from `y`, 0.25 m rise and run. (x, z) is the centre of the footprint. */
 export function stairs(up: Dir, x: number, z: number, width: number, rise: number, tex: TexSet = stairTex, y = 0): Block {
   const yaw = { n: 0, w: 90, s: 180, e: -90 }[up];
   return { shape: 'stairs', at: [x, y, z], yaw, size: [width, rise, rise], steps: rise * 4, tex, texScale: 1 };

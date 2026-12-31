@@ -30,7 +30,8 @@ Combat and enemies are iterated first. The owner signed off on it, so maps and t
 | Final map 1: the favela becomes a hill, with the ring road, see [HILL.md](HILL.md) | Plan approved by the owner, not started. The owner chose to begin with the beach |
 | Final map 2: forest moved, town extended, gangs and Militia on their own ground | Not started. The owner wants the factions left as they are for now |
 | Final map 3, first part: 200 m of beach, promenade, avenue and city front, on a new map of its own | Built, waiting for the owner's playtest |
-| Final map 3: the rest of the beach, the city and the mall | Not started |
+| Final map 3, second part: 170 m of beach in the west, with a fort, a football pitch, a skate plaza, a building site and an arcade | Built, waiting for the owner's playtest |
+| Final map 3: the last 130 m of beach in the east, the city and the mall | Not started |
 | Final map 4: airport and container yard | Not started |
 | Final map 5: stadium | Not started |
 | M4 Human factions: the Legion (working name), a primitive faction across the city | Later, needs a plan of its own |
@@ -40,6 +41,27 @@ Combat and enemies are iterated first. The owner signed off on it, so maps and t
 Each round ends with a deployed build and the owner's playtest. The next one starts only after sign-off.
 
 ## Where we left off
+
+**The beach reaches its western end,** 370 of 500 m. What is there is under Beach in [GAMEPLAY.md](GAMEPLAY.md). The owner asked for a small football pitch, since the stadium comes in the north-west.
+Decided without the owner, easy to change: the fort, the skate plaza, the building site and the arcade, 9 more possessed and a second Scavenger, two more starts, and still two ways out.
+Next: the owner's playtest, then the last 130 m in the east.
+
+| | 200 m | 370 m |
+|---|---|---|
+| Opening it in Node, without drawing | 133 ms | 265 ms |
+| Download of its prepared file | 1.2 MB | 1.9 MB |
+| Triangles | 143,000 | 219,000 |
+| Frame at 1600 x 900, worst of the long views | 5.8 ms, 509 calls | 6.2 ms, 548 calls |
+| Sim step with 40 / 80 enemies | 0.20 ms / not measured | 0.20 / 0.33 ms |
+
+Before that:
+
+**Recorded sounds are in,** on the owner's request: guns, voices of enemies and player, reloads, hits, splashes, steps on earth and leaves, and the waves and crickets in the background. The Bruiser has a voice of his own. 839 KB in 127 clips, all CC0, loaded
+beside the map. The sim doesn't change, and opening the map stays within budget. The owner approved the guns and rejected the recorded steps on concrete, which are generated again; the rest
+waits for their ears: `/tools/sounds.html` compares old and new. [SOUNDS.md](SOUNDS.md) lists which is which.
+How it works is under Sound in [ARCHITECTURE.md](ARCHITECTURE.md). 
+
+Before that:
 
 **Maps are prepared at build time,** and on the owner's request loot and stairs are easier to see: a container glows when aimed at (no other marks, the owner didn't want
 light bars), and stairs in buildings have red sides, yellow edges and lamps. Next, agreed with the owner: their playtest, then the rest of the beach, 170 m west and 130 m east.

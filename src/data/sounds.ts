@@ -10,6 +10,7 @@ export const SOUNDS = [
   'search', 'loot', 'horn', 'alarm', 'cable_bell', 'cable_run', 'cable_wheels',
   'target_hit',
   'enemy_groan', 'enemy_attack', 'enemy_hurt', 'enemy_death', 'enemy_alert',
+  'brute_groan', 'brute_alert', 'brute_death',
   'human_mutter', 'human_alert', 'human_hurt', 'human_death', 'mask_breath',
   'electric_charge', 'electric_release', 'electric_impact', 'minigun_spin', 'minigun_fire',
   'ui_click',

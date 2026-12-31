@@ -1,15 +1,17 @@
 /**
- * WebAudio playback. Buffers come from synth.ts and already carry the mix, so this file only deals
- * with space (panning, distance, reverb), voice limits and variation.
+ * WebAudio playback. Buffers come from synth.ts, or from recordings made as loud as those, and already carry the mix,
+ * so this file only deals with space (panning, distance, reverb), voice limits and variation.
  *
  * voice: source -> gain -> [distance lowpass -> panner] -> bus -> danger lowpass -> limiter -> volume -> out
  *                                                    send -> reverb -^
  * Hit feedback, UI and the heartbeat go straight to the limiter, so they stay clear when near death.
  */
 import type { Vec3 } from '../core/math';
+import { BED_LOOPS, SAMPLE_TRIM } from '../data/samples';
 import type { SoundName } from '../data/sounds';
 import { SOUNDS } from '../data/sounds';
 import type { Bed } from './beds';
+import { type Clips, fetchClips, fetchLoops, type LoopName, matchLoudness } from './samples';
 import { renderHeartbeat, renderImpulse, renderSound, variantCount } from './synth';
 
 export interface PlayOptions {
@@ -36,6 +38,8 @@ const OUTPUT_TRIM = 0.75;
 /** Footsteps are baked quiet for the player's own; others' need to be heard to be useful. */
 const POSITIONAL_STEP_BOOST = 1.8;
 const STEPS = new Set<SoundName>(['footstep', 'sprint_step', 'step_earth', 'rustle', 'splash']);
+/** Seconds into a recorded loop at which it starts and comes back to. */
+const LOOP_FROM = 0.25;
 const BED_GAIN: Record<Bed, number> = { city: 0.2, forest: 0.26, sea: 0.3 };
 
 /** Below this the player counts as fine: no heartbeat. */
@@ -58,11 +62,11 @@ const DEFAULT_SEND = 0.08;
 const DEFAULT_GAP = 0.025;
 const GAP: Partial<Record<SoundName, number>> = {
   footstep: 0.08, sprint_step: 0.08, step_earth: 0.08, rustle: 0.08, splash: 0.08, smg_fire: 0.04, minigun_fire: 0.03, impact_wall: 0.035, impact_flesh: 0.035,
-  hitmarker: 0.035, glass_break: 0.06, enemy_groan: 0.4, enemy_hurt: 0.08, human_mutter: 0.6, human_hurt: 0.08, mask_breath: 0.6, ui_click: 0.04,
+  hitmarker: 0.035, glass_break: 0.06, enemy_groan: 0.4, brute_groan: 0.4, enemy_hurt: 0.08, human_mutter: 0.6, human_hurt: 0.08, mask_breath: 0.6, ui_click: 0.04,
 };
 /** Most simultaneous copies of one sound. */
 const DEFAULT_COPIES = 6;
-const COPIES: Partial<Record<SoundName, number>> = { enemy_groan: 3, human_mutter: 2, mask_breath: 2, footstep: 8, sprint_step: 8, step_earth: 8, rustle: 8, splash: 6 };
+const COPIES: Partial<Record<SoundName, number>> = { enemy_groan: 3, brute_groan: 2, human_mutter: 2, mask_breath: 2, footstep: 8, sprint_step: 8, step_earth: 8, rustle: 8, splash: 6 };
 
 const GUNS = new Set<SoundName>(['revolver_fire', 'shotgun_fire', 'smg_fire', 'rifle_fire', 'minigun_fire']);
 /** Feedback the player must not miss. */
@@ -95,12 +99,23 @@ export class GameAudio {
   private beatBuffer: AudioBuffer | null = null;
   private voices: Voice[] = [];
   private readonly buffers = new Map<SoundName, AudioBuffer[]>();
+  /** Sounds whose buffers are recordings. */
+  private readonly recorded = new Set<SoundName>();
+  /** On their way from the moment the page opens, so they are mostly here by the first shot. */
+  private readonly clips: Clips;
+  private readonly loops: Partial<ReturnType<typeof fetchLoops>>;
   private readonly lastStart = new Map<string, number>();
   private readonly lastVariant = new Map<SoundName, number>();
   private volume = 0.8;
   private hidden = false;
   private readonly beds: Partial<Record<Bed, { gain: GainNode; level: number }>> = {};
   private readonly ear = { pos: { x: 0, y: 0, z: 0 }, forward: { x: 0, y: 0, z: -1 }, up: { x: 0, y: 1, z: 0 } };
+
+  /** `recordings` off: only generated sounds, to compare. */
+  constructor(recordings = true) {
+    this.clips = recordings ? fetchClips(import.meta.env.BASE_URL) : new Map();
+    this.loops = recordings ? fetchLoops(import.meta.env.BASE_URL) : {};
+  }
 
   /** Call from a user gesture. Safe to call on every click. */
   unlock(): void {
@@ -140,13 +155,33 @@ export class GameAudio {
     if (this.hidden) void ctx.suspend();
     else void ctx.resume();
     this.renderInBackground();
+    void this.decodeClips(ctx);
     this.makeBeds(ctx);
+  }
+
+  /** One sound at a time, each replaced only once all its clips are ready. */
+  private async decodeClips(ctx: AudioContext): Promise<void> {
+    for (const [name, loading] of this.clips) {
+      const files = await loading;
+      if (!files) continue;
+      try {
+        const list = await Promise.all(files.map((f) => ctx.decodeAudioData(f)));
+        const model = this.renderVariant(name, 0).getChannelData(0);
+        for (const b of list) matchLoudness(b.getChannelData(0), model, ctx.sampleRate, SAMPLE_TRIM[name]);
+        this.buffers.set(name, list);
+        this.recorded.add(name);
+      } catch (e) {
+        console.warn(`Can't play the recording of ${name}, using the generated sound:`, e);
+      }
+    }
+    this.clips.clear();
   }
 
   /** They are silent until `setAmbience` wants them. */
   private makeBeds(ctx: AudioContext): void {
     const worker = new Worker(new URL('./beds.ts', import.meta.url), { type: 'module' });
     const names = Object.keys(BED_GAIN) as Bed[];
+    const recorded: Partial<Record<Bed, AudioBuffer>> = {};
     worker.onmessage = ({ data: { bed, sound } }: MessageEvent<{ bed: Bed; sound: Float32Array }>) => {
       const gain = ctx.createGain(), source = ctx.createBufferSource();
       gain.gain.value = 0;
@@ -154,10 +189,27 @@ export class GameAudio {
       source.loop = true;
       source.connect(gain).connect(this.bus);
       source.start();
+      const loop = recorded[bed];
+      if (loop) {
+        const over = ctx.createBufferSource();
+        over.buffer = loop;
+        over.loop = true;
+        // The file goes on for a while after it repeats, so the loop can stay clear of the gaps an encoder leaves at the ends.
+        over.loopStart = LOOP_FROM;
+        over.loopEnd = LOOP_FROM + BED_LOOPS[bed as LoopName];
+        over.connect(gain);
+        over.start(0, LOOP_FROM);
+      }
       this.beds[bed] = { gain, level: 0 };
       if (names.every((n) => this.beds[n])) worker.terminate();
     };
-    for (const bed of names) worker.postMessage({ bed, rate: ctx.sampleRate });
+    for (const bed of names) {
+      void (async () => {
+        const file = await this.loops[bed as LoopName];
+        if (file) recorded[bed] = await ctx.decodeAudioData(file).catch(() => undefined);
+        worker.postMessage({ bed, rate: ctx.sampleRate, under: !!recorded[bed] });
+      })();
+    }
   }
 
   setVolume(v: number): void {
@@ -351,12 +403,12 @@ export class GameAudio {
 
   /** A random variation, never the same one twice running. */
   private pick(name: SoundName): AudioBuffer {
-    const n = variantCount(name);
+    const list = this.buffers.get(name);
+    const n = this.recorded.has(name) ? list!.length : variantCount(name);
     const last = this.lastVariant.get(name) ?? -1;
     let v = Math.floor(Math.random() * n);
     if (n > 1 && v === last) v = (v + 1) % n;
     // Making one takes up to several milliseconds, too long in the middle of a fight. Any finished one will do.
-    const list = this.buffers.get(name);
     if (list && !list[v]) v = list.findIndex((b) => b);
     this.lastVariant.set(name, v);
     return this.renderVariant(name, v);
@@ -370,7 +422,10 @@ export class GameAudio {
     let next = 0;
     const slice = () => {
       const until = performance.now() + 6;
-      while (next < jobs.length && performance.now() < until) this.renderVariant(...jobs[next++]);
+      while (next < jobs.length && performance.now() < until) {
+        const job = jobs[next++];
+        if (!this.recorded.has(job[0])) this.renderVariant(...job);
+      }
       if (next < jobs.length) setTimeout(slice, 16);
     };
     setTimeout(slice, 0);
