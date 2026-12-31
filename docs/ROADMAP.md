@@ -21,6 +21,10 @@ Combat and enemies are iterated first. The owner signed off on it, so maps and t
 | M4 Human factions: models and animations of the Scavenger and the Gangster | Done, look approved by the owner |
 | M4 Human factions: behaviour, places on the maps, sounds | First version built, waiting for the owner's playtest |
 | M4 Human factions: the Militia, squads that take cover and fight as a unit | Built, waiting for the owner's playtest |
+| Groundwork for the large map, round 1: budgets, cheaper crowds, bodies and shadows | Built, waiting for the owner's playtest |
+| Groundwork, round 2: graphics settings for slower PCs | Next |
+| Large map: districts baked at build time, then loaded in tiles | Planned again when building it starts |
+| Several players in the sim, for co-op later | Before NPCs, new loot and menus |
 | M4+ Threat director, traders, folklore bosses | Outline only |
 
 Each round ends with a deployed build and the owner's playtest. The next one starts only after sign-off.
@@ -70,7 +74,13 @@ Then a marksman rifle after the Kar98k, on the owner's request: slot 5, iron sig
 inspection. It is described under Weapons in [GAMEPLAY.md](GAMEPLAY.md). `art/rifle/build_rifle.py` builds it, in Blender itself or through
 its MCP add-on. The sounds each gun's clips make are now data, `sounds.cues` in `weapons.ts`. Waiting for the owner's playtest.
 
+Then groundwork for the final map, on the owner's request: about four times as large (500 x 500 m, 5 to 7 districts, 250 to 400 enemies and NPCs), seamless, 60 fps on a mid-range
+gaming PC, PvE, with co-op for 2 to 4 friends later, one of whom hosts. The owner doesn't want one big optimization or an early one, but a little along the way: the rules are in `AGENTS.md`, the numbers and what waits under
+Performance in [ARCHITECTURE.md](ARCHITECTURE.md). Nothing should look different. Round 2 is a graphics menu with a row for each costly feature: resolution, shadows, lamps, surface detail (dirt, gloss), stains and
+blood, particles, plants and view distance.
+
 Choices made without the owner, all easy to change:
+- Calm enemies more than 140 m away stand still, except Scavengers. Levers: `sleep` and `drowsy` in `CROWD`.
 - The rifle's numbers, and that everybody has it from the start. Its rounds come from kills and lie in the practice arena, not in the raid map.
 - Key 5 is the rifle, so in the practice arena K calls the Possessed.
 - The cable car always runs, needs nothing and is safe to jump from at any height, since there is no fall damage. Levers: `CABLEWAY` in `cableway.ts`.
@@ -118,5 +128,6 @@ Known gaps:
 - A player on a perch no enemy can climb is safe from the Possessed and Sprinters: they gather below it.
 - A Bruiser left alone at the end of a wave can't reach a player deep inside the house's upper floor, so the wave waits for
   them to come to a window.
-- A district frame takes 850 to 1500 draw calls and up to about 10 ms at 1600 x 900 on the owner's PC. Slower machines are untested.
+- A district frame takes up to about 600 draw calls and 6 ms at 1600 x 900 on the owner's PC. Slower machines are untested.
+- Opening Sereno freezes the page for about 4 s, and that grows with the map.
 - The low-ammo warning levels are hardcoded in the HUD.

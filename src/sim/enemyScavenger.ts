@@ -57,6 +57,8 @@ export class Scavenger extends Human {
   protected get quiet() { return true; }
   /** He knows how to move: only running and shooting give him away. */
   get low() { return this.state !== 'attack' && !this.anim.clip.endsWith('Run'); }
+  /** Goes on emptying containers wherever the player is. */
+  get rests() { return false; }
   private get shy() { return this.ctx.time < this.shyUntil; }
 
   protected wants(foe: Enemy, dist: number): boolean {

@@ -88,6 +88,9 @@ export abstract class Enemy implements Actor {
   /** The attack it is planning is a shot rather than a blow. */
   aims = false;
 
+  /** Not updated for now: see `Enemies.sleeps`. */
+  asleep = false;
+
   // Written by the crowd pass before each update: steering away from neighbours, being pushed out of them, and which
   // way to walk around whoever is in front (1 left, -1 right).
   spreadX = 0;
@@ -221,6 +224,8 @@ export abstract class Enemy implements Actor {
   get unaware() { return !this.hunting && this.senses.awareness !== 'combat'; }
   /** After somebody. */
   get roused() { return this.alive && (this.hunting || this.rival !== null || this.senses.awareness === 'combat'); }
+  /** Has nothing going on that matters far from the player, so it may sleep there. */
+  get rests() { return this.state === 'idle' && !this.hunting && !this.rival && this.body.grounded; }
   /** Only those on their feet are in the way. */
   get yields() { return this.standing ? this.def.yields : undefined; }
   get standing() { return this.alive && this.state !== 'fall' && this.state !== 'lie' && this.state !== 'rise'; }

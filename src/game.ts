@@ -20,7 +20,7 @@ import { CableCarViews } from './render/cableCar';
 import { CameraRig } from './render/cameraRig';
 import { ForestView, loadPlants, type PlantShapes } from './render/forest';
 import { Effects } from './render/fx';
-import { buildMapMeshes, buildSky } from './render/mapMesh';
+import { buildMapMeshes, buildSky, hideFar } from './render/mapMesh';
 import type { LampDef } from './render/lamps';
 import { PickupViews } from './render/pickups';
 import { RaidViews } from './render/raid';
@@ -52,6 +52,7 @@ export class Game {
   /** The map being played, and everything drawn that belongs to it. */
   private map!: MapName;
   private level = new Group();
+  private walls!: Group;
   private world!: CollisionWorld;
   private models!: Models;
   private readonly stash = loadStash();
@@ -147,7 +148,8 @@ export class Game {
     this.cars = map.cableway && new CableCarViews(level, map.cableway, this.loadTexture);
     this.stage.setMap(def, world, [...map.entities.filter((e): e is LampDef => e.type === 'light'), ...(this.cars?.lamps ?? [])], level);
     this.sky = buildSky(def.sky, this.loadTexture);
-    level.add(buildMapMeshes(map.solids, this.loadTexture), this.sky, buildStains(world, this.sim.nav).mesh);
+    this.walls = buildMapMeshes(map.solids, this.loadTexture);
+    level.add(this.walls, this.sky, buildStains(world, this.sim.nav).mesh);
     this.airs = new Airs(def);
     this.forest = undefined;
     if (map.forest) {
@@ -281,7 +283,8 @@ export class Game {
     return !this.world.clear({ x, y, z }, { x: pos.x, y: pos.y + 0.6, z: pos.z });
   }
 
-  private render(alpha: number, dt: number) {
+  /** Draws one frame. The loop calls it, and so does the benchmark. */
+  render(alpha: number, dt: number) {
     const { sim, view } = this;
     const p = sim.player;
     const w = sim.weapons;
@@ -303,7 +306,7 @@ export class Game {
     this.viewmodels.muzzleWorld(cam, view.muzzle);
     this.viewmodels.ejectWorld(cam, view.eject);
     sim.drain(this.onEvent);
-    this.actors.update(this.playing ? dt : 0, sim, alpha, this.stage.sight);
+    this.actors.update(this.playing ? dt : 0, sim, alpha, cam, this.stage.sight);
     this.pickups.update(this.playing ? dt : 0, sim.pickups.items);
     this.raid.update(dt);
     this.fx.drawOrbs(this.playing ? dt : 0, sim.enemies.orbs.list, alpha);
@@ -318,6 +321,7 @@ export class Game {
     sky.misty.value = wild;
     if (sim.cars) this.cars?.update(sim.cars.cabins, alpha, this.stage);
     this.stage.update(dt, cam.position, this.airs.update(cam.position, sky, this.forest?.air));
+    hideFar(this.walls, cam.position, this.stage.sight);
     if (this.playing) this.audio.setAmbience({ city: 1 - wild * 0.85, forest: wild });
     this.updateHud(dt, def);
     const t = performance.now();

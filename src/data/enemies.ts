@@ -421,6 +421,12 @@ export const REACTION = {
 
 /** Who may attack, and how a crowd behaves around the player. */
 export const CROWD = {
+  /**
+   * Calm enemies farther than this from the player stand still and cost nothing, until the player comes back or they hear something. Has to be
+   * farther than the mist lets anybody see. They fall asleep `drowsy` metres farther out, so nobody flickers at the edge.
+   */
+  sleep: 140,
+  drowsy: 5,
   /** Enemies attacking the player at once, and the least time between two blows. */
   attackers: 2,
   gap: 0.4,

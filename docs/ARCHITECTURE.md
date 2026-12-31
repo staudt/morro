@@ -29,7 +29,8 @@ of `sereno.ts`. Its `WAYS` are the gaps that `sereno.ts` leaves in its last row 
 first versions of the `centro_*` pictures and leaves existing ones alone.
 
 `mapMesh.ts` merges faces into square chunks, which grow where there is little in them, so that open ground doesn't cost a draw
-call for every few triangles.
+call for every few triangles. Shadows come from meshes of their own, `shadow:*`: one per chunk for all solid faces, whatever their pictures, invisible in the
+picture itself. Only wires and other cut-outs cast their own. Chunks wholly behind the mist aren't drawn.
 
 Collision sweeps an axis-aligned box against convex planes, as Quake does. Players, enemies, bullets and sight all use it.
 
@@ -84,8 +85,12 @@ senses, search, path following, places to shoot from, body, strikes, shots, hitb
 projectiles that take time to arrive.
 
 The sim owns the animation clock (`ActorAnim.time`), and the renderer shows that moment, so hitboxes can't drift from the drawn
-body. Bodies farther away than the haze lets anyone see are neither drawn nor animated. Hitboxes follow the animation: `enemyPoses.ts` holds bone positions sampled from the `.glb` files. After changing a model or
+body. Bodies behind the mist or out of view are taken out of the scene and not animated, unless they are within `SHADOW_REACH`, where their shadow may
+still fall into view. Hitboxes follow the animation: `enemyPoses.ts` holds bone positions sampled from the `.glb` files. After changing a model or
 clip run `MORRO_POSES=1 npx vitest run src/sim/enemyPoses.test.ts`, and match the times in `ENEMY_CLIPS`.
+
+Most of a large map is far from the player. `Enemies.sleeps` skips calm enemies there (`CROWD.sleep`), and an enemy says with `rests` whether it may be skipped.
+`actorGrid.ts` finds neighbours without comparing everybody with everybody. Whatever else needs the enemies near a place should use it once there are many.
 
 ### Humans
 
@@ -133,6 +138,40 @@ fences. Bodies carry their own blood, which grows as they lose health.
 
 Marks and bodies use the plain matt material on purpose. Shine is paid for once per lamp and per layer: on blood it cost four
 times the blood itself.
+
+## Performance
+
+Budgets are in `src/data/budgets.ts`, the rules in `AGENTS.md`. On the owner's PC (RTX 2070 Super), before and after the first round of groundwork for
+the large map:
+
+| What | Before | After |
+|---|---|---|
+| Sim step with 86 enemies, average / 99th percentile | 0.8 / 1.5 ms | 0.3 / 1.0 ms |
+| Sim step with 344 enemies | 8.3 / 11.0 ms | 1.6 / 3.2 ms |
+| Frame on the street (start 1), 1600 x 900, high | 9.2 ms, 1468 calls | 5.5 ms, 564 calls |
+| The same, looking the other way | 7.7 ms, 1238 calls | 3.3 ms, 293 calls |
+| Downtown (start 4) | 7.4 ms, 974 calls | 4.7 ms, 509 calls |
+| Longest frame on the way from downtown to the forest | 379 ms | 32 ms, the first one |
+| Opening the map, without a browser | 4.5 s | 4.5 s |
+
+On the street the shadow meshes save 1.3 ms and the bodies 1.8 ms. The long frame was the forest's background sound, made when it was first heard: `audio/beds.ts` now makes both in a worker.
+Other sounds are made in short slices during the first seconds, and until all variations are ready a finished one is played.
+
+`__morro.drive()`, then `__morro.bench()` has `spots()`, `fight()`, `run(4, 3)` and `ride()`. The last three list the worst frames, where they happened and what was new in them. Reload the
+page first to see what happens only once.
+
+### Left alone for now
+
+| Not now | Do it when |
+|---|---|
+| Opening the map in under a second: baking meshes, navigation and collision at build time | Building the large map starts |
+| Texture atlases, instanced buildings | The picture itself, without shadows, exceeds 700 calls |
+| Hiding what is behind walls | A dense district misses the frame budget |
+| Simpler animation far away, automatic resolution | The graphics settings aren't enough for somebody with a slower PC |
+| Simpler far models of buildings | The mist is made much thinner |
+| Sim in a worker, collision or navigation streamed | A step exceeds 4 ms, or the map goes far beyond four times its size |
+| Loading enemy models by district | Models exceed 20 MB |
+| Skipping containers, pickups and lamps far away | They show up in the benchmark |
 
 ## What came from death-grid
 

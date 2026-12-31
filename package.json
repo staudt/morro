@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:browser": "playwright test",
+    "bench": "node tools/bench.mjs",
     "check": "tsc --noEmit && vitest run",
     "prepare": "git config core.hooksPath .githooks || exit 0"
   },

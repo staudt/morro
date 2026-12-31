@@ -5,8 +5,10 @@ import { v3, type Vec3 } from '../core/math';
 import { CROWD, ENEMIES, type EnemyKind } from '../data/enemies';
 import { WEAPONS } from '../data/weapons';
 import { laje } from '../data/maps/laje';
+import { sereno } from '../data/maps/sereno';
 import { compileMap } from '../world/compile';
 import { boxSolid, type ConvexSolid } from '../world/convex';
+import type { MapDef } from '../world/mapFormat';
 import { CollisionWorld } from '../world/trace';
 import type { Enemy } from './enemy';
 import { Sim } from './sim';
@@ -50,6 +52,45 @@ function rig(solids: ConvexSolid[] = [], seed = 1) {
   };
   return g;
 }
+
+describe('sleep', () => {
+  const far = [boxSolid(v3(-16, -1, -400), v3(16, 0, -16))];
+
+  test('calm enemies far away stand still, and go about their business once the player is near', () => {
+    const g = rig(far);
+    const e = g.sim.enemies.spawn('possessed', v3(0, 0, -200), 0, { hunting: false, roams: true })!;
+    g.run(20);
+    expect(e.asleep).toBe(true);
+    expect(e.pos.z).toBe(-200);
+    g.sim.player.spawn(v3(0, 0, -200 + CROWD.sleep - 1), 0);
+    g.run(20);
+    expect(e.asleep).toBe(false);
+    expect(Math.hypot(e.pos.x, e.pos.z + 200)).toBeGreaterThan(0.5);
+  });
+
+  test('a noise close by wakes them', () => {
+    const g = rig(far);
+    const e = g.add('possessed', 0, -200, false);
+    g.run(1);
+    g.sim.noise(v3(3, 0, -195), 20, false);
+    g.run(5);
+    expect(e.asleep).toBe(false);
+    expect(e.state).toBe('search');
+  });
+
+  test('whoever hunts, and every Scavenger, stays awake', () => {
+    const g = rig(far);
+    const hunter = g.add('possessed', 0, -200), scavenger = g.add('scavenger', 5, -230, false);
+    g.run(3);
+    expect([hunter.asleep, scavenger.asleep]).toEqual([false, false]);
+    expect(hunter.pos.z).toBeGreaterThan(-199);
+  });
+
+  test('nobody can be seen asleep', () => {
+    const air = [sereno, laje].flatMap((m: MapDef) => [m.fog, ...(m.airs ?? []).map((a) => a.fog), ...(m.forest ? [m.forest.air.open.fog, m.forest.air.deep.fog] : [])]);
+    expect(CROWD.sleep).toBeGreaterThan(Math.max(...air.map((f) => f.far)));
+  });
+});
 
 describe('attacks', () => {
   test('a Possessed finds its way around a wall and hits', () => {

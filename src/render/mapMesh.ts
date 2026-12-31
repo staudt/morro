@@ -1,7 +1,7 @@
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, LinearFilter, Mesh, MeshLambertMaterial, MeshPhongMaterial, NearestFilter,
   NearestMipmapLinearFilter, RepeatWrapping, ShaderMaterial, SphereGeometry, SRGBColorSpace, ClampToEdgeWrapping, BackSide,
-  type Texture,
+  type Texture, type Vector3,
 } from 'three';
 import type { Vec3 } from '../core/math';
 import { CUTOUT, GLOSSY, GLOWING, SCATTERED } from '../data/textures';
@@ -241,6 +241,51 @@ function material(name: string, loadTexture: Loader, anisotropy: number) {
   return m;
 }
 
+/** Nothing of it is drawn: every corner is outside the picture. Shadow maps have a material of their own. */
+const UNSEEN = new ShaderMaterial({
+  vertexShader: 'void main() { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); }',
+  fragmentShader: 'void main() { gl_FragColor = vec4(0.0); }',
+  colorWrite: false, depthWrite: false,
+});
+
+/**
+ * What casts the shadows of all solid faces: one mesh per chunk, whatever their textures. Lamps draw the scene six times, so
+ * this saves far more draw calls than the ones it adds. Faces are whole here, as there is no shading to work out.
+ */
+function shadowMeshes(faces: readonly { face: Face }[], minX: number, minZ: number, chunkSize: number): Mesh[] {
+  const chunks = new Map<string, number[]>();
+  for (const { face: { tex, points } } of faces) {
+    if (CUTOUT.has(tex)) continue;
+    let x = 0, z = 0;
+    for (const p of points) {
+      x += p.x / points.length;
+      z += p.z / points.length;
+    }
+    const key = `${Math.floor((x - minX) / chunkSize)}:${Math.floor((z - minZ) / chunkSize)}`;
+    let position = chunks.get(key);
+    if (!position) chunks.set(key, (position = []));
+    for (let i = 1; i + 1 < points.length; i++) {
+      for (const p of [points[0], points[i], points[i + 1]]) position.push(p.x, p.y, p.z);
+    }
+  }
+  return [...chunks].map(([key, position]) => {
+    const g = new BufferGeometry().setAttribute('position', new Float32BufferAttribute(position, 3));
+    g.computeBoundingSphere();
+    const mesh = new Mesh(g, UNSEEN);
+    mesh.name = `shadow:${key}`;
+    mesh.castShadow = true;
+    return mesh;
+  });
+}
+
+/** Leaves out the pieces that are behind the mist as a whole. */
+export function hideFar(map: Group, eye: Vector3, sight: number) {
+  for (const o of map.children) {
+    const { center, radius } = (o as Mesh).geometry.boundingSphere!;
+    o.visible = center.distanceTo(eye) - radius < sight;
+  }
+}
+
 export function buildMapMeshes(solids: readonly ConvexSolid[], loadTexture: Loader, opts: MapMeshOptions = {}): Group {
   const { chunkSize = 24, minChunkTriangles = 2000, fullChunk = 260, anisotropy = 8 } = opts;
   const solidAt = occluder(solids);
@@ -270,8 +315,8 @@ export function buildMapMeshes(solids: readonly ConvexSolid[], loadTexture: Load
     return ao;
   };
 
-  const byTexture = new Map<string, Piece[]>();
-  for (const { face } of visibleFaces(solids)) {
+  const byTexture = new Map<string, Piece[]>(), faces = visibleFaces(solids);
+  for (const { face } of faces) {
     const plane = planeOf(face.points);
     const scale = face.scale ?? DEFAULT_SCALE;
     const [u, v] = uvAxes(plane);
@@ -342,11 +387,14 @@ export function buildMapMeshes(solids: readonly ConvexSolid[], loadTexture: Load
       g.computeBoundingSphere();
       const mesh = new Mesh(g, m);
       mesh.name = `map:${tex}:${chunk}`;
-      mesh.castShadow = mesh.receiveShadow = true;
-      mesh.matrixAutoUpdate = false;
+      mesh.receiveShadow = true;
+      // Wire and leaves need their picture to cast the right shadow.
+      mesh.castShadow = CUTOUT.has(tex);
       group.add(mesh);
     }
   }
+  group.add(...shadowMeshes(faces, minX, minZ, chunkSize));
+  for (const mesh of group.children) mesh.matrixAutoUpdate = false;
   return group;
 }
 

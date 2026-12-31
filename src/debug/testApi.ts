@@ -3,6 +3,7 @@ import type { Vec3 } from '../core/math';
 import type { EnemyKind } from '../data/enemies';
 import type { Game } from '../game';
 import { SIM_HZ } from '../sim/sim';
+import { frameBench } from './bench';
 
 const round = (p: Vec3) => ({ x: +p.x.toFixed(3), y: +p.y.toFixed(3), z: +p.z.toFixed(3) });
 
@@ -50,6 +51,8 @@ export function installTestApi(game: Game) {
     },
     /** Draw calls and triangles of the last frame, and average frame time. */
     perf: () => game.perf(),
+    /** Frame times: bench().spots(), fight(), run(1, 3), ride(). Budgets are in src/data/budgets.ts. */
+    bench: () => frameBench(game),
   };
   (window as unknown as { __morro: typeof api }).__morro = api;
 }

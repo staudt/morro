@@ -125,7 +125,7 @@ plate in 1 s.
   the house's upper floor nothing reaches the player but the ones who fit up the stairs.
 - **Bodies stop shots:** bullets and balls hit the first body in the way, friend or not. Whoever gets hit fights back.
 - **Senses:** calm enemies see 24 m in a cone and hear shots, steps and impacts, less through walls. They come to look, search
-  around the clue and calm down after 25 s. Crouching makes the player harder to spot. Shouts, deaths and bodies alert others.
+  around the clue and calm down after 25 s. More than 140 m from the player calm ones stand still, except Scavengers, until the player comes closer or they hear something. Crouching makes the player harder to spot. Shouts, deaths and bodies alert others.
 - **Infighting:** a possessed that hits another starts a fight between them for up to 8 s.
 - **Reactions:** quick damage makes them flinch, but automatic fire can't hold them forever. Leg damage trips them. Kicks and
   close shotgun blasts knock them down and into their neighbours. The Possessed and the Sprinter both get up again.

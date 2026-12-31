@@ -12,6 +12,7 @@ covers module boundaries.
 
 - `npm run dev`: http://localhost:5180. `npm run check`: types and fast tests, also the pre-commit hook (budget 10 s).
 - `npm run test:browser`: Playwright smoke test, run in CI and on demand. `npm run build`: production bundle.
+- `npm run bench`: what opening the map and a sim step cost, against `src/data/budgets.ts`. `__morro.bench()` does the same for frames.
 - `window.__morro` exists in dev and with `?test=1`: step the sim, set input, teleport, read state.
 
 Use Node 22.12 or newer, as CI does. On an older 22.x npm skips the bundler's native module; until Node is updated run
@@ -31,6 +32,16 @@ Use Node 22.12 or newer, as CI does. On an older 22.x npm skips the bundler's na
 - Textures: drop a PNG in `public/textures`, add its name to `src/data/textures.ts`. Power-of-two sizes, tileable. The owner
   makes new ones with ChatGPT; never overwrite them.
 - Models are built by the Python scripts in `art/`. Change the script, rebuild, and never hand-edit a `.glb`.
+
+## Performance
+
+The map will grow to about four times its size, with 250 to 400 enemies. Optimizing is a small part of every step, never a big pass.
+
+- After adding a district, enemy, NPC, effect or system, run the benchmark before and after, and write the cost into its notes in the roadmap.
+- Within budget: optimize nothing. Over budget: fix the largest cost before adding more.
+- No optimization without numbers before and after. What doesn't show in them is taken out again, and nothing may make maps, enemies or looks harder to change.
+- Nothing slow in the middle of a raid: no work over the whole map, and nothing made on first use that takes more than a few milliseconds.
+- "Left alone for now" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says which ideas wait, and for what.
 
 ## Agents
 

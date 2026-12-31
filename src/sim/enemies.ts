@@ -2,6 +2,7 @@ import { v3, wrapAngle, type Vec3 } from '../core/math';
 import { BODY, CROWD, ENEMIES, SIZES, type BodySize, type EnemyKind } from '../data/enemies';
 import { NAV } from '../data/nav';
 import { FlowField, NavGrid, PointFields } from '../world/nav';
+import { ActorGrid } from './actorGrid';
 import type { Enemy, Horde, Ways } from './enemy';
 import { Bruiser } from './enemyBruiser';
 import { Electrician } from './enemyElectrician';
@@ -41,6 +42,9 @@ export class Enemies implements Horde {
   private stepAt = 0;
   private goalAt = 0;
   private readonly goal = v3(Infinity);
+  private readonly grid = new ActorGrid();
+  /** Those right around the player. */
+  private readonly close: Enemy[] = [];
 
   constructor(private readonly ctx: SimContext) {
     const ways = (nav: NavGrid): Ways => ({ nav, field: new FlowField(nav), points: new PointFields(nav), near: new PointFields(nav, NAV.near.count, NAV.near.reach) });
@@ -99,12 +103,19 @@ export class Enemies implements Horde {
     this.crowd(dt);
     let dead = 0;
     for (const e of list) {
-      e.update(dt);
+      if (!this.sleeps(e)) e.update(dt);
       if (!e.alive) dead++;
     }
     this.slots.grant();
     this.orbs.update(dt);
     while (dead-- > CROWD.corpses) this.removeOldest();
+  }
+
+  /** Has nothing to do, and nobody could tell. Noises still reach it, and whoever goes to look is awake again. */
+  private sleeps(e: Enemy): boolean {
+    if (!e.rests) return e.asleep = false;
+    const { pos } = this.ctx.player, x = e.pos.x - pos.x, z = e.pos.z - pos.z, far = CROWD.sleep + (e.asleep ? 0 : CROWD.drowsy);
+    return e.asleep = x * x + z * z > far * far;
   }
 
   private followPlayer() {
@@ -126,30 +137,35 @@ export class Enemies implements Horde {
 
   /** Neighbours keep apart, and those behind walk around those in front. */
   private crowd(dt: number) {
-    const { list, ctx: { player } } = this;
+    const { list, grid, close: around, ctx: { player } } = this;
+    around.length = 0;
     for (const e of list) {
       e.spreadX = e.spreadZ = e.pressX = e.pressZ = e.detour = e.around = 0;
       const x = e.pos.x - player.pos.x, z = e.pos.z - player.pos.z;
       const close = e.standing && !e.rival && x * x + z * z < CROWD.close * CROWD.close && Math.abs(e.pos.y - player.pos.y) < e.height;
       e.bearing = close ? Math.atan2(x, z) : NaN;
+      if (close) around.push(e);
     }
+    for (let i = 0; i < around.length; i++) {
+      for (let j = i + 1; j < around.length; j++) {
+        // Around the player, left is where the bearing gets smaller.
+        const a = around[i], b = around[j], apart = wrapAngle(a.bearing - b.bearing);
+        if (Math.abs(apart) >= CROWD.share) continue;
+        const w = (apart < 0 ? 1 : -1) * (1 - Math.abs(apart) / CROWD.share);
+        a.around += w;
+        b.around -= w;
+      }
+    }
+    grid.fill(list);
     for (let i = 0; i < list.length; i++) {
       const a = list[i];
       if (!a.standing) continue;
-      for (let j = i + 1; j < list.length; j++) {
-        const b = list[j];
+      for (let k = 0, n = grid.after(i, CROWD.queue); k < n; k++) {
+        const b = list[grid.found[k]];
         if (!b.standing) continue;
-        // Around the player, left is where the bearing gets smaller. NaN, for somebody not close, fails the test.
-        // The first test spares the many pairs elsewhere on a large map the sums.
-        const apart = Number.isNaN(a.bearing) ? NaN : wrapAngle(a.bearing - b.bearing);
-        if (Math.abs(apart) < CROWD.share) {
-          const w = (apart < 0 ? 1 : -1) * (1 - Math.abs(apart) / CROWD.share);
-          a.around += w;
-          b.around -= w;
-        }
         let x = a.pos.x - b.pos.x, z = a.pos.z - b.pos.z;
         const d2 = x * x + z * z;
-        if (d2 > CROWD.queue * CROWD.queue || Math.abs(a.pos.y - b.pos.y) > Math.max(a.height, b.height)) continue;
+        if (Math.abs(a.pos.y - b.pos.y) > Math.max(a.height, b.height)) continue;
         let d = Math.sqrt(d2);
         if (d < 1e-3) {
           // In the same spot: any direction will do, as long as it is always the same.

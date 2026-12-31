@@ -1,11 +1,11 @@
 import {
-  AnimationMixer, BoxGeometry, CylinderGeometry, Group, LoopOnce, LoopRepeat, Mesh, MeshLambertMaterial, Sphere, Vector3,
-  type AnimationAction, type AnimationClip, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Texture,
+  AnimationMixer, BoxGeometry, CylinderGeometry, Frustum, Group, LoopOnce, LoopRepeat, Matrix4, Mesh, MeshLambertMaterial, Sphere, Vector3,
+  type AnimationAction, type AnimationClip, type Camera, type MeshStandardMaterial, type Object3D, type SkinnedMesh, type Texture,
 } from 'three';
 import type { GLTF, GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clone } from 'three/addons/utils/SkeletonUtils.js';
 import { damp, smooth } from '../core/math';
-import { FX } from '../data/fx';
+import { FX, SHADOW_REACH } from '../data/fx';
 import { ANIM_FADE, ENEMY_KINDS, type EnemyKind } from '../data/enemies';
 import { TURRET } from '../data/targets';
 import type { Sim } from '../sim/sim';
@@ -29,9 +29,16 @@ function shifted(map: Texture, look: number): Texture {
   return t;
 }
 
+/** Holds any pose of any body, lying down, thrown back or with the blade raised: metres above its feet, and radius. */
+const BOUNDS = { up: 0.9, radius: 1.9 };
+/** Long enough for every blend to be over. */
+const SETTLED = 1;
+
 /** A rigged body that follows an ActorAnim. */
 class Body {
   readonly root: Object3D;
+  /** The last frame in which its actor was still there. */
+  frame = 0;
   private readonly mixer: AnimationMixer;
   private readonly actions = new Map<string, AnimationAction>();
   private current?: AnimationAction;
@@ -57,8 +64,8 @@ class Body {
         (o as Mesh).material = skin;
         if (/_(Gun|Jeans|Look)/.test(o.name)) this.parts.push(o as Mesh);
         if ((o as SkinnedMesh).isSkinnedMesh && map) (this.skin ??= []).push({ material: skin, map });
-        // Animated poses leave the bind-pose bounds: lying down, thrown back, blade raised.
-        if ((o as SkinnedMesh).isSkinnedMesh) (o as SkinnedMesh).boundingSphere = new Sphere(new Vector3(0, 0.9, 0), 1.9);
+        // Animated poses leave the bind-pose bounds.
+        if ((o as SkinnedMesh).isSkinnedMesh) (o as SkinnedMesh).boundingSphere = new Sphere(new Vector3(0, BOUNDS.up, 0), BOUNDS.radius);
       }
     });
     this.mixer = new AnimationMixer(this.root);
@@ -125,6 +132,10 @@ export class ActorViews {
   private readonly plates = new Map<number, { root: Group; hinge: Group; flash: number; drop: number; mat: MeshLambertMaterial }>();
   private readonly turrets: { root: Group; mat: MeshLambertMaterial }[] = [];
   private readonly spare: Body[] = [];
+  private frame = 0;
+  private readonly frustum = new Frustum();
+  private readonly matrix = new Matrix4();
+  private readonly bounds = new Sphere(new Vector3(), BOUNDS.radius);
 
   constructor(private readonly scene: Object3D, private readonly models: Models, sim: Sim, private readonly steel: Texture) {
     for (const t of sim.turrets) {
@@ -171,7 +182,6 @@ export class ActorViews {
     const body = i >= 0 ? this.spare.splice(i, 1)[0] : new Body(model, this.models.get(model)!);
     body.follow(a);
     this.bodies.set(a.id, body);
-    this.scene.add(body.root);
   }
 
   /** Brief flash on whatever was just hit. */
@@ -180,15 +190,31 @@ export class ActorViews {
     if (p) p.flash = 1;
   }
 
+  /** Is it in view, or could at least its shadow be? */
+  private matters(a: Actor, eye: Vector3, sight: number): boolean {
+    const far = Math.hypot(a.pos.x - eye.x, a.pos.z - eye.z);
+    if (far >= sight) return false;
+    this.bounds.center.set(a.pos.x, a.pos.y + BOUNDS.up, a.pos.z);
+    return far < SHADOW_REACH || this.frustum.intersectsSphere(this.bounds);
+  }
+
   /** `alpha`: how far this frame is from the previous sim step to the last one. `sight`: nobody can be seen from farther away. */
-  update(dt: number, sim: Sim, alpha: number, sight = Infinity) {
+  update(dt: number, sim: Sim, alpha: number, camera: Camera, sight: number) {
+    const eye = camera.position;
+    this.frustum.setFromProjectionMatrix(this.matrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     this.turrets.forEach(({ root, mat }, i) => {
       const t = sim.turrets[i];
       if (t.warmth > 0) root.lookAt(t.aim);
       mat.emissiveIntensity = t.warmth * 0.9;
     });
+    this.frame++;
+    for (const { id } of sim.actors) {
+      const b = this.bodies.get(id);
+      if (b) b.frame = this.frame;
+    }
+    // First of all, so that those who appear can have their bodies.
     for (const [id, body] of this.bodies) {
-      if (sim.actors.some((a) => a.id === id)) continue;
+      if (body.frame === this.frame) continue;
       this.scene.remove(body.root);
       this.bodies.delete(id);
       this.spare.push(body);
@@ -199,14 +225,22 @@ export class ActorViews {
       const p = this.plates.get(t.id);
       const root = b?.root ?? p?.root;
       if (!root) continue;
-      // On a large map most bodies are behind the mist. Moving their bones would cost as much as if they were close.
-      root.visible = Math.hypot(t.pos.x - sim.player.pos.x, t.pos.z - sim.player.pos.z) < sight;
-      if (!root.visible) continue;
+      let back = false;
+      if (b) {
+        // On a large map most bodies are out of view. Even invisible, their bones would be worked out as long as they are in the scene.
+        if (!this.matters(t, eye, sight)) {
+          root.removeFromParent();
+          continue;
+        }
+        back = !root.parent;
+        if (back) this.scene.add(root);
+      }
       root.position.lerpVectors(t.prevPos, t.pos, alpha);
       // Character models face +Z; yaw 0 looks along -Z.
       root.rotation.y = b ? t.yaw + Math.PI : t.yaw;
       if (b) {
-        b.update(dt);
+        // Whatever it was doing before it left is long over.
+        b.update(back ? SETTLED : dt);
       } else if (p) {
         p.drop = damp(p.drop, t.alive ? 0 : 1, t.alive ? 9 : 16, dt);
         p.hinge.rotation.x = -smooth(p.drop) * 1.5;

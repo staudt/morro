@@ -9,7 +9,8 @@
 import type { Vec3 } from '../core/math';
 import type { SoundName } from '../data/sounds';
 import { SOUNDS } from '../data/sounds';
-import { renderAmbience, renderForest, renderHeartbeat, renderImpulse, renderSound, variantCount } from './synth';
+import type { Bed } from './beds';
+import { renderHeartbeat, renderImpulse, renderSound, variantCount } from './synth';
 
 export interface PlayOptions {
   /** World position. Without it the sound plays centred on the player. */
@@ -35,11 +36,7 @@ const OUTPUT_TRIM = 0.75;
 /** Footsteps are baked quiet for the player's own; others' need to be heard to be useful. */
 const POSITIONAL_STEP_BOOST = 1.8;
 const STEPS = new Set<SoundName>(['footstep', 'sprint_step', 'step_earth', 'rustle', 'splash']);
-const BEDS = {
-  city: { render: renderAmbience, gain: 0.2 },
-  forest: { render: renderForest, gain: 0.26 },
-};
-type Bed = keyof typeof BEDS;
+const BED_GAIN: Record<Bed, number> = { city: 0.2, forest: 0.26 };
 
 /** Below this the player counts as fine: no heartbeat. */
 const DANGER_SILENT = 0.05;
@@ -143,6 +140,24 @@ export class GameAudio {
     if (this.hidden) void ctx.suspend();
     else void ctx.resume();
     this.renderInBackground();
+    this.makeBeds(ctx);
+  }
+
+  /** They are silent until `setAmbience` wants them. */
+  private makeBeds(ctx: AudioContext): void {
+    const worker = new Worker(new URL('./beds.ts', import.meta.url), { type: 'module' });
+    const names = Object.keys(BED_GAIN) as Bed[];
+    worker.onmessage = ({ data: { bed, sound } }: MessageEvent<{ bed: Bed; sound: Float32Array }>) => {
+      const gain = ctx.createGain(), source = ctx.createBufferSource();
+      gain.gain.value = 0;
+      source.buffer = this.buffer(sound);
+      source.loop = true;
+      source.connect(gain).connect(this.bus);
+      source.start();
+      this.beds[bed] = { gain, level: 0 };
+      if (names.every((n) => this.beds[n])) worker.terminate();
+    };
+    for (const bed of names) worker.postMessage({ bed, rate: ctx.sampleRate });
   }
 
   setVolume(v: number): void {
@@ -298,23 +313,12 @@ export class GameAudio {
   setAmbience(levels: Record<Bed, number>): void {
     const ctx = this.ctx;
     if (!ctx) return;
-    for (const name of Object.keys(BEDS) as Bed[]) {
-      const level = clamp01(levels[name]);
-      let bed = this.beds[name];
-      if (!bed) {
-        if (level === 0) continue;
-        const gain = ctx.createGain(), source = ctx.createBufferSource();
-        gain.gain.value = 0;
-        source.buffer = this.buffer(BEDS[name].render(ctx.sampleRate));
-        source.loop = true;
-        source.connect(gain).connect(this.bus);
-        source.start();
-        bed = this.beds[name] = { gain, level: 0 };
-      }
+    for (const name of Object.keys(this.beds) as Bed[]) {
+      const level = clamp01(levels[name]), bed = this.beds[name]!;
       // Skips steps nobody hears, but always arrives exactly at silence and full level.
       if (level === bed.level || (Math.abs(level - bed.level) < 0.02 && level > 0 && level < 1)) continue;
       bed.level = level;
-      bed.gain.gain.setTargetAtTime(level * BEDS[name].gain, ctx.currentTime, 0.4);
+      bed.gain.gain.setTargetAtTime(level * BED_GAIN[name], ctx.currentTime, 0.4);
     }
   }
 
@@ -351,6 +355,9 @@ export class GameAudio {
     const last = this.lastVariant.get(name) ?? -1;
     let v = Math.floor(Math.random() * n);
     if (n > 1 && v === last) v = (v + 1) % n;
+    // Making one takes up to several milliseconds, too long in the middle of a fight. Any finished one will do.
+    const list = this.buffers.get(name);
+    if (list && !list[v]) v = list.findIndex((b) => b);
     this.lastVariant.set(name, v);
     return this.renderVariant(name, v);
   }
@@ -358,7 +365,8 @@ export class GameAudio {
   /** Render everything in short slices so start-up never stalls. Anything played sooner renders on demand. */
   private renderInBackground(): void {
     const names = [...SOUNDS].sort((a, b) => Number(GUNS.has(b)) - Number(GUNS.has(a)));
-    const jobs = names.flatMap((name) => Array.from({ length: variantCount(name) }, (_, v) => [name, v] as const));
+    // One of every sound first, then the variations.
+    const jobs = names.flatMap((name) => Array.from({ length: variantCount(name) }, (_, v) => [name, v] as const)).sort((a, b) => a[1] - b[1]);
     let next = 0;
     const slice = () => {
       const until = performance.now() + 6;

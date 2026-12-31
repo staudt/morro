@@ -134,6 +134,9 @@ export const FIRE = { width: 0.95, height: 1.15, below: 0.62, pixels: [18, 24] }
 
 export type LightKind = keyof typeof FX.light;
 
+/** Bodies out of view stay as long as they are within this many metres, because their shadows may still fall into view. */
+export const SHADOW_REACH = 14;
+
 export const LAMPS = {
   /** Shadows of lamps farther away than this, in metres, stand still. */
   redraw: 32,
