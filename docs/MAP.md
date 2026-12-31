@@ -1,0 +1,71 @@
+# The final map
+
+The plan for the 500 x 500 m map, approved by the owner on 2026-12-31. Nothing here is built unless it says so. How the game behaves today is in
+[GAMEPLAY.md](GAMEPLAY.md). The [picture](https://claude.ai/artifact/DCkXzKwT3DwJLxYgxGNLEp) shows it to scale, but only the owner can open it, so the
+numbers are repeated here.
+
+## The owner's decisions
+
+- 500 x 500 m, 5 to 7 districts, 250 to 400 enemies and NPCs, with maps like DMZ's as inspiration.
+- The favela is a real hill and the hot zone. It needn't be in the exact centre. Ways out are nearer the edges, where it is calmer.
+- The mall is inside the city, in the west. The town (today's downtown) grows, the city is a bit smaller than first drawn.
+- The north-east gets a small area like Call of Duty's Shipment, and ground kept free for later.
+- Gangs hold the favela. The Militia surrounds and contains them, and holds military places: the airport, police stations, the higher-end parts of
+  the city. The two don't share ground.
+- A more primitive faction comes later, like Caesar's Legion in New Vegas, spread across the city.
+- The factions in today's game stay where they are until the owner asks for the move.
+
+Everything else on this page was proposed by Claude and approved as part of the whole, so it is easy to change: exact numbers, checkpoints, the container yard as a Militia
+depot, the names, the Legion's blades and spears.
+
+## Layout
+
+Metres from the north-west corner, x east, y south. In the game's own coordinates that is x - 280 and z = y - 279, so today's favela and downtown stay where they are.
+
+| District | x | y | Enemies and NPCs | State |
+|---|---|---|---|---|
+| Favela | 190 to 370 | 140 to 325 | 120: 50 Gangsters, 6 Scavengers, 64 possessed | Lower south face built |
+| Town | 186 to 366 | 328 to 436 | 45: 12 Militia, 5 Scavengers, 28 possessed | Middle 120 m built |
+| City and beach | 8 to 170, beach to 345 | 176 to 463 | 35: 10 Militia, 12 Legion, 2 Scavengers, 11 possessed | New |
+| Mall, inside the city | 10 to 102 | 214 to 309 | 30: 8 Legion, 6 Scavengers, 16 possessed | New |
+| Stadium | 32 to 148 | 40 to 145 | 25 possessed | New |
+| Airport | 388 to 486 | 50 to 418 | 25: 16 Militia, 9 possessed | New |
+| Container yard | 366 to 446 | 60 to 144 | 20: 9 Militia, 2 Scavengers, 9 possessed | New |
+| Forest | 198 to 342 | 4 to 148 | 20: 3 Militia by the jeep, 5 Scavengers, 12 possessed | Built, has to move |
+| Cordon and roads | | | 20: 12 Militia, 3 possessed, 5 friendly traders | New |
+| Free for later | 366 to 492 | -30 to 48 | | Reaches past the northern edge, trim it when it is used |
+
+Together 340, the number in `src/data/budgets.ts`. Until the Legion exists, possessed take its 20 places. The sea is south of y 463 and in the south-east.
+
+- **The hill** goes from 12 to 30 m. Today's five levels are its lower south face. Six more go on top, a north slope comes down to 12 m, where the forest starts,
+  and a road winds up to the summit with the boss's house and the water tower.
+- **The forest** moves 93 m north and 10 m west.
+- **The Militia's ground:** airport, container yard, the town's police station and square, the city's seafront and its tallest tower. The cordon follows the
+  ring road, with checkpoints of three at (180, 236), (281, 325), (383, 236) and (362, 136).
+- **The Legion's ground:** the city blocks behind the seafront, with a camp in the mall.
+- **The cable car** gets a stop at the summit, about 340 m in all.
+
+## Raids on it
+
+- Three or four of the eight ways out are open, never the one nearest to the start: jeep (331, 19), metro (254, 420), delivery truck behind the mall (7, 253), cargo plane
+  (469, 62), speedboat (400, 478), fuel truck (490, 255), helicopter on the tallest tower (59, 328), Kombi behind the stadium (14, 60).
+- The water tower opens only once the boss is dead.
+- Starts: (207, 14), (335, 428), (484, -20), (492, 392), (90, 455), (10, 170), (14, 20). The third has to move inside the edge.
+
+## Order
+
+Each round ends with a deployed build and the owner's playtest.
+
+1. **The hill** and the ring road. Everything else hangs off them.
+2. **Move the forest, extend the town, move the factions.** Gangs leave the bank and police station, the Militia leaves the first lane.
+3. **City, mall and beach.**
+4. **Airport and container yard.** The yard is small enough to come first, as a test of close fights.
+5. **Stadium.**
+6. **The Legion**, with a plan of its own.
+
+## To watch
+
+- Sprinting crosses the map in about a minute, so walls, height and danger have to make it feel large.
+- The favela has fewer enemies per square metre than today, even with 120.
+- From the summit everything could be in view at once. Mist has to hide the far side.
+- Checkpoints close to the hill could have the Militia and the gangs fighting before the player arrives. Break the line of sight, and check it in simulated raids.

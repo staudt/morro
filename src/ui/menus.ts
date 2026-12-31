@@ -1,5 +1,6 @@
 import './ui.css';
 import type { MapName } from '../data/maps';
+import type { Graphics } from '../data/graphics';
 import { onSettings, resetSettings, setSetting, type Settings } from '../core/settings';
 import { TEXT } from './hud';
 
@@ -21,7 +22,7 @@ type KeysOf<V> = { [K in keyof Settings]: Settings[K] extends V ? K : never }[ke
 type Row =
   | { kind: 'range'; key: KeysOf<number>; min: number; max: number; step: number; format(v: number): string }
   | { kind: 'check'; key: KeysOf<boolean> }
-  | { kind: 'select'; key: 'look' | 'quality'; options: Record<string, string> };
+  | { kind: 'select'; key: 'look' | 'quality' | keyof Graphics; options: Record<string, string> };
 
 const percent = (v: number) => `${Math.round(v * 100)}%`;
 const ROWS: Row[] = [
@@ -37,6 +38,11 @@ const ROWS: Row[] = [
   { kind: 'check', key: 'toggleCrouch' },
   { kind: 'select', key: 'look', options: TEXT.lookOptions },
   { kind: 'select', key: 'quality', options: TEXT.qualityOptions },
+  { kind: 'select', key: 'resolution', options: TEXT.resolutionOptions },
+  { kind: 'select', key: 'shadows', options: TEXT.shadowsOptions },
+  { kind: 'select', key: 'lights', options: TEXT.lightsOptions },
+  { kind: 'select', key: 'surface', options: TEXT.surfaceOptions },
+  { kind: 'select', key: 'view', options: TEXT.viewOptions },
   { kind: 'check', key: 'soundRing' },
   { kind: 'check', key: 'fpsCounter' },
 ];

@@ -22,8 +22,15 @@ Combat and enemies are iterated first. The owner signed off on it, so maps and t
 | M4 Human factions: behaviour, places on the maps, sounds | First version built, waiting for the owner's playtest |
 | M4 Human factions: the Militia, squads that take cover and fight as a unit | Built, waiting for the owner's playtest |
 | Groundwork for the large map, round 1: budgets, cheaper crowds, bodies and shadows | Built, waiting for the owner's playtest |
-| Groundwork, round 2: graphics settings for slower PCs | Next |
+| Groundwork, round 2: graphics settings for slower PCs | Built, waiting for the owner's playtest |
 | Large map: districts baked at build time, then loaded in tiles | Planned again when building it starts |
+| Final map: layout and faction territories, see [MAP.md](MAP.md) | Approved by the owner |
+| Final map 1: the favela becomes a hill, with the ring road | Not started |
+| Final map 2: forest moved, town extended, gangs and Militia on their own ground | Not started. The owner wants the factions left as they are for now |
+| Final map 3: city, mall and beach | Not started |
+| Final map 4: airport and container yard | Not started |
+| Final map 5: stadium | Not started |
+| M4 Human factions: the Legion (working name), a primitive faction across the city | Later, needs a plan of its own |
 | Several players in the sim, for co-op later | Before NPCs, new loot and menus |
 | M4+ Threat director, traders, folklore bosses | Outline only |
 
@@ -76,10 +83,15 @@ its MCP add-on. The sounds each gun's clips make are now data, `sounds.cues` in 
 
 Then groundwork for the final map, on the owner's request: about four times as large (500 x 500 m, 5 to 7 districts, 250 to 400 enemies and NPCs), seamless, 60 fps on a mid-range
 gaming PC, PvE, with co-op for 2 to 4 friends later, one of whom hosts. The owner doesn't want one big optimization or an early one, but a little along the way: the rules are in `AGENTS.md`, the numbers and what waits under
-Performance in [ARCHITECTURE.md](ARCHITECTURE.md). Nothing should look different. Round 2 is a graphics menu with a row for each costly feature: resolution, shadows, lamps, surface detail (dirt, gloss), stains and
-blood, particles, plants and view distance.
+Performance in [ARCHITECTURE.md](ARCHITECTURE.md). Nothing should look different.
+
+Round 2 made the graphics configurable, which the owner asked for: resolution, shadows, lights, surfaces (dirt, wet shine) and view distance, with Low, Medium and High as presets. High looks as before. Particles,
+blood, stains and plants have no row, because they cost nothing measurable, so Low now shows all of them. What is next, districts and loading, waits until the large map starts.
+
+Then the final map was planned with the owner: districts, ways out, who holds which ground, and the order to build it in. It is in [MAP.md](MAP.md). None of the new parts is built yet.
 
 Choices made without the owner, all easy to change:
+- Medium sees 90 m and Low 65 m, where the mist isn't closer anyway: enemies fight from up to 65 m. Without shadows, Low is a little brighter. Levers: `PRESETS` in `graphics.ts`.
 - Calm enemies more than 140 m away stand still, except Scavengers. Levers: `sleep` and `drowsy` in `CROWD`.
 - The rifle's numbers, and that everybody has it from the start. Its rounds come from kills and lie in the practice arena, not in the raid map.
 - Key 5 is the rifle, so in the practice arena K calls the Possessed.

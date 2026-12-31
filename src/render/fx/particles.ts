@@ -76,7 +76,6 @@ export class Particles {
   private readonly buffer = new THREE.InstancedInterleavedBuffer(this.data, STRIDE);
   private count = 0;
   private next = 0;
-  cap = MAX_PARTICLES;
 
   constructor(map: THREE.Texture, ambient: THREE.Color, pixel: { value: number }) {
     const quad = new THREE.PlaneGeometry(1, 1);
@@ -106,8 +105,8 @@ export class Particles {
 
   spawn(): void {
     let i: number;
-    if (this.count < this.cap) i = this.count++;
-    else i = this.next = (this.next + 1) % this.cap;
+    if (this.count < MAX_PARTICLES) i = this.count++;
+    else i = this.next = (this.next + 1) % MAX_PARTICLES;
     const d = this.data, s = this.state, o = i * STRIDE, k = i * S, p = spec;
     d[o] = p.x; d[o + 1] = p.y; d[o + 2] = p.z;
     d[o + 3] = p.size; d[o + 4] = p.size;

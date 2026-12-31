@@ -26,7 +26,7 @@ export class Decals {
   private readonly stamps: Uint32Array;
   private head = 0;
   private used = 0;
-  private most: number;
+  private readonly most: number;
   private readonly matrix = new THREE.Matrix4();
   private readonly x = new THREE.Vector3();
   private readonly y = new THREE.Vector3();
@@ -63,12 +63,6 @@ export class Decals {
     this.mesh.count = 0;
     this.mesh.receiveShadow = true;
     this.mesh.frustumCulled = false;
-  }
-
-  /** Fewer than `max`, for lower quality. Starts over. */
-  set cap(n: number) {
-    this.most = Math.min(n, this.stamps.length);
-    this.clear();
   }
 
   /** Level and upright directions on a surface, into x and y. */

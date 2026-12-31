@@ -44,10 +44,8 @@ class Pool {
   private readonly items: Casing[];
   private next = 0;
   private live = 0;
-  cap: number;
 
   constructor(geometry: THREE.BufferGeometry, material: THREE.Material, private readonly radius: number, size: number) {
-    this.cap = size;
     this.mesh = new THREE.InstancedMesh(geometry, material, size);
     this.mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     this.mesh.frustumCulled = false;
@@ -61,7 +59,7 @@ class Pool {
   /** side: 1 throws to the right, -1 to the left. */
   spawn(pos: Vec3, right: Vec3, up: Vec3, forward: Vec3, side: number): void {
     const c = this.items[this.next];
-    this.next = (this.next + 1) % this.cap;
+    this.next = (this.next + 1) % this.items.length;
     if (!c.live) this.live++;
     c.live = true;
     c.resting = false;
@@ -81,7 +79,7 @@ class Pool {
   update(dt: number, world: RayWorld, scratch: Scratch): void {
     let shown = 0;
     if (this.live > 0) {
-      for (let i = 0; i < this.cap; i++) {
+      for (let i = 0; i < this.items.length; i++) {
         const c = this.items[i];
         if (!c.live) continue;
         c.age += dt;
@@ -167,12 +165,6 @@ export class Casings {
   update(dt: number, world: RayWorld): void {
     this.brass.update(dt, world, this.scratch);
     this.shells.update(dt, world, this.scratch);
-  }
-
-  setScale(k: number): void {
-    this.clear();
-    this.brass.cap = Math.round(28 * k);
-    this.shells.cap = Math.round(12 * k);
   }
 
   clear(): void {

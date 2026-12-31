@@ -3,6 +3,7 @@ import {
   type Camera, type Object3D, type Texture,
 } from 'three';
 import type { Settings } from '../core/settings';
+import { GRAPHICS, PRESETS, type Graphics } from '../data/graphics';
 import { Fires } from './fires';
 import { installGrade } from './grade';
 import type { MapDef } from '../world/mapFormat';
@@ -22,7 +23,7 @@ export class Stage {
   readonly hemi = new HemisphereLight();
   private lamps?: Lamps;
   private fires?: Fires;
-  private quality: Settings['quality'] = 'high';
+  private graphics: Graphics = PRESETS.high;
   private look: Settings['look'] = 'crisp';
   private readonly sunOffset = new Vector3();
   private readonly fog = new Fog(0);
@@ -44,27 +45,25 @@ export class Stage {
   }
 
   apply(s: Settings) {
-    this.quality = s.quality;
+    const { shadows, lights } = this.graphics;
+    this.graphics = { resolution: s.resolution, shadows: s.shadows, lights: s.lights, surface: s.surface, view: s.view };
     this.look = s.look;
     this.renderer.toneMappingExposure = s.brightness;
-    const shadows = s.quality !== 'low';
-    this.renderer.shadowMap.enabled = shadows;
-    this.sun.castShadow = shadows;
-    const size = s.quality === 'high' ? 2048 : 1024;
-    if (this.sun.shadow.mapSize.x !== size) {
+    const size = GRAPHICS.shadows[s.shadows].moon;
+    this.renderer.shadowMap.enabled = this.sun.castShadow = size > 0;
+    if (size && this.sun.shadow.mapSize.x !== size) {
       this.sun.shadow.mapSize.set(size, size);
       this.sun.shadow.map?.dispose();
       this.sun.shadow.map = null;
     }
-    this.lamps?.setQuality(s.quality);
+    if (s.shadows !== shadows || s.lights !== lights) this.lamps?.apply(this.graphics);
     this.resize();
   }
 
   /** `lights`: all lamps, those that move included. `root`: where the map's own things go. */
   setMap(def: MapDef, world: CollisionWorld, lights: readonly LampDef[], root: Object3D = this.scene) {
     this.fog.color.set(def.fog.color);
-    this.fog.near = def.fog.near;
-    this.fog.far = def.fog.far;
+    this.mist(def.fog.near, def.fog.far);
     this.scene.fog = this.fog;
     this.scene.background = new Color(def.fog.color);
     this.hemi.color.set(def.ambient.sky);
@@ -75,15 +74,20 @@ export class Stage {
     this.sunOffset.set(...def.sun.dir).normalize().multiplyScalar(-45);
     this.lamps = new Lamps(root, lights, world);
     this.fires = new Fires(root, lights);
-    this.lamps.setQuality(this.quality);
+    this.lamps.apply(this.graphics);
+  }
+
+  /** As the place wants it, but closer when the player asked for less view. */
+  private mist(near: number, far: number) {
+    this.fog.far = Math.min(far, GRAPHICS.view[this.graphics.view]);
+    this.fog.near = (near * this.fog.far) / far;
   }
 
   resize() {
     const w = innerWidth;
     const h = innerHeight;
     const pixel = this.look === 'pixel';
-    const cap = { low: 0.8, medium: 1, high: 1.5 }[this.quality];
-    this.renderer.setPixelRatio(pixel ? PIXEL_LINES / h : Math.min(devicePixelRatio, cap));
+    this.renderer.setPixelRatio(pixel ? PIXEL_LINES / h : Math.min(devicePixelRatio, GRAPHICS.resolution[this.graphics.resolution]));
     this.renderer.setSize(w, h, false);
     this.renderer.domElement.style.imageRendering = pixel ? 'pixelated' : 'auto';
   }
@@ -98,8 +102,7 @@ export class Stage {
   update(dt: number, eye: Vector3, air?: AirNow) {
     if (air) {
       this.fog.color.copy(air.color);
-      this.fog.near = air.near;
-      this.fog.far = air.far;
+      this.mist(air.near, air.far);
       (this.scene.background as Color).copy(air.color);
       this.hemi.intensity = this.ambient * air.ambient;
     }

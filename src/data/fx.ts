@@ -60,8 +60,8 @@ export const FX = {
     speed: 10,
     /** Splats when the player bleeds, for a hit of 10. */
     own: 2,
-    /** Marks kept on screen, by quality. The oldest dissolve first. */
-    kept: { low: 160, medium: 360, high: 640 },
+    /** Marks kept on screen. The oldest dissolve first. */
+    kept: 640,
     /** How bloody an enemy's body is when it dies, 0..1: 0.6 covers about two thirds of it, 0.85 nearly all. Builds up slowly at first. */
     gore: 0.6,
     /** Share of the blood on bodies that is dark, roughly. */
@@ -140,10 +140,6 @@ export const SHADOW_REACH = 14;
 export const LAMPS = {
   /** Shadows of lamps farther away than this, in metres, stand still. */
   redraw: 32,
-  /** How many are lit at once, nearest first, and how many of those cast shadows. */
-  lit: { low: 4, medium: 8, high: 12 },
-  shadows: { low: 0, medium: 1, high: 3 },
-  shadowSize: { low: 256, medium: 512, high: 1024 },
   /** Lamps and shadows fade over this many metres before they lose their place to a nearer one. */
   fade: 4,
   /** Light falls off with this power of the distance. */

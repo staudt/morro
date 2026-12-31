@@ -39,6 +39,7 @@ The map will grow to about four times its size, with 250 to 400 enemies. Optimiz
 
 - After adding a district, enemy, NPC, effect or system, run the benchmark before and after, and write the cost into its notes in the roadmap.
 - Within budget: optimize nothing. Over budget: fix the largest cost before adding more.
+- A new effect with a cost that can be measured gets a row in `src/data/graphics.ts` when it is made. Nothing that tells the player something is optional.
 - No optimization without numbers before and after. What doesn't show in them is taken out again, and nothing may make maps, enemies or looks harder to change.
 - Nothing slow in the middle of a raid: no work over the whole map, and nothing made on first use that takes more than a few milliseconds.
 - "Left alone for now" in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says which ideas wait, and for what.

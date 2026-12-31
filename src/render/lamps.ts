@@ -3,8 +3,8 @@ import {
   Matrix4, PlaneGeometry, PointLight, Quaternion, ShaderMaterial, UniformsLib, UniformsUtils, Vector3, type Object3D,
 } from 'three';
 import { clamp, damp } from '../core/math';
-import type { Settings } from '../core/settings';
 import { LAMPS } from '../data/fx';
+import { GRAPHICS, type Graphics } from '../data/graphics';
 import type { MapEntity } from '../world/mapFormat';
 import { newHit, type CollisionWorld } from '../world/trace';
 
@@ -66,18 +66,20 @@ export class Lamps {
     this.bulbs.instanceMatrix.needsUpdate = this.halos.instanceMatrix.needsUpdate = true;
   }
 
-  setQuality(q: Settings['quality']) {
+  /** Every material is compiled again when the number of lights changes. */
+  apply(g: Graphics) {
+    const { lamps, size } = GRAPHICS.shadows[g.shadows], lit = GRAPHICS.lights[g.lights].lamps;
     for (const s of [...this.shadowed, ...this.plain]) {
       this.scene.remove(s.light);
       s.light.dispose();
     }
-    const shadows = Math.min(LAMPS.shadows[q], this.lamps.length);
+    const shadows = Math.min(lamps, this.lamps.length);
     const slot = (): Slot => ({ light: new PointLight(0xffffff, 0, 1, LAMPS.decay), lamp: null });
     this.shadowed = Array.from({ length: shadows }, slot);
-    this.plain = Array.from({ length: Math.min(LAMPS.lit[q], this.lamps.length) - shadows }, slot);
+    this.plain = Array.from({ length: Math.min(lit, this.lamps.length) - shadows }, slot);
     for (const { light } of this.shadowed) {
       light.castShadow = true;
-      light.shadow.mapSize.setScalar(LAMPS.shadowSize[q]);
+      light.shadow.mapSize.setScalar(size);
       light.shadow.camera.near = 0.12;
       light.shadow.bias = -0.003;
       light.shadow.normalBias = 0.04;

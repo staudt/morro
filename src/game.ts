@@ -7,6 +7,7 @@ import { FixedLoop } from './core/loop';
 import { onSettings, settings } from './core/settings';
 import type { Vec3 } from './core/math';
 import { bringHome, loadStash, saveStash, stashWorth } from './core/stash';
+import { GRAPHICS, type Graphics } from './data/graphics';
 import { HEALTH } from './data/health';
 import { LOOT } from './data/loot';
 import { MAPS, type MapName } from './data/maps';
@@ -20,7 +21,7 @@ import { CableCarViews } from './render/cableCar';
 import { CameraRig } from './render/cameraRig';
 import { ForestView, loadPlants, type PlantShapes } from './render/forest';
 import { Effects } from './render/fx';
-import { buildMapMeshes, buildSky, hideFar } from './render/mapMesh';
+import { buildMapMeshes, buildSky, hideFar, setSurface } from './render/mapMesh';
 import type { LampDef } from './render/lamps';
 import { PickupViews } from './render/pickups';
 import { RaidViews } from './render/raid';
@@ -53,6 +54,8 @@ export class Game {
   private map!: MapName;
   private level = new Group();
   private walls!: Group;
+  /** What the map's materials are made for. */
+  private surface: Graphics['surface'] = 'full';
   private world!: CollisionWorld;
   private models!: Models;
   private readonly stash = loadStash();
@@ -96,8 +99,8 @@ export class Game {
   private listen() {
     onSettings((s) => {
       this.stage.apply(s);
-      this.fx.setQuality(s.quality);
-      this.forest?.setQuality(s.quality);
+      this.fx.setFlashes(GRAPHICS.lights[s.lights].flashes);
+      this.applySurface();
       this.audio.setVolume(s.volume);
     });
     addEventListener('keydown', (e) => {
@@ -154,9 +157,10 @@ export class Game {
     this.forest = undefined;
     if (map.forest) {
       this.forest = new ForestView(map.forest, def, this.plants, this.loadTexture);
-      this.forest.setQuality(settings.quality);
       level.add(this.forest.group);
     }
+    this.surface = 'full';
+    this.applySurface();
     this.actors = new ActorViews(level, this.models, this.sim, this.loadTexture('lab_panel'));
     this.pickups = new PickupViews(level);
     this.raid = new RaidViews(level, this.sim.raid);
@@ -165,6 +169,12 @@ export class Game {
     this.fx.ambient.set(def.ambient.sky).lerp(new Color(1, 1, 1), 0.35).multiplyScalar(def.ambient.intensity);
     this.hudState.exits = this.sim.raid.exits.map((e) => ({ name: e.name, x: 0, y: 0, far: 0, shown: false }));
     this.faceStart();
+  }
+
+  private applySurface() {
+    if (settings.surface === this.surface) return;
+    this.surface = settings.surface;
+    setSurface(this.level, GRAPHICS.surface[this.surface]);
   }
 
   private reset() {

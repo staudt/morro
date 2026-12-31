@@ -91,7 +91,7 @@ export const COVER = {
 export const FOREST = {
   /** Side of the squares that are culled as one, and how far away shrubs and low plants are still drawn. */
   chunk: 24,
-  lowRange: { low: 22, medium: 32, high: 42 },
+  lowRange: 42,
   /** Light that gets through to the ground under a closed roof, from the sky and from the moon. */
   underSky: 0.5,
   underMoon: 0.12,

@@ -5,7 +5,6 @@ import {
 import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { clamp, damp, lerp, smooth } from '../core/math';
 import { Rng } from '../core/rng';
-import type { Settings } from '../core/settings';
 import { FOREST as F } from '../data/flora';
 import type { Air, MapDef } from '../world/mapFormat';
 import { species, type Forest, type Plant } from '../world/scatter';
@@ -206,7 +205,6 @@ export class ForestView {
   /** Pieces only drawn near the player. */
   private readonly low: { mesh: Mesh; x: number; z: number }[] = [];
   private readonly all: { mesh: Mesh; far: number }[] = [];
-  private range: number = F.lowRange.high;
   private deep = 0;
   /** 0 in the rest of the map, 1 among the trees. */
   wild = 1;
@@ -242,8 +240,6 @@ export class ForestView {
     if (ground.def.stream) this.drawWater(canopy);
     this.drawBeams(canopy, new Vector3(...def.sun.dir).normalize(), new Color(def.sun.color));
   }
-
-  setQuality(q: Settings['quality']) { this.range = F.lowRange[q]; }
 
   private add(mesh: Mesh, name: string, cast: boolean) {
     mesh.name = `forest:${name}`;
@@ -483,7 +479,7 @@ export class ForestView {
     air.far = lerp(lerp(open.fog.far, deep.fog.far, k), home.fog.far, out);
     air.ambient = lerp(lerp(open.ambient, deep.ambient, k), home.ambient, out);
     for (const { mesh, far } of this.all) mesh.visible = mesh.geometry.boundingSphere!.center.distanceTo(eye) - far < fog;
-    for (const { mesh, x, z } of this.low) if (Math.hypot(x - eye.x, z - eye.z) > this.range + F.chunk * 0.5) mesh.visible = false;
+    for (const { mesh, x, z } of this.low) if (Math.hypot(x - eye.x, z - eye.z) > F.lowRange + F.chunk * 0.5) mesh.visible = false;
   }
 
 }

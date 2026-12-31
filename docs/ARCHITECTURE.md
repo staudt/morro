@@ -120,9 +120,9 @@ way out. The game moves the backpack into the stash when the raid reports `out`.
 
 ## Light
 
-The moon and the nearest lamps cast real-time shadows: three lamps on high quality, one on medium, none on low. `lamps.ts`
+The moon and the nearest lamps cast real-time shadows, three lamps at most. `lamps.ts`
 gives a pool of point lights to the nearest lamps and draws their bulbs and halos. Shots and impacts borrow short-lived lights
-from `fx/flashes.ts`. The number of lights only changes with the quality setting, because every change recompiles all
+from `fx/flashes.ts`. The number of lights only changes with the graphics settings, because every change recompiles all
 materials. Corner darkness is baked into vertex colours by `mapMesh.ts`. The colour grade in `grade.ts` replaces three's
 tone-mapping function, so it runs inside every material without an extra pass.
 
@@ -160,6 +160,25 @@ Other sounds are made in short slices during the first seconds, and until all va
 `__morro.drive()`, then `__morro.bench()` has `spots()`, `fight()`, `run(4, 3)` and `ride()`. The last three list the worst frames, where they happened and what was new in them. Reload the
 page first to see what happens only once.
 
+### Graphics settings
+
+`src/data/graphics.ts` has a row for each thing the player can turn down, and the presets. A save on a preset gets it as it is now, a changed row makes it Custom.
+View distance pulls the mist in, so nothing pops up. Surfaces get new materials (`setSurface`), everything else applies in place. A change pauses the game for up to 0.15 s
+while materials compile.
+
+What the graphics card needs for a frame at the first start / in the forest / downtown, in ms. Runs differ by up to 1 ms at 3840 x 2160:
+
+| | 1600 x 900 | 3840 x 2160 |
+|---|---|---|
+| High | 3.0 / 2.8 / 2.1 | 7.7 / 9.2 / 6.4 |
+| Medium | 1.6 / 1.7 / 1.3 | 4.1 / 6.2 / 4.1 |
+| Low | 0.6 / 0.6 / 0.4 | 1.5 / 2.3 / 1.4 |
+
+The processor's part goes from 6.1 / 1.9 / 4.3 ms on High to 2.2 / 1.7 / 1.4 on Low. Shadows save the most, then resolution and lights. View distance saves mostly
+the processor's time. Wet shine costs 1 to 1.6 ms at the larger size where the ground is wet, dirt only 0.2.
+
+No row, because nothing could be measured: 1,500 particles at once, 560 blood marks, old stains, low plants beyond 22 m. They are the same on every setting.
+
 ### Left alone for now
 
 | Not now | Do it when |
@@ -167,7 +186,7 @@ page first to see what happens only once.
 | Opening the map in under a second: baking meshes, navigation and collision at build time | Building the large map starts |
 | Texture atlases, instanced buildings | The picture itself, without shadows, exceeds 700 calls |
 | Hiding what is behind walls | A dense district misses the frame budget |
-| Simpler animation far away, automatic resolution | The graphics settings aren't enough for somebody with a slower PC |
+| Simpler animation far away, automatic resolution, a preset proposed on the first visit | The graphics settings aren't enough for somebody with a slower PC |
 | Simpler far models of buildings | The mist is made much thinner |
 | Sim in a worker, collision or navigation streamed | A step exceeds 4 ms, or the map goes far beyond four times its size |
 | Loading enemy models by district | Models exceed 20 MB |

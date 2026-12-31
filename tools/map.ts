@@ -7,6 +7,7 @@ import {
   BoxGeometry, DefaultLoadingManager, Mesh, MeshBasicMaterial, OrthographicCamera, PerspectiveCamera, Vector3, type Object3D,
 } from 'three';
 import { settings } from '../src/core/settings';
+import { PRESETS } from '../src/data/graphics';
 import { MAPS, type MapName } from '../src/data/maps';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Airs } from '../src/render/airs';
@@ -37,7 +38,7 @@ if (cars) {
     return { at, pos, prev: pos };
   }), 1, stage);
 }
-stage.apply({ ...settings, quality: 'high', look: 'crisp' });
+stage.apply({ ...settings, ...PRESETS.high, look: 'crisp' });
 
 const started = performance.now();
 const meshes = buildMapMeshes(map.solids, load);

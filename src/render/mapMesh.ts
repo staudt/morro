@@ -1,9 +1,10 @@
 import {
   BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, LinearFilter, Mesh, MeshLambertMaterial, MeshPhongMaterial, NearestFilter,
   NearestMipmapLinearFilter, RepeatWrapping, ShaderMaterial, SphereGeometry, SRGBColorSpace, ClampToEdgeWrapping, BackSide,
-  type Texture, type Vector3,
+  type Material, type Object3D, type Texture, type Vector3,
 } from 'three';
 import type { Vec3 } from '../core/math';
+import { GRAPHICS, type Graphics } from '../data/graphics';
 import { CUTOUT, GLOSSY, GLOWING, SCATTERED } from '../data/textures';
 import type { ConvexSolid, Face } from '../world/convex';
 import { addGrime } from './grime';
@@ -32,6 +33,7 @@ const AO_GAIN = 2;
 const EPS = 1e-4;
 
 type Loader = (name: string) => Texture;
+type Surface = (typeof GRAPHICS.surface)[Graphics['surface']];
 
 interface Plane {
   nx: number;
@@ -215,9 +217,8 @@ function pixelArt(t: Texture, anisotropy: number) {
   return t;
 }
 
-function material(name: string, loadTexture: Loader, anisotropy: number) {
-  const map = pixelArt(loadTexture(name), anisotropy);
-  const gloss = GLOSSY[name];
+function material(name: string, map: Texture, { dirt, shine }: Surface) {
+  const gloss = shine && GLOSSY[name];
   // The picture doubles as the gloss map: puddles and smooth tiles are its bright parts, joints stay dull.
   const m = gloss ? new MeshPhongMaterial({ map, vertexColors: true, specularMap: map, shininess: 45, specular: new Color().setScalar(gloss) })
     : new MeshLambertMaterial({ map, vertexColors: true });
@@ -237,8 +238,22 @@ function material(name: string, loadTexture: Loader, anisotropy: number) {
     };
     m.customProgramCacheKey = () => 'map-glow';
   }
-  if (!CUTOUT.has(name)) addGrime(m, SCATTERED.has(name));
+  if (dirt && !CUTOUT.has(name)) addGrime(m, shine && SCATTERED.has(name));
   return m;
+}
+
+/** Gives all map meshes in `root` other materials. They are compiled when they are next drawn. */
+export function setSurface(root: Object3D, surface: Surface) {
+  const made = new Map<Material, Material>();
+  root.traverse((o) => {
+    const name = o.userData.texture as string | undefined;
+    if (!name) return;
+    const mesh = o as Mesh, old = mesh.material as MeshLambertMaterial;
+    let m = made.get(old);
+    if (!m) made.set(old, (m = material(name, old.map!, surface)));
+    mesh.material = m;
+  });
+  for (const old of made.keys()) old.dispose();
 }
 
 /** Nothing of it is drawn: every corner is outside the picture. Shadow maps have a material of their own. */
@@ -377,7 +392,7 @@ export function buildMapMeshes(solids: readonly ConvexSolid[], loadTexture: Load
         }
       }
     }
-    const m = material(tex, loadTexture, anisotropy);
+    const m = material(tex, pixelArt(loadTexture(tex), anisotropy), GRAPHICS.surface.full);
     for (const [chunk, b] of buckets) {
       const g = new BufferGeometry();
       g.setAttribute('position', new Float32BufferAttribute(b.position, 3));
@@ -387,6 +402,7 @@ export function buildMapMeshes(solids: readonly ConvexSolid[], loadTexture: Load
       g.computeBoundingSphere();
       const mesh = new Mesh(g, m);
       mesh.name = `map:${tex}:${chunk}`;
+      mesh.userData.texture = tex;
       mesh.receiveShadow = true;
       // Wire and leaves need their picture to cast the right shadow.
       mesh.castShadow = CUTOUT.has(tex);

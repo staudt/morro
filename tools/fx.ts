@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { GameEvent, Surface } from '../src/core/events';
 import type { Vec3 } from '../src/core/math';
+import { GRAPHICS } from '../src/data/graphics';
 import { Effects } from '../src/render/fx';
 import type { TraceHit } from '../src/world/trace';
 
@@ -150,8 +151,8 @@ function stats(): { msPerFrame: number; fxCalls: number; programs: number } {
   frame();
   const without = renderer.info.render.calls;
   hidden.forEach((o) => (o.visible = true));
-  for (const level of ['low', 'medium', 'high'] as const) {
-    fx.setQuality(level);
+  for (const { flashes } of Object.values(GRAPHICS.lights)) {
+    fx.setFlashes(flashes);
     for (let i = 0; i < 600; i++) { if (i % 5 === 0) { smgRound(); blood('body', true); } fx.update(1 / 60, camera); }
     frame();
   }
@@ -225,7 +226,7 @@ if (frozen) {
   let firing = false;
   button('smg on/off', () => (firing = !firing));
   button('clear', () => fx.clear());
-  for (const level of ['low', 'medium', 'high'] as const) button(level, () => fx.setQuality(level));
+  for (const [name, { flashes }] of Object.entries(GRAPHICS.lights)) button(`${name} lights`, () => fx.setFlashes(flashes));
   aim(0, 1.6, 2);
   const keys = new Set<string>();
   addEventListener('keydown', (e) => keys.add(e.code));

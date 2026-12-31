@@ -6,13 +6,14 @@ import * as THREE from 'three';
 import type { GameEvent, Surface } from '../core/events';
 import { clamp, copy3, type Vec3 } from '../core/math';
 import { FX, ORB } from '../data/fx';
+import { GRAPHICS } from '../data/graphics';
 import type { Orb } from '../sim/orbs';
 import { newHit } from '../world/trace';
 import { B, D, P, bloodAtlas, decalAtlas, particleAtlas } from './fx/atlas';
 import { Casings, type RayWorld } from './fx/casings';
 import { Decals } from './fx/decals';
 import { Flashes } from './fx/flashes';
-import { MAX_PARTICLES, Particles, spec } from './fx/particles';
+import { Particles, spec } from './fx/particles';
 import { OrbViews } from './fx/orbs';
 import { Surfaces } from './fx/surface';
 import { Tracers } from './fx/tracers';
@@ -24,8 +25,6 @@ export interface FxView {
   up: Vec3;
   forward: Vec3;
 }
-
-export type FxQuality = 'low' | 'medium' | 'high';
 
 type Impact = Extract<GameEvent, { type: 'impact' }>;
 type Blood = Extract<GameEvent, { type: 'blood' }>;
@@ -44,12 +43,9 @@ const MARK: Record<Surface, RGB> = {
 };
 const BLOOD = lin(FX.blood.red);
 const BLOOD_DARK = lin(FX.blood.dark);
-const QUALITY: Record<FxQuality, number> = { low: 0.4, medium: 0.7, high: 1 };
-/** Lights for flashes, the muzzle's included. */
-const FLASHES: Record<FxQuality, number> = { low: 1, medium: 2, high: 4 };
 
-/** Bullet holes and other marks kept, by quality. Blood has its own. */
-const MARKS: Record<FxQuality, number> = { low: 80, medium: 150, high: 220 };
+/** Bullet holes and other marks kept. Blood has its own. */
+const MARKS = 220;
 
 const NOWHERE: Vec3 = { x: 0, y: 0, z: 0 };
 const DOWN: Vec3 = { x: 0, y: -1, z: 0 };
@@ -73,7 +69,6 @@ export class Effects {
   private readonly flashes: Flashes;
   private readonly eye = new THREE.Vector3();
   private surfaces: Surfaces;
-  private amount = 1;
   private readonly hit = newHit();
   private readonly end: Vec3 = { x: 0, y: 0, z: 0 };
   private readonly down: Vec3 = { x: 0, y: 0, z: 0 };
@@ -85,13 +80,13 @@ export class Effects {
   constructor(scene: THREE.Scene, private world: RayWorld) {
     this.surfaces = new Surfaces(world.solids);
     this.particles = new Particles(particleAtlas(), this.ambient, this.pixel);
-    this.decals = new Decals(decalAtlas(), this.ambient, { max: MARKS.high });
-    this.gore = new Decals(bloodAtlas(), this.ambient, { max: FX.blood.kept.high, own: 0.3 });
+    this.decals = new Decals(decalAtlas(), this.ambient, { max: MARKS });
+    this.gore = new Decals(bloodAtlas(), this.ambient, { max: FX.blood.kept, own: 0.3 });
     this.tracers = new Tracers(this.pixel);
     this.casings = new Casings(scene);
     this.flashes = new Flashes(scene);
     this.orbs = new OrbViews(scene);
-    this.flashes.resize(FLASHES.high);
+    this.setFlashes(GRAPHICS.lights.many.flashes);
     scene.add(this.particles.mesh, this.decals.mesh, this.gore.mesh, this.tracers.mesh);
 
     const viewport = new THREE.Vector4();
@@ -167,7 +162,7 @@ export class Effects {
   /** Lightning balls in flight. `alpha`: how far this frame is from the previous sim step to the last one. */
   drawOrbs(dt: number, orbs: readonly Orb[], alpha: number): void {
     this.orbs.update(orbs, alpha);
-    this.orbSparks += dt * ORB.sparks * this.amount;
+    this.orbSparks += dt * ORB.sparks;
     const shed = Math.floor(this.orbSparks);
     this.orbSparks -= shed;
     for (const o of orbs) {
@@ -213,14 +208,9 @@ export class Effects {
     }
   }
 
-  setQuality(q: FxQuality): void {
-    this.amount = QUALITY[q];
-    this.clear();
-    this.particles.cap = Math.round(MAX_PARTICLES * this.amount);
-    this.decals.cap = MARKS[q];
-    this.gore.cap = FX.blood.kept[q];
-    this.casings.setScale(this.amount);
-    this.flashes.resize(FLASHES[q]);
+  /** Lights for flashes, the muzzle's included. */
+  setFlashes(count: number): void {
+    this.flashes.resize(count);
   }
 
   setWorld(world: RayWorld): void {
@@ -239,9 +229,9 @@ export class Effects {
     this.flashes.clear();
   }
 
-  /** Particles to make for a full-quality count. */
+  /** A whole number of particles, at least one. */
   private n(count: number): number {
-    return Math.max(1, Math.round(count * this.amount));
+    return Math.max(1, Math.round(count));
   }
 
   /** How much larger to draw something so it still reads from afar. */
