@@ -24,12 +24,12 @@ depot, the names, the Legion's blades and spears.
 
 Metres from the north-west corner, x east, y south. In the game's own coordinates that is x - 280 and z = y - 279, so today's favela and downtown stay where they are.
 The beach is built in the same coordinates: city front at z 144, avenue 148 to 162, promenade to 170, waterline at 198. It has its
-full width, x -280 to 220. The plan's waterline at y 463 (z 184) moved 14 m south to make room for sand. Its side streets line up with those of `centro.ts`.
+full width, x -280 to 220. The town lies behind its middle, z 49 to 120. The plan's waterline at y 463 (z 184) moved 14 m south to make room for sand. Its side streets line up with those of `centro.ts`.
 
 | District | x | y | Enemies and NPCs | State |
 |---|---|---|---|---|
 | Favela | 190 to 370 | 140 to 325 | 120: 50 Gangsters, 6 Scavengers, 64 possessed | Lower south face built |
-| Town | 186 to 366 | 328 to 436 | 45: 12 Militia, 5 Scavengers, 28 possessed | Middle 120 m built |
+| Town | 186 to 366 | 328 to 436 | 45: 12 Militia, 5 Scavengers, 28 possessed | Built on the new map, with 51 enemies. Its southern 37 m are the beach front |
 | City and beach | 8 to 170, beach to 345 | 176 to 463 | 35: 10 Militia, 12 Legion, 2 Scavengers, 11 possessed | New |
 | Mall, inside the city | 10 to 102 | 214 to 309 | 30: 8 Legion, 6 Scavengers, 16 possessed | New |
 | Stadium | 32 to 148 | 40 to 145 | 25 possessed | New |
@@ -81,7 +81,7 @@ For road bends, run the texture's vertical axis along the road and keep the hori
 
 ## Raids on it
 
-- Three or four of the eight ways out are open, never the one nearest to the start: jeep (331, 19), metro (254, 420), delivery truck behind the mall (7, 253), cargo plane
+- Three or four of the eight ways out are open, never the one nearest to the start: jeep (331, 19), metro (260, 362, under the town's square), delivery truck behind the mall (7, 253), cargo plane
   (469, 62), speedboat (400, 478), fuel truck (490, 255), helicopter on the tallest tower (59, 328), Kombi behind the stadium (14, 60).
 - The water tower opens only once the boss is dead.
 - Starts: (207, 14), (335, 428), (484, -20), (492, 392), (90, 455), (10, 170), (14, 20). The third has to move inside the edge.
@@ -93,7 +93,7 @@ Each round ends with a deployed build and the owner's playtest.
 1. **The hill** and the ring road, see [HILL.md](HILL.md). Everything else hangs off them.
 2. **Move the forest, extend the town, move the factions.** Gangs leave the bank and police station, the Militia leaves the first lane.
 3. **City, mall and beach.** The owner began here: all 500 m of beach are built. The sand reaches x 122, although the picture ends it near 65, and a harbour and a
-   lighthouse close it in the east.
+   lighthouse close it in the east. The town came next, before the hill: its checkpoint already watches the favela's way out.
 4. **Airport and container yard.** The yard is small enough to come first, as a test of close fights.
 5. **Stadium.**
 6. **The Legion**, with a plan of its own.

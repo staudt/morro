@@ -197,6 +197,21 @@ export const prefabs: Record<string, Block[]> = {
     ...[-2.6, -1.4, -0.2, 1, 2.2, 3.4, 4.6].map((x) => box(x, x + 0.45, 0.4, 1.35, -1.15, -0.3, 'favela_blue')),
     ...[-3.9, 3.6].flatMap((x) => [-1.2, 1.2].map((z) => box(x - 0.45, x + 0.45, 0, 0.8, z - 0.13, z + 0.13, 'ceiling'))),
   ],
+  /** The special police's armoured lorry, its bonnet towards -x. The back is open: a place to hide. */
+  caveirao: [
+    box(-3, 3, 0.5, 0.75, -1.15, 1.15, 'ceiling'), box(-3.1, -1.9, 0.75, 1.75, -1.05, 1.05, 'asphalt'), box(-3.25, -3.1, 0.45, 0.95, -1.2, 1.2, 'praia_rust'),
+    box(-1.9, -0.9, 0.75, 2.6, -1.15, 1.15, 'asphalt'), box(-1.93, -1.9, 1.85, 2.3, -0.9, 0.9, 'favela_window', { texScale: 0.9 }),
+    ...[-1.15, 1.03].map((z) => box(-0.9, 3, 0.75, 2.6, z, z + 0.12, 'asphalt')), box(-1.9, 3, 2.6, 2.7, -1.15, 1.15, 'asphalt'),
+    // Slits to shoot through, a hatch and a stripe along its sides.
+    ...[-0.2, 0.9, 2].flatMap((x) => [-1.17, 1.15].map((z) => box(x, x + 0.5, 1.8, 1.95, z, z + 0.02, 'ceiling', { collide: false }))),
+    ...[-1.17, 1.15].map((z) => box(-0.9, 3, 1.2, 1.35, z, z + 0.02, 'favela_red_cement', { collide: false })), box(0.4, 1.4, 2.7, 2.95, -0.5, 0.5, 'ceiling'),
+    ...[-2.2, 1.9].flatMap((x) => [-1.1, 1.1].map((z) => box(x - 0.5, x + 0.5, 0, 1, z - 0.18, z + 0.18, 'ceiling'))),
+  ],
+  /** Four tyres on top of each other. */
+  tyres: [0, 1, 2, 3].map((i): Block => ({ shape: 'cylinder', at: [(i % 2) * 0.06, i * 0.25, (i % 3) * 0.04], yaw: i * 17, size: [0.85, 0.25, 0.85], sides: 9, taper: 0.86, tex: 'ceiling', texScale: 1 })),
+  /** Three metres of sandbags, chest high when crouched. */
+  sandbags: [0, 1, 2].flatMap((row) => [0, 1, 2, 3].filter((i) => row < 2 || i < 3).map((i): Block => (
+    { shape: 'box', at: [-1.13 + i * 0.75 + (row % 2) * 0.06 + (row === 2 ? 0.37 : 0), row * 0.36, (i % 2) * 0.05], yaw: (i % 2) * 4 - 2, size: [0.74, 0.36, 0.6 - row * 0.06], tex: 'centro_gravel', texScale: 1.5 }))),
   /** A market stall: counter, four posts and a tin roof. */
   stall: [
     box(-1.5, 1.5, 0, 1, -0.25, 0.25, { all: 'favela_boards', top: 'favela_tin' }),

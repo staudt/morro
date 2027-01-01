@@ -242,8 +242,8 @@ sprints, 23 to 29 when it also fires a shotgun shell every 5 s.
 
 Praia, the final map's southern edge, all 500 m of it, x -280 to 220. The middle is in `src/data/maps/praia.ts`, the ends in `praiaWest.ts` and `praiaEast.ts`.
 
-- **From north to south:** apartment fronts, the avenue with wrecks as cover, the promenade with eleven kiosks and palms, sand a metre lower, and the sea. Eight side streets are
-  shut off with containers until the city behind them is built. Rock closes both ends, with the avenue running into collapsed tunnels.
+- **From north to south:** apartment fronts, the avenue with wrecks as cover, the promenade with eleven kiosks and palms, sand a metre lower, and the sea. The three side
+  streets in the middle lead into the town, the others are shut off with containers until the city behind them is built. Rock closes both ends, with the avenue running into collapsed tunnels.
 - **Buildings to enter:** the hotel, three floors and a terrace that overlooks everything, the corner bar and the market. In the west a building site, three open floors below a crane, and an arcade of shops with a gym above. On the sand three lifeguards' posts with a lookout, and a
   trawler that ran aground.
 - **The west:** a fort at the very end, with a yard, a guardroom, gun rooms with slits towards the sea, and a roof with battlements that overlooks half the beach. It holds the most
@@ -255,7 +255,25 @@ Praia, the final map's southern edge, all 500 m of it, x -280 to 220. The middle
 - **Enemies:** 26 possessed all over, and three Scavengers: in the market, on the building site and on the quay.
 - **Getting out:** the speedboat at the end of the pier, with no cover on the way, the buggy by the western tunnel, outside the fort, or the fishing boat at the end of the harbour's
   eastern mole. The buggy and the speedboat are 340 m apart, the two boats 135 m.
-- `?start=1` to `7` picks the start: the middle street, the one west of it, the pavement by the pier, two side streets in the west and two by the harbour.
+- `?start=1` to `7` picks the start: the middle street, the one west of it, the pavement by the pier, two side streets in the west and two by the harbour. 8 and 9 are in the town.
+
+## Town
+
+Behind the middle of the beach, x -94 to 86, z 49 to 120: 180 x 71 m, and the beach front's blocks make it the 108 m of the plan. The town is in `src/data/maps/bairro.ts`, the
+richer street next to the beach in `jardins.ts`.
+
+- **The richer street,** behind the beach front: a villa with a walled garden and an empty pool, a block of flats with three open floors, an art gallery below a skylight, a bank with a
+  vault, a clinic and a tennis club. A plank leads from the flats to the gallery's roof.
+- **The main street** runs from west to east with a street market on it. North of it, from the west: a tyre shop with a scrapyard, a bakery and a bar with a roof terrace, a market hall, a
+  corner shop, a church with a belfry, and the square with its bandstand. East of the avenue the police station, a guest house and a gold shop, then a petrol station, a second tyre shop and a pharmacy.
+- **The favela's way out:** a ramp in the north, the only open one, ends at a barricade until the favela is built. Two stairs beside it are sealed. The Militia watches it from behind
+  barriers and sandbags, from a watchtower and from the roof of the police station, which it has taken over: cells, an armoury, offices above, a walled yard.
+- **High places:** the belfry, the police station's roof, the bar's terrace, the corner shop's roof and the gallery's.
+- **Enemies:** 51. 12 Militia: four at the checkpoint, two inside the police station, two on its roof and four at the bank. Five Scavengers, 29 possessed, three Sprinters, an Electrician in the metro
+  and a Bruiser in the scrapyard. No gangs. The whole map has 80.
+- **Searching:** 120 containers. The best are in the bank's vault, the police station's armoury and offices, the gold shop, the gallery and the villa. The church has the only altar.
+- **Getting out:** the metro under the square, with two stairs down and the Electrician on the platform.
+- `?start=8` begins in the west of the main street, `9` in the east.
 
 ## Forest
 

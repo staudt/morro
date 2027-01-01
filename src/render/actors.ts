@@ -49,6 +49,7 @@ class Body {
   private fullHp = 1;
   /** Parts of a human that depend on what he carries and wears. */
   private readonly parts: Mesh[] = [];
+  private flash?: Object3D;
   private skin?: { material: MeshLambertMaterial; map: Texture }[];
   /** How bloody it is. Its own copy of the material carries it, still one program for everybody. */
   private readonly gore = { value: 0 };
@@ -64,6 +65,7 @@ class Body {
         addGore(skin, this.gore);
         (o as Mesh).material = skin;
         if (/_(Gun|Jeans|Look)/.test(o.name)) this.parts.push(o as Mesh);
+        if (o.name.endsWith('_Flash')) this.flash = o;
         if ((o as SkinnedMesh).isSkinnedMesh && map) (this.skin ??= []).push({ material: skin, map });
         // Animated poses leave the bind-pose bounds.
         if ((o as SkinnedMesh).isSkinnedMesh) (o as SkinnedMesh).boundingSphere = new Sphere(new Vector3(0, BOUNDS.up, 0), BOUNDS.radius);
@@ -130,6 +132,8 @@ class Body {
     now.time = a.loop ? a.time % duration : Math.min(a.time, duration);
     this.pace = a.speed;
     this.mixer.update(dt);
+    // Its bone shrinks to nothing between shots. Drawn anyway, it would cost as much as the whole man.
+    if (this.flash) this.flash.visible = this.flash.parent!.scale.x > 0.01;
   }
 }
 

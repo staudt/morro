@@ -28,10 +28,11 @@ Combat and enemies are iterated first. The owner signed off on it, so maps and t
 | Large map: loaded in tiles | Only if the benchmark asks for it |
 | Final map: layout and faction territories, see [MAP.md](MAP.md) | Approved by the owner |
 | Final map 1: the favela becomes a hill, with the ring road, see [HILL.md](HILL.md) | Plan approved by the owner, not started. The owner chose to begin with the beach |
-| Final map 2: forest moved, town extended, gangs and Militia on their own ground | Not started. The owner wants the factions left as they are for now |
+| Final map 2, the rest: forest moved, gangs and Militia on their own ground | Not started. The owner wants the factions left as they are for now |
 | Final map 3, first part: 200 m of beach, promenade, avenue and city front, on a new map of its own | Built, waiting for the owner's playtest |
 | Final map 3, second part: 170 m of beach in the west, with a fort, a football pitch, a skate plaza, a building site and an arcade | Built, waiting for the owner's playtest |
 | Final map 3, third part: the last 130 m of beach in the east, with a harbour and a lighthouse | Built, waiting for the owner's playtest |
+| Final map 2, first part: the town behind the beach, with the Militia at the favela's way out | Built, waiting for the owner's playtest |
 | Final map 3: the city and the mall | Not started |
 | Final map 4: airport and container yard | Not started |
 | Final map 5: stadium | Not started |
@@ -43,10 +44,42 @@ Each round ends with a deployed build and the owner's playtest. The next one sta
 
 ## Where we left off
 
+**The town stands behind the middle of the beach,** on the owner's request: a richer street next to the beach, then tyre shops, small markets, bars and a square, a police station held by
+the Militia, and the Militia at the way out of the favela, which comes later. What is there is under Town in [GAMEPLAY.md](GAMEPLAY.md).
+
+Decided without the owner, easy to change:
+- The plan's 108 m of depth include the beach front that already stood there, so the town itself is 71 m deep.
+- The metro below the square is a fourth way out, and two starts in the main street make nine.
+- Only the ramp leads to the favela. The stairs on both sides are sealed.
+- The Militia also holds the bank, as one of the richer places. There are no gangs.
+- Three Sprinters, an Electrician and a Bruiser, which the beach doesn't have. 51 enemies instead of the planned 45.
+- The air is a little thicker than at the beach: `bairroAir` in `bairro.ts`.
+- The six shop signs `vila_*` are the script's first versions, for the owner to replace.
+
+| | Before | After |
+|---|---|---|
+| Opening it in Node, without drawing | 359 ms | 506 to 588 ms, budget 1000 |
+| Download of its prepared file | 2.5 MB | 4.1 MB |
+| Triangles | 284,000 | 470,000 |
+| Draw calls in the worst view, 1600 x 900 | 573 at the starts | 671 in the town, budget 700 |
+| Frame | 3.3 to 5.1 ms at the starts | 6 to 7 ms in the middle of the 72 worst views, the slowest 10.6 to 11.2, **over the budget of 8** |
+| Sim step with the map's own enemies | 0.12 ms with 29 | 0.5 to 0.7 ms with 80 |
+| Sim step with four times as many | 0.56 ms with 116 | 2.0 to 3.0 ms with 313, p99 4.2 to 6.7, **over the budget of 2 and 4** |
+
+As first built the worst view had 1041 calls. What brought it down: meshes that only cast shadows are no longer drawn in the picture (`SHADOW_LAYER`), a muzzle flash is only drawn while it
+burns, and chunks are larger (`fullChunk` 1000, `shadowChunk` 40).
+The timings were taken on a busy PC and differ from run to run: the old map was over the step's budget too, 2.4 ms with 344 enemies instead of the 1.6 to 1.85 of earlier. Measure both again on a quiet one
+before the next district. Path fields are the largest part of a step, 27 %.
+Two simulated minutes from starts 1 and 7 killed nobody.
+
+Questions for the playtest: is the checkpoint too strong to pass alone, are 120 containers too many, and is the metro too easy a way out?
+Next: the owner's playtest, then the favela's hill or the city in the west.
+
+Before that:
+
 **The beach has its whole width,** 500 m. What is there is under Beach in [GAMEPLAY.md](GAMEPLAY.md). The owner asked for a small football pitch, since the stadium comes in the north-west.
 Decided without the owner, easy to change: the fort, the skate plaza, the building site and the arcade, the harbour with its warehouse, customs house and lighthouse. There are now
 26 possessed, three Scavengers, seven starts and three ways out.
-Next: the owner's playtest, then the city behind it, growing north.
 
 | | 200 m | 370 m | 500 m |
 |---|---|---|---|

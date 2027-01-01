@@ -74,7 +74,7 @@ export const CONTAINERS: Record<ContainerKind, ContainerDef> = {
     name: 'safe', time: 5, noise: 26, finds: [2, 3], supplies: 0, size: 1, depth: 0.75, front: 'door_safe', body: 'favela_tin',
     odds: { cash: 3, gold_chain: 3, watch: 2, saint: 2, police_file: 1.5, ledger: 1 },
   },
-  // Only in the forest: few, far apart, and worth the walk.
+  // In the forest and the town's church: few, far apart, and worth the walk.
   altar: {
     name: 'altar', time: 2.2, noise: 5, finds: [2, 3], supplies: 0, size: 1, depth: 0.75, front: 'favela_flowers', body: 'favela_plaster',
     odds: { saint: 4, gold_chain: 2.5, cash: 2, watch: 1 },
@@ -87,7 +87,7 @@ export const CONTAINERS: Record<ContainerKind, ContainerDef> = {
     name: 'cargo', time: 2.6, noise: 12, finds: [1, 3], supplies: 0.3, size: 1, depth: 1, front: 'wood_crate', body: 'wood_crate',
     odds: { gold_nugget: 2, medicine: 2.5, radio: 2, police_file: 1.5, watch: 1.5, cash: 1.5 },
   },
-  // Only downtown.
+  // In the city.
   till: {
     name: 'cash register', time: 1.4, noise: 9, finds: [1, 2], supplies: 0.15, size: 1, depth: 0.75, front: 'centro_till', body: 'favela_boards',
     odds: { cash: 5, phone: 1.5, watch: 0.6, coffee: 1.5 },

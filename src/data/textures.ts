@@ -36,7 +36,7 @@ const LIST: [Surface, string][] = [
     favela_sink favela_star_tile favela_stove favela_terrazzo tile_white tile_subway tile_subway_floor floor_tile`],
   ['dirt', 'mata_litter mata_earth mata_moss flora_leaves'],
   ['metal', `favela_ac favela_cooler favela_door favela_gate favela_shutter favela_tin lab_panel metal_shutter hazard_stripe
-    chainlink_wall chainlink_fence centro_rust centro_metro centro_banco centro_posto centro_policia centro_cine centro_files centro_vault teleferico
+    chainlink_wall chainlink_fence centro_rust centro_metro centro_banco centro_posto centro_policia vila_pneus vila_mercado vila_bar vila_padaria vila_farmacia vila_ouro centro_cine centro_files centro_vault teleferico
     door_metal door_safe door_key_red door_key_blue door_key_yellow`],
   ['wood', `favela_boards favela_books favela_crates favela_curtains favela_flowers favela_groceries favela_laundry
     favela_pictures favela_rafters favela_tools favela_wood_door wood_crate flora_bark centro_till`],

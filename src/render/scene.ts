@@ -9,6 +9,7 @@ import { installGrade } from './grade';
 import type { MapDef } from '../world/mapFormat';
 import type { CollisionWorld } from '../world/trace';
 import { Lamps, type LampDef } from './lamps';
+import { SHADOW_LAYER } from './mapMesh';
 
 const PIXEL_LINES = 400;
 
@@ -35,6 +36,12 @@ export class Stage {
     this.renderer.autoClear = false;
     this.renderer.info.autoReset = false;
     this.scene.add(this.sun, this.sun.target, this.hemi);
+    const maps = this.renderer.shadowMap, draw = maps.render;
+    maps.render = (lights, scene, camera) => {
+      camera.layers.enable(SHADOW_LAYER);
+      draw.call(maps, lights, scene, camera);
+      camera.layers.disable(SHADOW_LAYER);
+    };
     const cam = this.sun.shadow.camera;
     cam.left = cam.bottom = -26;
     cam.right = cam.top = 26;

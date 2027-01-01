@@ -6,7 +6,7 @@ import { compileMap } from './compile';
 import { FlowField, NavGrid } from './nav';
 import { CollisionWorld, newHit } from './trace';
 
-test('everything on the beach can be walked to, nobody stands in a wall, and the sea stops everybody waist deep', () => {
+test('everything on the beach and in the town can be walked to, nobody stands in a wall, and the sea stops everybody waist deep', () => {
   const map = compileMap(MAPS.rio);
   expect(map.errors).toEqual([]);
   const world = new CollisionWorld(map.solids), sea = map.sea!;

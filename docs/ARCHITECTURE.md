@@ -46,7 +46,7 @@ everything out itself. New code that the result depends on must be in `CODE` in 
 
 `mapMesh.ts` merges faces into square chunks, which grow where there is little in them, so that open ground doesn't cost a draw
 call for every few triangles. Shadows come from meshes of their own, `shadow:*`: one per chunk for all solid faces, whatever their pictures, invisible in the
-picture itself. Only wires and other cut-outs cast their own. Chunks wholly behind the mist aren't drawn.
+picture itself. They are on `SHADOW_LAYER`, which `Stage` shows to the camera only while shadow maps are drawn, so they cost the picture no draw calls. Only wires and other cut-outs cast their own. Chunks wholly behind the mist aren't drawn.
 
 Collision sweeps an axis-aligned box against convex planes, as Quake does. Players, enemies, bullets and sight all use it.
 
@@ -212,7 +212,8 @@ No row, because nothing could be measured: 1,500 particles at once, 560 blood ma
 | Not now | Do it when |
 |---|---|
 | Preparing the rest of a map too: compiling, mostly the old map's forest, and collision | Opening the large map is over its budget again |
-| Texture atlases, instanced buildings | The picture itself, without shadows, exceeds 700 calls |
+| Texture atlases, instanced buildings | The picture itself, without shadows, exceeds 700 calls. The worst view in the town has 671 with shadows |
+| Cheaper path fields, 27 % of a sim step on the new map | A step with the enemies really on the map comes near its budget |
 | Hiding what is behind walls | A dense district misses the frame budget |
 | Simpler animation far away, automatic resolution, a preset proposed on the first visit | The graphics settings aren't enough for somebody with a slower PC |
 | Simpler far models of buildings | The mist is made much thinner |

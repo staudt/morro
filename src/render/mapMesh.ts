@@ -14,8 +14,9 @@ import { addGrime } from './grime';
  * vertex colours.
  */
 export interface MapMeshOptions {
-  /** Side of the square chunks that frustum culling works on, metres. */
+  /** Side of the square chunks that frustum culling works on, metres, and of those that only cast shadows. */
   chunkSize?: number;
+  shadowChunk?: number;
   /** Textures with fewer triangles than this stay in one mesh: a draw call costs more than the culling saves. */
   minChunkTriangles?: number;
   /** Chunks grow, up to four times as wide, until they hold this many triangles on average. For textures that are rare but everywhere. */
@@ -311,6 +312,9 @@ export function setSurface(root: Object3D, surface: Surface) {
   for (const old of made.keys()) old.dispose();
 }
 
+/** What only shadow maps see is on this layer. `Stage` shows it to the camera while it draws them, and hides it from the picture, where it would cost a draw call for nothing. */
+export const SHADOW_LAYER = 1;
+
 /** Nothing of it is drawn: every corner is outside the picture. Shadow maps have a material of their own. */
 const UNSEEN = new ShaderMaterial({
   vertexShader: 'void main() { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); }',
@@ -351,7 +355,7 @@ export function hideFar(map: Group, eye: Vector3, sight: number) {
 
 /** The slow part, which needs neither pictures nor a browser. */
 export function shapeMap(solids: readonly ConvexSolid[], opts: MapMeshOptions = {}): MapShape {
-  const { chunkSize = 24, minChunkTriangles = 2000, fullChunk = 420 } = opts;
+  const { chunkSize = 24, shadowChunk = 40, minChunkTriangles = 2000, fullChunk = 1000 } = opts;
   const inFrontOf = occluder(solids);
   /** By direction, then by place to the centimetre. */
   const aoCache = new Map<string, Map<number, number>>();
@@ -454,7 +458,7 @@ export function shapeMap(solids: readonly ConvexSolid[], opts: MapMeshOptions = 
       });
     }
   }
-  return { meshes, shadows: shadowShapes(faces, minX, minZ, chunkSize) };
+  return { meshes, shadows: shadowShapes(faces, minX, minZ, shadowChunk) };
 }
 
 /** Joins corners that are the same in every way: about a third is left, for the same picture. Worth the time only once, at build time. */
@@ -518,6 +522,7 @@ export function dressMap({ meshes, shadows }: MapShape, loadTexture: Loader, { a
     const g = new BufferGeometry().setAttribute('position', new BufferAttribute(position, 3));
     g.computeBoundingSphere();
     const mesh = new Mesh(g, UNSEEN);
+    mesh.layers.set(SHADOW_LAYER);
     mesh.name = `shadow:${chunk}`;
     mesh.castShadow = true;
     group.add(mesh);

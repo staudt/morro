@@ -272,5 +272,23 @@ def fronts():
     save("centro_vault", weather(im, .2, .1))
 
 
+def town_signs():
+    """The shops of the final map's town, src/data/maps/bairro.ts."""
+    def tyre(d): d.ellipse((32, 8, 96, 72), fill=(24, 24, 26)); d.ellipse((46, 22, 82, 58), fill=(196, 190, 170)); d.ellipse((57, 33, 71, 47), fill=(60, 58, 54))
+    sign("vila_pneus", "PNEUS", (206, 150, 30), (28, 26, 24), 33, tyre)
+    def basket(d): d.polygon([(30, 36), (98, 36), (88, 70), (40, 70)], fill=(236, 228, 204)); d.arc((42, 8, 86, 62), 180, 360, fill=(236, 228, 204), width=5)
+    sign("vila_mercado", "MERCADO", (30, 96, 52), (236, 228, 204), 24, basket)
+    def glass(d): d.polygon([(44, 14), (84, 14), (79, 70), (49, 70)], fill=(222, 166, 48)); d.rectangle((42, 8, 86, 22), fill=(240, 236, 220))
+    sign("vila_bar", "BAR", (120, 30, 26), (240, 226, 180), 44, glass)
+    def loaf(d):
+        d.ellipse((26, 22, 102, 66), fill=(198, 134, 62))
+        for x in (44, 60, 76): d.line([(x, 28), (x + 8, 52)], fill=(118, 70, 30), width=4)
+    sign("vila_padaria", "PADARIA", (238, 222, 180), (110, 54, 24), 26, loaf)
+    def cross(d): d.rectangle((54, 10, 74, 70), fill=(238, 242, 236)); d.rectangle((34, 30, 94, 50), fill=(238, 242, 236))
+    sign("vila_farmacia", "SAUDE", (20, 112, 78), (238, 242, 236), 32, cross)
+    def ring(d): d.ellipse((42, 24, 86, 68), fill=(222, 184, 78)); d.ellipse((51, 33, 77, 59), fill=(44, 34, 66)); d.polygon([(64, 6), (76, 16), (64, 28), (52, 16)], fill=(190, 224, 236))
+    sign("vila_ouro", "OURO", (44, 34, 66), (222, 184, 78), 36, ring)
+
+
 if __name__ == "__main__":
-    for paint in (office, curtain, sobrado, wave, rubble, rust, tags, shop, signs, fronts, cableway): paint()
+    for paint in (office, curtain, sobrado, wave, rubble, rust, tags, shop, signs, fronts, cableway, town_signs): paint()

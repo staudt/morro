@@ -6,9 +6,9 @@ import { west, WEST_STREETS } from './praiaWest';
 
 /**
  * Praia: the beach along the southern edge of the city, after Copacabana. x east, y up, z south. It runs from x -280 to
- * 220, the map's whole width. This file has the middle and what all of it shares, praiaWest.ts and praiaEast.ts the rest. The city's blocks line up with those of the old map's downtown, which joins it in the north later.
+ * 220, the map's whole width. This file has the middle and what all of it shares, praiaWest.ts and praiaEast.ts the rest. The city's blocks line up with those of the old map's downtown, which joins it in the north.
  *
- *   z 120  barricades across the side streets
+ *   z 120  the town's first row of houses, see jardins.ts. Barricades across the side streets that lead elsewhere
  *   z 144  the city's front: apartments, a hotel, a bar and a market to go into
  *   z 148  avenue, y -3
  *   z 162  calcadao, the wave-patterned promenade, with kiosks and palms
@@ -25,6 +25,8 @@ const SAND = G - 0.875, FALL = 2.0625;
 const SANDS = HARBOUR.x[0];
 /** Everything solid reaches down to here, so that nobody sees under it. */
 const BASE = -8;
+/** From where to where the town lies behind the front. */
+const TOWN: Range = [-94, 86];
 /** Side streets, west to east. The middle one is the avenue that comes down from the hill. */
 const STREETS: Range[] = [...WEST_STREETS, [-58, -50], [-8, 10], [50, 58], ...EAST_STREETS];
 
@@ -89,7 +91,7 @@ function flats(x0: number, x1: number, storeys: number, paint: string, from?: nu
     if (awning) put({ ...box(x0 + 0.5, x1 - 0.5, S + 2.7, S + 3.3, FRONT, FRONT + 1.75, awning), shape: 'ramp', collide: false } as Block);
   }
   put(
-    box(x0, x1, y0, top, NORTH, FRONT - 1.25, { all: paint, top: 'favela_concrete', pz: 'centro_glass' }, { texScale: paint === 'cidade_azulejo' ? 1.5 : 6 }),
+    box(x0, x1, y0, top, NORTH, FRONT - 1.25, { all: paint, top: 'favela_concrete', pz: 'centro_glass', ...(paint !== 'cidade_azulejo' && { nz: 'centro_office' }) }, { texScale: paint === 'cidade_azulejo' ? 1.5 : 6 }),
     // The walls between the balconies.
     ...[x0, x1 - 0.5].map((x) => box(x, x + 0.5, y0, top + 1, FRONT - 1.25, FRONT, paint, plain)),
     box(x0 + 0.5, x1 - 0.5, top, top + 1, FRONT - 1.25, FRONT, paint, plain),
@@ -204,12 +206,17 @@ function parasol(x: number, y: number, z: number, tex: string) {
   );
 }
 
-// Side streets, shut off until the city behind them is built --------------------------------------------------------------
+// Side streets. Those that lead to the town are open, the others shut off until the city behind them is built -----------------
 
 /** A shipping container with its long side along x, before it is turned. */
 const container = (x: number, y: number, z: number, yaw: number, tex: string) =>
   put({ shape: 'box', at: [x, y, z], yaw, size: [6, 2.5, 2.5], tex: { all: tex, top: 'praia_rust', ...(tex === 'porto_blue' && { px: 'porto_doors', nx: 'porto_doors' }) }, texScale: 2.5 });
 STREETS.forEach(([a, b], i) => {
+  if (a > TOWN[0] && b < TOWN[1]) {
+    container(a + 3.25, G, NORTH + 2, 4, i % 2 ? 'porto_red' : 'porto_gold');
+    put(box(b - 2.5, b - 2, G, G + 1, 127, 130, 'concrete_stripe'));
+    return;
+  }
   put(box(a - 1, b + 1, G, G + 24, NORTH - 3, NORTH, { all: 'centro_office' }, { texScale: 6 }));
   const colours = ['porto_blue', 'porto_red', 'porto_gold'], mid = (a + b) / 2;
   for (let x = a + 3, n = i; x < b + 2; x += 6, n++) {
@@ -462,7 +469,7 @@ for (const b of [
   box(WEST - 26, WEST, G + 6, 60, NORTH - 6, 240, ''), box(EAST, EAST + 26, G + 6, 60, NORTH - 6, 240, ''),
   box(WEST - 26, WEST, BASE, G + 6, STRAND, 240, ''), box(EAST, EAST + 26, BASE, G + 6, STRAND, 240, ''),
   // Lower over the hotel's terrace and the top of the building site, which are open to everybody.
-  box(WEST, -244, S + 12.5, 60, NORTH - 4, FRONT, ''), box(-244, -214, S + 14, 60, NORTH - 4, FRONT, ''), box(-214, 18, S + 12.5, 60, NORTH - 4, FRONT, ''), box(42, EAST, S + 12.5, 60, NORTH - 4, FRONT, ''), box(18, 42, S + 12, 60, NORTH - 4, 126, ''),
+  box(WEST, -244, S + 12.5, 60, NORTH, FRONT, ''), box(-244, -214, S + 14, 60, NORTH, FRONT, ''), box(-214, 18, S + 12.5, 60, NORTH, FRONT, ''), box(42, EAST, S + 12.5, 60, NORTH, FRONT, ''), box(18, 42, S + 12, 60, NORTH, 126, ''),
   box(WEST, PIER[0] - 0.25, BASE, 60, DEEP, HEAD[2], ''), box(PIER[1] + 0.25, SANDS, BASE, 60, DEEP, HEAD[2], ''),
   box(WEST, HEAD[0], BASE, 60, HEAD[2], 226, ''), box(HEAD[1], SANDS, BASE, 60, HEAD[2], 226, ''), box(HEAD[0], HEAD[1], BASE, 60, HEAD[3], 226, ''),
   box(SANDS, HARBOUR.x[1], BASE, 60, HARBOUR.end, 226, ''), box(HARBOUR.x[1], EAST, BASE, 60, HARBOUR.rock, 226, ''),
