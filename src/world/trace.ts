@@ -37,6 +37,8 @@ const KEEP_OUT = TRACE_EPSILON / 4;
 /** Penetration up to this counts as touching, not as being inside. */
 const SLOP = 1e-5;
 const LEAF_SIZE = 4;
+/** How far the plane of an opened solid moves, in metres. A power of two far beyond any map, so that it comes back to the same place. */
+const OPENED = 2 ** 20;
 const POINT: Vec3 = { x: 0, y: 0, z: 0 };
 const AXES = [[1, 0, 0], [0, 1, 0], [0, 0, 1]] as const;
 
@@ -196,6 +198,12 @@ export class CollisionWorld {
     this.nodeFirst = Int32Array.from(start);
     this.nodeCount = Int32Array.from(count);
     this.order = Int32Array.from(order);
+  }
+
+  /** Takes a solid out of the world, or puts it back. Its first plane moves far away, so traces need no check of their own. */
+  setOpen(solid: number, open: boolean) {
+    const d = this.first[solid] + 3, away = this.planes[d] < -OPENED / 2;
+    if (away !== open) this.planes[d] += open ? -OPENED : OPENED;
   }
 
   /** Sweep an axis-aligned box, given by its CENTRE and half extents, from a to b. */

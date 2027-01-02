@@ -40,11 +40,20 @@ edits them live and copies the changes as text.
 - A cable car goes from downtown over the favela to the forest, two cabins in opposite directions that meet in the middle, all the way and back.
   It is there to jump out of, anywhere. The map will grow and the line will move, so its route is worked out from the stations.
 - **The final map starts at the beach**, inspired by Rio: sea, promenade, avenue, city. It grows north from there and replaces Morro do Sereno, which stays for testing.
-- **Day and night:** each raid is one or the other, at random, and stays that way until it ends.
+- **Day and night.** The sun descends over the water from raid start. Dusk begins at 10 minutes, night falls at 15 and the last rescue leaves at 25.
+  F2 opens the tuning panel. Raid clock speed offers 1×, 5×, 15×, 30× and 60×. It resets at last call. Combat, walking and regular boarding stay at normal speed.
+  Fast-forwarding gives walkers less time to clear doors and cross town, so compare population density at 1×.
+- **Daylight sleepers in Rio.** 53 of 55 regular possessed start asleep in groups under cover. The hotel, gallery and clinic start free of sleepers.
+  A noise they can hear with a radius of at least 4 m stirs them. A radius of 14 m, a pickup signal in earshot, damage or an unobstructed living body within 1.25 m wakes them.
+  Humans and the player can both disturb them. Once calm in daylight, sleepers seek their original shelter. At dusk they rise over four minutes and head outside.
+  Survivors patrol the streets around the nearest nest. Sightings and noises take priority. Kills stay down.
 - The sea can be waded to about the waist, slower and slower, and no farther.
 - **Looting works as in Call of Duty's DMZ:** Tab opens the backpack, a searched container opens beside it, and things are dragged, clicked or dropped with
   the right mouse button. Money, ammo and armour are collected without asking, and are always seen on their way. Everything else on the ground takes F.
-- **Two guns and a blade.** A raid begins with the revolver, 18 rounds in all, and the marksman rifle, which is there for testing. Later the player chooses from the stash.
+- **Stash / Loadout.** Before deployment, click a stored item to take one, or drag a stack to a specific slot. Click a packed item to return one, or drag it back to return the stack.
+  Drag a long gun onto either weapon slot to choose which gun starts in hand. Extra guns fit the backpack. The revolver, machete and worn armour are issued each raid.
+  Cash stays in storage until sold. The trader buys unpacked common finds and cash rolls. Pelts, ledgers, wooden saints and police files are excluded.
+  Trades are immediate. Back discards the packing draft. Deploy removes the selected items from storage.
 - **The same things share a slot:** 4 coffees, 2 medkits. A container fills up a started slot without asking.
 - Later: a dive. Vests that hold plates, and other things to wear.
 
@@ -52,7 +61,7 @@ edits them live and copies the changes as text.
 
 | Move | Behaviour |
 |---|---|
-| Walk, sprint, tac sprint | 6.2, 8.6 and 10.4 m/s. Shift toggles sprint, a quick double tap starts tac sprint for up to 2.5 s. No stamina. Holding instead is a setting |
+| Walk, sprint, tac sprint | 6.2, 8.6 and 10.4 m/s. Shift toggles sprint, a quick double tap starts tac sprint for up to 2.5 s and refills in 4 s. That charge is the stamina, which tac sprint, the machete and kicks spend. Holding instead is a setting |
 | Slide | Crouch while sprinting. Starts at 11.6 m/s, lasts 0.9 s on the flat, gains speed downhill |
 | Slide hop | Jump out of a slide keeps the speed, landing into another adds 0.8 m/s, up to 13.5 |
 | Mantle | Move at a ledge 0.6 to 3.1 m high and jump, so a storey can be climbed. Ledges up to 1.1 m are vaulted at speed |
@@ -80,7 +89,14 @@ gun mostly stays up between shots, or at once when Shift is pressed again. A pre
   bolt (0.6 s) and then fires. Working the bolt doesn't end the aim. It holds 5 and 40 spare, 20 at the start.
 - Two guns are carried, on keys 1 and 2, and the machete on 3, which can't be dropped. A gun keeps its rounds wherever it is put. Spare rounds belong to the kind of
   gun and stay with the player.
-- V swings the machete from any gun. E kicks: little damage, always knocks light enemies down.
+- E and V both kick with a gun in hand: little damage, always knocks light enemies down. There is no quick machete attack from a
+  gun: it has to be drawn with 3. With it in hand V swings it and E kicks. The side mouse button does what V does.
+- A kick costs 40% stamina, hit or miss, and slows down when tired exactly like a swing: under 20% it lands after 0.4 s instead of 0.18 and the gun is
+  back after 1.6 s instead of 0.72. Stamina doesn't refill until the gun is back up. Lever: `KICK.stamina`.
+- The machete was overpowered, so it costs stamina, hit or miss: 40% for a swing, up to 60% for a fully charged chop. A swing that
+  starts under 40% runs at 0.7 of its speed, under 20% at 0.45, and charging slows the same way. From full that is two fast
+  swings, a slower one, then very slow ones. Stamina doesn't refill while swinging or charging, and it never refuses a swing.
+  Levers: `MACHETE.stamina` and `MACHETE.tired` in `weapons.ts`.
 - A kick shows the player's left leg, after death-grid's. The weapon drops out of view and can fire again after 0.72 s, with a
   click in between kept. It stops a reload, aiming, a machete swing and the guard. Rounds already loaded stay in, an empty gun
   starts over by itself, and any other gun waits for R. Levers: `KICK` and `VIEW.kickLower` in `weapons.ts`.
@@ -101,8 +117,14 @@ gun mostly stays up between shots, or at once when Shift is pressed again. A pre
 
 A medkit restores 35, past the 50 below. It is carried in the backpack and used with 4 or by clicking it.
 
-100 HP and three plates of 50 that absorb damage first. After 5 s without damage, health returns up to 50. X inserts a
-plate in 1 s.
+100 HP and three plates of 50 that absorb damage first. After 5 s without damage, health returns up to 50.
+
+**Plates** go in after DMZ's, with G. The gun goes down, the left hand lifts a plate and shoves it into the vest, and the gun comes back. Every press
+adds one more plate, as many as fit, and holding G goes on until the vest is full or the spares run out. The gun stays down in between.
+The first plate counts 1.8 s after the key, each further one 2 s later, and the gun is up again 0.65 s after the last. Without a spare plate G only says so. A press can't be taken back
+by letting go: pulling the trigger, kicking or asking for a weapon calls it off. A plate that isn't home yet is kept, and the click that called it off
+fires as soon as the gun is up. Plating interrupts a reload, waits for a shot or swing to finish, and allows sprinting but not the tactical
+sprint. Levers: `PLATING` in `src/data/health.ts`.
 
 ## Enemies
 
@@ -167,9 +189,19 @@ Tuning is in `src/data/humans.ts`.
 - His breathing through the mask can be heard within 9 m, and his bolt 0.8 s before the shot, on the awareness ring from 32 m.
 - He is hard to notice for others as well while he isn't running: from 6 m instead of 17. He hides from possessed within 15 m, and
   runs from those who are after him, or fights when he can't.
+- **The Militia holds its posts.** Seeing or hearing somebody, a guard watches that way and fights from within 7 m of his post. Being attacked or killed is a
+  call for help, carried 27 m by a shout and 16 m by a death, less through walls. One or two of his squad go for each man who calls, the first after 0.8 s and
+  the others 2.5 s apart, the nearest first. Once it is calm they walk back. Those called with L come for the player as before. At sunset the field guards still withdraw
+  to the police yard. Levers: `SQUAD.leash` and `SQUAD.help` in `humans.ts`.
 - **The Militia** patrols in formation, each man watching another side, and kneels when the leader stops. What one of them sees or hears they all know. Each
   man of a squad has his own gun: carbine (4 rounds of 7), machine gun (14 of 5, scattered and slow to follow), battle rifle (2 of 19, and changing
   direction just before the shot dodges it), and the fourth a pistol (3 of 10).
+  - **Police radio in Rio.** Only a squad that has been attacked in the last 25 s calls the station, or a team already sent out. A witness who survives a two-second transmission can report the last place they saw you. The HUD announces the report.
+    Breaking sight lets you leave that place. New reports can redirect the team at most once every 12 seconds. Without confirmation a lead expires after 75 seconds.
+  - **Missing patrols.** A silent kill buys 35 seconds before a missed check-in. Without a current sighting the police search the assigned post at the bank, checkpoint or station.
+    Three missed check-ins raise the response from two soldiers to four, including losses to other enemies. Only one response team is active at a time.
+  - **Dispatch.** Allow six seconds to assemble. Soldiers leave the police yard on foot three seconds apart. Watching the entrance, blocking it or occupying the yard delays them.
+    At sunset the station stops dispatching. Field teams head home, fighting nearby threats on the way. The regular station guards stay on duty.
   - **Cover:** each looks for a place where he is hidden on one knee and can shoot standing up, or by a step around the corner. He comes up when it is his
     turn, shoots and goes down again. Hit or seen behind his cover he runs to another one. Without any cover he fights in the open.
   - **As a unit:** at most half of them run at once, after a shout, while the others shoot. The healthiest man but the leader goes around the side, to 65
@@ -182,7 +214,8 @@ Tuning is in `src/data/humans.ts`.
   closer, and hitting it gets its attention back.
 - The factions only notice each other within 45 m of the player. Otherwise they would wipe each other out before
   anybody gets there. Lever: `FOES.nearPlayer`.
-- **What they carry:** their gun with some rounds in it, ammo for it, and their finds, all lying around the body. The Militia's guns can't be taken yet. Every Scavenger has at least one, and what
+- **What they carry:** their gun with some rounds in it, ammo for it, and their finds, all lying around the body. The Militia leave the gun half to three quarters loaded and no loose
+  rounds with it: an SMG for the carbine and the machine gun, a .38 for the pistol. The battle rifle can't be taken yet, its man leaves a few rifle rounds. Levers: `drops` in `humans.ts`, `loaded` in `DROPS`. Every Scavenger has at least one, and what
   he took from containers. 40% of the Gangsters have cash, a phone or a gold chain, half of the Militia a radio, a watch, cash or a police file, and often a plate. Only money, ammo and plates vanish.
 
 ## Noise
@@ -204,8 +237,18 @@ Every sound the player makes has a radius in which enemies who don't know about 
 
 ## Raids
 
-The title screen starts a raid on the beach, or on the old map, Morro do Sereno. Rules are in `src/data/raid.ts`, finds in `loot.ts`. Every raid is by day or by night at random.
-Street lamps are dark by day. `?sky=day` or `?sky=night` picks one, `?map=sereno` opens the old map. The practice arena follows neither: it is always night. The points about
+The title screen starts a raid on the beach, or on the old map, Morro do Sereno. Rules are in `src/data/raid.ts`, finds in `loot.ts`. The HUD shows the next change and time to last departure.
+
+**Navigation on both raid maps**
+
+- The top-right minimap covers 100 m across and rotates with your view. The white player arrow points up. The arrow beside N points north. The full map stays north-up. Numbers match the extraction list. Distant stops sit at the edge.
+- M or Caps Lock toggles the tactical map. Escape closes it. The raid continues while you look, so find cover first. Drag to pan, scroll to zoom and use Fit map to reset.
+- Left-click or middle-click a location on the map, or click an extraction button to mark it. A gold diamond and distance guide you in the world. Right-click the map or use Clear ping to remove it.
+- Middle-click or press Z while looking at a target to ping that location. Ping the same spot again to clear it. The marker stays where you placed it even when a target moves.
+- The map shows the surface. An underground metro is marked at its extraction coordinates. Map pings choose a surface from above. Aim in the world for a specific floor.
+
+A bell announces sunset. The sky darkens and street lamps fade in over three minutes. The backpack leaves the clock running. Pause stops it.
+`?sky=day` and `?sky=night` pin lighting while the clock runs. `?test=1` defaults to fixed night. `?map=sereno` opens the old map. Practice has no deadline and defaults to night. The points about
 the district, enemies and ways out below describe the old map.
 
 - **District:** 72 x 84 m, five levels climbing 12 m from the street to the football court, the boss's house and the water
@@ -225,15 +268,35 @@ the district, enemies and ways out below describe the old map.
   Laptops, saints, pelts, ledgers, gold bars and guns need one each. If a started slot has room, an open container fills it by itself, one flight after the other, but never with
   what the player put in there. On the ground F is still needed. Dropping drops the whole slot. Levers: `stack` in `src/data/loot.ts`, `INVENTORY.medkits`.
 - **Prices:** every slot shows the worth of everything in it, and so does the line about something on the ground. The card also has the price of one. Guns and
-  medkits have a price too, but only money and finds count towards the haul until those can be brought home. Money, ammo, plates and the machete show none. Levers: `value` in
+  medkits have a price too. Money and finds count towards haul value, with equipment reported separately. Money, ammo, plates and the machete show none. Levers: `value` in
   `src/data/loot.ts`, `PRICES` in `src/data/items.ts`.
 - **On the ground:** F takes what the player looks at, or what lies at their feet. With two guns a third replaces the one in hand, which stays there. In a raid
   nothing but money, ammo and plates vanishes. Levers: `INVENTORY` in `src/data/items.ts`.
-- **Alarm:** gunshots fill it, running doesn't. Full, it brings a group that knows where the player is, larger each time.
-- **Getting out:** the Kombi on the street, the water tower on the hilltop, the jeep at the far corner of the forest or the metro under downtown. F signals, then hold out 25 s in the zone while a
-  horn calls everyone within 65 m and two groups arrive. Outside the zone the clock runs backwards.
-- **The end:** getting out moves money and finds into the stash, which is saved in the browser. Guns and medkits aren't kept yet. Dying, restarting or leaving
-  loses everything. Every raid begins with the same two guns.
+- **Night nests in Rio.** Listen for a groan at the western building site, harbour warehouse, beach bar, scrapyard and eastern tyre shop.
+  The first warning comes 15 seconds into night, with 10 seconds between sites. Three seconds after the warning, up to two possessed emerge two seconds apart and walk toward the street.
+  Watching an entrance, standing within 8 m or blocking it can prevent a release. They never move the spawn to a nearby doorway.
+  The delay between groups drops from 48 seconds to 28 by last call. Each nest supports up to 18 living reinforcements. Clearing them buys time.
+  Gunfire can attract existing enemies but cannot advance these timers. A called ride brings possessed out of the same doors by day and night, see below. Rio no longer creates squads beside the player for filling the alarm.
+- **Older raid maps without nests.** Gunshots fill the alarm, running doesn't. When full, it brings a group that knows where the player is, larger each time.
+- **Getting out of Rio.** The map shows the Metro, the cargo plane at the airport and one randomly chosen landing at West beach, the Pier or Harbour quay. The Metro beam stays below street level.
+  Press F at the stop. Outdoors that sets off fireworks: a salvo, then single shells until somebody answers. The metro rings a bell and pulses. Either draws nearby possessed to the stop (65 m base hearing range, muffled by walls).
+  Setting it off is all there is to do: nobody has to wait for the answer. It takes 30 s until the signal is answered and another 45 s until the ride is there. Only one ride can be on the way at a time. The gunfire alarm is not affected.
+- **A call brings the possessed.** From 3 s after the signal until the ride is gone, the nearest two nests within 130 m send them to the stop, not to the player. The darker it is, the more:
+  the call keeps 4 busy at the start of a raid, 6 at dusk, 10 at nightfall and 14 at the last call. Whoever is already on the way or fighting within 30 m of the stop counts, so only the missing ones are sent.
+  They come in groups of up to three, every 14 s by day and every 6 s at the end, which limits how fast the killed are replaced. A nest groans before each group, and sends nobody while the player watches or blocks its door.
+  During the last rescue they go to the stop nearest to the player. Levers: `answer` in `src/data/raid.ts`.
+- **Getting on** takes no key. Walk into the train, or jump or climb onto the boat, and stay on for 20 s: then it leaves with you. At West beach and the quay wade to the bow and climb up with Space.
+  Stepping off during those 20 s sends it away without you. You have to fight for it: possessed follow into the train, and jump or climb onto the boat, four at a time.
+  The cabin is no safe place either, they scramble over its roof. They stay behind when it leaves.
+  An empty ride waits 40 s. Missing one puts only that stop on a 60 s cooldown. At exits without a vehicle, staying in the zone for 20 s does the same.
+  You can look around during the six-second trip. Your haul is banked when you get out. Nothing honks: the owner found it annoying.
+  Levers: `exit`, `transport`, `boat` and `train` in `src/data/raid.ts`, `EXIT_FX.fireworks` in `src/data/fx.ts`.
+- **Final rescue.** At 23 min 30 s a bell rings and every active stop answers automatically, even on cooldown. A ride already on its way or boarding stays through last departure.
+  All rides wait for the final 15 s. Whoever is on one when the clock runs out still gets the full countdown. A ride you step off doesn't come back.
+  Missing the deadline loses the haul even with the backpack open.
+- **Sereno exits.** The Kombi on the street, the water tower on the hilltop, the jeep at the far corner of the forest or the metro under downtown.
+- **Extraction** banks money, finds, long guns, medkits and spare plates in the browser. Death, departure without boarding, restarting or closing the tab costs the deployed kit and new loot. Unselected items stay safe.
+- **Bank radio log.** Opt in before a Rio raid. Search a bank vault box after sunset, or reopen one searched by day. Extract with the log to receive R$700 in trader credit.
 
 Measured before the human factions came, with a bot that loots level 1 without fighting: 3 to 8 enemies end up in the fight when it walks, 6 to 16 when it
 sprints, 23 to 29 when it also fires a shotgun shell every 5 s.
@@ -244,6 +307,8 @@ Praia, the final map's southern edge, all 500 m of it, x -280 to 220. The middle
 
 - **From north to south:** apartment fronts, the avenue with wrecks as cover, the promenade with eleven kiosks and palms, sand a metre lower, and the sea. The three side
   streets in the middle lead into the town, the others are shut off with containers until the city behind them is built. Rock closes both ends, with the avenue running into collapsed tunnels.
+- **Ways into the town:** on the owner's request it is easy to reach from the beach. Besides the three streets, seven alleys 3 m wide (`ALLEYS` in `praia.ts`) run between the apartment blocks, and the hotel can be
+  crossed through its back door and yard. The market and the bar have side doors to the alleys. The hotel's windows look out on all sides, and its terrace overlooks the town too.
 - **Buildings to enter:** the hotel, three floors and a terrace that overlooks everything, the corner bar and the market. In the west a building site, three open floors below a crane, and an arcade of shops with a gym above. On the sand three lifeguards' posts with a lookout, and a
   trawler that ran aground.
 - **The west:** a fort at the very end, with a yard, a guardroom, gun rooms with slits towards the sea, and a roof with battlements that overlooks half the beach. It holds the most
@@ -255,7 +320,8 @@ Praia, the final map's southern edge, all 500 m of it, x -280 to 220. The middle
 - **Enemies:** 26 possessed all over, and three Scavengers: in the market, on the building site and on the quay.
 - **Getting out:** the speedboat at the end of the pier, with no cover on the way, the buggy by the western tunnel, outside the fort, or the fishing boat at the end of the harbour's
   eastern mole. The buggy and the speedboat are 340 m apart, the two boats 135 m.
-- `?start=1` to `7` picks the start: the middle street, the one west of it, the pavement by the pier, two side streets in the west and two by the harbour. 8 and 9 are in the town.
+- **To the airport:** the two eastern side streets, by the warehouse and by the fuel tanks, lead north to the cargo terminal. Containers stand along their kerbs.
+- `?start=1` and 2 are in the west, 3 and 4 by the harbour, 5 and 6 in the middle streets, 7 by the pier, 8 and 9 in town, 10 by the runway.
 
 ## Town
 
@@ -270,10 +336,27 @@ richer street next to the beach in `jardins.ts`.
   barriers and sandbags, from a watchtower and from the roof of the police station, which it has taken over: cells, an armoury, offices above, a walled yard.
 - **High places:** the belfry, the police station's roof, the bar's terrace, the corner shop's roof and the gallery's.
 - **Enemies:** 51. 12 Militia: four at the checkpoint, two inside the police station, two on its roof and four at the bank. Five Scavengers, 29 possessed, three Sprinters, an Electrician in the metro
-  and a Bruiser in the scrapyard. No gangs. The whole map has 80.
+  and a Bruiser in the scrapyard. No gangs. The whole map has 105.
 - **Searching:** 120 containers. The best are in the bank's vault, the police station's armoury and offices, the gold shop, the gallery and the villa. The church has the only altar.
 - **Getting out:** the metro under the square, with two stairs down and the Electrician on the platform.
+- **To the airport:** the ring road and the main street run east into the road in front of the terminal.
 - `?start=8` begins in the west of the main street, `9` in the east.
+
+## Airport
+
+East of the town and north of the harbour, x 88 to 222, z -232 to 121, the Militia's ground. The field, its edges and the aircraft are in `src/data/maps/aeroporto.ts`, the buildings in `aeroportoHalls.ts`, the aeroplanes in `aircraft.ts`.
+
+- **From west to east:** the road with its checkpoint, a row of buildings, the apron, a taxiway, and the runway, 300 m long and the longest line of sight on the map. Wrecks, containers, baggage carts and a bus are the cover on it.
+- **Terminal:** two floors. A check-in hall open to the roof, baggage sorting behind it, arrivals in the south, the Militia's command with a caged armoury in the north. Upstairs a lounge, first class and offices.
+  Two bridges lead from the lounge into the cabins of both parked airliners. Steps lead down from there, and hatches onto the wings.
+- **Control tower:** five flights up to a glazed cab, the best view of the east, with a safe and one of the Militia.
+- **Hangars:** a workshop with a light aircraft and an office on a gallery, and one that the Militia made its barracks, with bunks and a weapons cage.
+- **Cargo terminal:** racks, containers and an office on a gallery. Its doors open to the apron and to the lane behind the beach.
+- **The crash:** an airliner broke in two on the northern runway. Its cabin can be crossed.
+- **Edges:** a fence that bends, with a bank of bushes, bamboo and trees behind it. In the north-west the wall of the container yard, which is not built yet: its gate is welded shut. Houses on a retaining wall in the west.
+- **Enemies:** 25. 16 Militia: four at the checkpoint, three in the command, one in the tower, four in the barracks, four at the cargo plane. Nine possessed, five of them asleep indoors by day.
+- **Getting out:** the cargo plane at the runway's north end. It is always there, like the metro: signal, wait, then stay by its ramp or in its hold for 20 s. There is 300 m of open runway before it, and two nests close by answer the call.
+- `?start=10` begins at the south end of the runway.
 
 ## Forest
 
@@ -331,12 +414,15 @@ stood on. The map's outer edges are still closed.
 
 ## Drops
 
+Rounds off a body are fewer than those in the map and in containers: 2 to 5 for the .38, 6 to 14 for the SMG, 1 to 3 shells or rifle rounds. Nobody carries two of the
+same gun, in hand or packed for a raid. F on one the player already has, or a click in a container, takes its rounds and leaves it empty. Lever: `PICKUPS.dropped`.
+
 Kills drop rounds, only for guns the player carries, plates or medkits: 70% of the Possessed, every Sprinter and Electrician, three from a Bruiser, and always after two kills without
 one. What the player lacks is likelier. Drops vanish after 60 s. The ones placed in the arena return after 20 s, and so do the SMG and the shotgun near its start.
 
 ## Waves
 
-G starts them, with full health and plates, and also cuts a rest short. 0 stops them.
+N starts them, with full health and plates, and also cuts a rest short. 0 stops them.
 
 - Eight waves are listed in `src/data/waves.ts`. Each has every kind, so all can be tested from the first. After the eighth they go on growing, up to 24 alive at once.
 - Enemies arrive in groups of 3 to 5 from one side, every 3 to 6 s, out of sight. The next group hurries when two or fewer

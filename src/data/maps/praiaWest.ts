@@ -18,7 +18,7 @@ export const WEST_STREETS: Range[] = [[-252, -244], [-200, -190], [-140, -132]];
 const roof = (floor: number) => floor + 4;
 
 export function west(b: Beach) {
-  const { S, G, BASE, SAND, FRONT, NORTH, STRAND, put, find, foe, supply, entities, shell, well, flight, bulb, pillar, flats, thing } = b;
+  const { S, G, BASE, SAND, FRONT, NORTH, STRAND, put, find, foe, supply, entities, shell, well, flight, bulb, pillar, flats, thing, sleepers } = b;
   const concrete: TexSet = { all: 'centro_shuttering', top: 'centro_render' };
 
   // The city's front --------------------------------------------------------------------------------------------------------
@@ -287,15 +287,11 @@ export function west(b: Beach) {
   for (const [x, z, w, h, d, yaw] of [[-212, 206, 5, 2.7, 4.5, 30], [-183, 211, 7, 3.8, 6, 50], [-180, 206.5, 4, 2.4, 4, 10], [-141, 209, 6, 3.4, 5, 70]] as const) b.boulder(x, z, -6.75, w, h, d, yaw);
 
   // Who is here --------------------------------------------------------------------------------------------------------------------
-  foe('possessed', -264, S, 186, 0);
-  foe('possessed', -262, S, 201, 90);
-  foe('possessed', -221, SAND + 0.125, 175, 180);
-  foe('possessed', -226, G, 155, 90);
-  foe('possessed', -222, S + 3.5, 131, 180);
-  foe('possessed', -186, SAND, 176, 270);
-  foe('possessed', -166, S, 171.5, 180);
-  foe('possessed', -167, S, 135, 180);
-  foe('possessed', -128, SAND, 181, 90);
+  // Ground-floor construction bays, the fort's gun rooms and the arcade shops.
+  sleepers([-237, S, 147], [[-241.5, S, 137.5], 90], [[-235, S, 131.5], 90]);
+  sleepers([-222, G, 149], [[-231, S, 136], 180], [[-221.5, S, 134], 90]);
+  sleepers([-264, S, 172.5], [[-274, S, 196], 180], [[-266.5, S, 195.5], 90], [[-255.5, S, 199], 270]);
+  sleepers([-167, S, 147.5], [[-176, S, 139.5], 90], [[-160, S, 133.5], 180]);
   foe('scavenger', -236, S, 141, 180);
 
   supply('medkit', -256.5, S, 182.5);

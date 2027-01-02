@@ -44,4 +44,4 @@ export const WAVES = {
 };
 
 /** Starts the waves, and skips the rest between two. */
-export const WAVE_KEY = 'KeyG';
+export const WAVE_KEY = 'KeyN';

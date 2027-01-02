@@ -165,9 +165,9 @@ function lay(p: Plant, ground: Ground) {
   p.leanZ = Math.atan2(a - b, half * 2);
 }
 
-/** Palms planted by hand along streets and beaches. */
+/** Palms, hedges and whatever else is planted by hand outside a forest. Kinds with several shapes take turns. */
 export function plantPalms(palms: readonly PalmDef[]): Plant[] {
-  return palms.map(({ at: [x, y, z], yaw = 0, scale = 1 }): Plant => ({ kind: 'palm', shape: species('palm').shapes[0], pos: { x, y, z }, yaw: (yaw * Math.PI) / 180, scale, leanX: 0, leanZ: 0 }));
+  return palms.map(({ at: [x, y, z], yaw = 0, scale = 1, kind = 'palm' }, i): Plant => ({ kind, shape: species(kind).shapes[i % species(kind).shapes.length], pos: { x, y, z }, yaw: (yaw * Math.PI) / 180, scale, leanX: 0, leanZ: 0 }));
 }
 
 /** What bodies and bullets hit of the plants. Others draw them, so these have no picture. */

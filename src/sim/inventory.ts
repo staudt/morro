@@ -2,7 +2,7 @@ import type { WeaponId } from '../core/events';
 import { aimDir, v3, wrapAngle } from '../core/math';
 import { INVENTORY, isAuto, isFind, isGun, stackOf, typeOf, type ItemId } from '../data/items';
 import { LOOT, type LootId } from '../data/loot';
-import { AMMO, PICKUPS, type AmmoKind } from '../data/pickups';
+import { AMMO, PICKUPS, roundsFor, type AmmoKind } from '../data/pickups';
 import { RAID } from '../data/raid';
 import type { SoundName } from '../data/sounds';
 import { WEAPONS } from '../data/weapons';
@@ -100,7 +100,7 @@ export class Inventory {
   update(dt: number) {
     const { sim } = this;
     this.usedKey = false;
-    if (!sim.playerAlive || sim.raid.state === 'out') {
+    if (!sim.playerAlive || sim.raid.state === 'out' || sim.raid.state === 'expired') {
       this.close();
       this.target = null;
       return;
@@ -150,6 +150,26 @@ export class Inventory {
     return got;
   }
 
+  /** Is this gun in the hands, on the back or in the backpack? Then another one is only good for its rounds. */
+  owns(id: ItemId) {
+    return this.sim.weapons.carries(id as WeaponId) || this.pack.some((it) => it?.id === id);
+  }
+
+  /** How many of the rounds in a gun the player has room for. */
+  spareIn({ id, mag }: Item) {
+    const gun = id as WeaponId;
+    return Math.min(mag, WEAPONS[gun].reserveMax - this.sim.weapons.reserveOf(gun));
+  }
+
+  /** Unloads a gun the player has already. It stays where it is. */
+  private strip(item: Item, cell?: number) {
+    const got = this.sim.weapons.giveAmmo(item.id as WeaponId, item.mag);
+    if (got <= 0) return;
+    item.mag -= got;
+    this.sim.emit({ type: 'sound', name: 'pickup_ammo' });
+    this.sim.emit({ type: 'pickup', item: roundsFor(item.id as WeaponId), amount: got, ...(cell !== undefined && { cell }) });
+  }
+
   /** One thing after the other leaves the open container by itself, so that it can be seen. */
   private grab(dt: number) {
     if ((this.grabIn -= dt) > 0) return;
@@ -195,6 +215,7 @@ export class Inventory {
     let best = Math.cos(INVENTORY.look);
     for (const it of sim.pickups.items) {
       if (it.away > 0 || isAuto(it.item.id) || it.age < PICKUPS.delay) continue;
+      if (it.item.mag <= 0 && isGun(it.item.id) && this.owns(it.item.id)) continue;
       const x = it.pos.x - player.pos.x, y = it.pos.y + PICKUPS.hover - player.pos.y - player.eye, z = it.pos.z - player.pos.z;
       const far = Math.hypot(x, y, z);
       if (far > INVENTORY.reach) continue;
@@ -209,15 +230,22 @@ export class Inventory {
   }
 
   /** For at least one of them. */
-  private hasRoom({ id }: Item) {
-    if (isGun(id)) return true;
+  private hasRoom(item: Item) {
+    const { id } = item;
+    if (isGun(id)) return !this.owns(id) || this.spareIn(item) > 0;
     for (const it of this.pack) if (!it || (it.id === id && it.n < stackOf(id))) return true;
     return false;
   }
 
-  /** Off the ground, as many as fit. A gun without a free slot replaces the one in hand, which stays there. */
+  /** Off the ground, as many as fit. A gun without a free slot replaces the one in hand, which stays there. One of the same is unloaded. */
   private take(p: Pickup) {
     const { sim } = this, { item } = p;
+    if (isGun(item.id) && this.owns(item.id)) {
+      this.strip(item);
+      // The practice arena's guns come back loaded.
+      if (p.placed && item.mag <= 0 && sim.raid.state === 'off') sim.pickups.taken(p);
+      return;
+    }
     if (!this.fits) return this.full();
     let got = item.n, all = true;
     if (isGun(item.id)) {
@@ -291,6 +319,9 @@ export class Inventory {
   private move(from: Place, to: Place) {
     const a = this.list(from.at), b = this.list(to.at), item = a[from.i]!, other = this.at(to);
     if (!(to.i in b) || (to.at === 'gun' && to.i >= GUN_SLOTS) || !this.accepts(to.at, item) || (other && !this.accepts(from.at, other)) || other === item) return;
+    // Never two of the same gun.
+    if (from.at === 'box' && to.at !== 'box' && this.twin(item, other)) return this.strip(item, from.i);
+    if (to.at === 'box' && from.at !== 'box' && other && this.twin(other, item)) return;
     if (this.merge(item, other, to.at)) {
       if (item.n <= 0) a[from.i] = null;
     } else {
@@ -302,7 +333,13 @@ export class Inventory {
     this.sim.emit({ type: 'sound', name: isGun(item.id) ? 'weapon_switch' : 'loot' });
   }
 
+  /** Would taking this gun make two of them, when `gives` goes back in exchange? */
+  private twin(gun: Item, gives: Item | null) {
+    return isGun(gun.id) && gun.id !== gives?.id && this.owns(gun.id);
+  }
+
   private quick(from: Place, item: Item) {
+    if (from.at === 'box' && this.twin(item, null)) return this.strip(item, from.i);
     if (from.at !== 'box' && !this.box && typeOf(item.id) === 'medical') return this.heal();
     const guns = this.sim.weapons.slots, gun = guns.indexOf(null);
     const freeGun: Place | null = isGun(item.id) && gun >= 0 && gun < GUN_SLOTS ? { at: 'gun', i: gun } : null;

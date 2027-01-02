@@ -1,7 +1,7 @@
 import {
   BufferAttribute, BufferGeometry, Color, DoubleSide, Group, LinearFilter, Mesh, MeshLambertMaterial, MeshPhongMaterial, NearestFilter,
   NearestMipmapLinearFilter, RepeatWrapping, ShaderMaterial, SphereGeometry, SRGBColorSpace, ClampToEdgeWrapping, BackSide,
-  type Material, type Object3D, type Texture, type Vector3,
+  type Material, type Object3D, type Texture, Vector3,
 } from 'three';
 import type { Vec3 } from '../core/math';
 import { GRAPHICS, type Graphics } from '../data/graphics';
@@ -19,7 +19,7 @@ export interface MapMeshOptions {
   shadowChunk?: number;
   /** Textures with fewer triangles than this stay in one mesh: a draw call costs more than the culling saves. */
   minChunkTriangles?: number;
-  /** Chunks grow, up to four times as wide, until they hold this many triangles on average. For textures that are rare but everywhere. */
+  /** Chunks grow, up to eight times as wide, until they hold this many triangles on average. For textures that are rare but everywhere. */
   fullChunk?: number;
   anisotropy?: number;
 }
@@ -355,7 +355,7 @@ export function hideFar(map: Group, eye: Vector3, sight: number) {
 
 /** The slow part, which needs neither pictures nor a browser. */
 export function shapeMap(solids: readonly ConvexSolid[], opts: MapMeshOptions = {}): MapShape {
-  const { chunkSize = 24, shadowChunk = 40, minChunkTriangles = 2000, fullChunk = 1000 } = opts;
+  const { chunkSize = 24, shadowChunk = 64, minChunkTriangles = 2000, fullChunk = 2400 } = opts;
   const inFrontOf = occluder(solids);
   /** By direction, then by place to the centimetre. */
   const aoCache = new Map<string, Map<number, number>>();
@@ -437,7 +437,7 @@ export function shapeMap(solids: readonly ConvexSolid[], opts: MapMeshOptions = 
     let size = chunkSize;
     const chunkOf = ({ points: [a, b, c] }: Piece) => (triangles < minChunkTriangles ? 'all'
       : `${Math.floor((a.x + b.x + c.x - 3 * minX) / 3 / size)}:${Math.floor((a.z + b.z + c.z - 3 * minZ) / 3 / size)}`);
-    while (size < chunkSize * 4 && triangles / new Set(pieces.map(chunkOf)).size < fullChunk) size *= 2;
+    while (size < chunkSize * 8 && triangles / new Set(pieces.map(chunkOf)).size < fullChunk) size *= 2;
     for (const piece of pieces) {
       const chunk = chunkOf(piece);
       let b = buckets.get(chunk);
@@ -534,21 +534,29 @@ export function dressMap({ meshes, shadows }: MapShape, loadTexture: Loader, { a
 /**
  * A panorama on a dome that stays centred on the camera. The picture wraps once around the horizon;
  * above and below it the sky fades into the average colour of its top and bottom rows. The uniforms `mist` and `misty` (0..1)
- * hide its lower part behind the air of a forest.
+ * hide its lower part behind the air of a forest. Set `nightMix` to blend to the optional night panorama.
  */
-export function buildSky(name: string, loadTexture: Loader): Mesh<SphereGeometry, ShaderMaterial> {
-  const map = loadTexture(name);
-  map.colorSpace = SRGBColorSpace;
-  map.magFilter = NearestFilter;
-  // No mipmaps: they would draw a line where the angle wraps around.
-  map.minFilter = LinearFilter;
-  map.generateMipmaps = false;
-  map.wrapS = RepeatWrapping;
-  map.wrapT = ClampToEdgeWrapping;
-  if (map.image) map.needsUpdate = true;
+export function buildSky(name: string, loadTexture: Loader, nightName?: string): Mesh<SphereGeometry, ShaderMaterial> {
+  const panorama = (texture: string) => {
+    const map = loadTexture(texture);
+    map.colorSpace = SRGBColorSpace;
+    map.magFilter = NearestFilter;
+    // No mipmaps: they would draw a line where the angle wraps around.
+    map.minFilter = LinearFilter;
+    map.generateMipmaps = false;
+    map.wrapS = RepeatWrapping;
+    map.wrapT = ClampToEdgeWrapping;
+    if (map.image) map.needsUpdate = true;
+    return map;
+  };
+  const map = panorama(name), nightMap = nightName && nightName !== name ? panorama(nightName) : null;
 
   const material = new ShaderMaterial({
-    uniforms: { map: { value: map }, mist: { value: new Color() }, misty: { value: 0 } },
+    defines: nightMap ? { SKY_TRANSITION: 1 } : {},
+    uniforms: {
+      map: { value: map }, nightMap: { value: nightMap }, nightMix: { value: 0 },
+      sunDir: { value: new Vector3() }, mist: { value: new Color() }, misty: { value: 0 },
+    },
     side: BackSide,
     depthWrite: false,
     vertexShader: `
@@ -560,24 +568,65 @@ export function buildSky(name: string, loadTexture: Loader): Mesh<SphereGeometry
       }`,
     fragmentShader: `
       uniform sampler2D map;
+      uniform vec3 sunDir;
+      uniform float nightMix;
+      #ifdef SKY_TRANSITION
+        uniform sampler2D nightMap;
+      #endif
       uniform vec3 mist;
       uniform float misty;
       varying vec3 dir;
       // The panorama is 4:1, so once around it is a quarter turn tall (in units of the dome's radius).
       const float HEIGHT = 1.5708;
       const float BOTTOM = -0.22;
-      vec3 rowColour(float v) {
+      vec3 rowColour(sampler2D skyMap, float v) {
         vec3 sum = vec3(0.0);
-        for (int i = 0; i < 16; i++) sum += texture2D(map, vec2((float(i) + 0.5) / 16.0, v)).rgb;
+        for (int i = 0; i < 16; i++) sum += texture2D(skyMap, vec2((float(i) + 0.5) / 16.0, v)).rgb;
         return sum / 16.0;
       }
+      vec3 panorama(sampler2D skyMap, float u, float v) {
+        vec3 c = texture2D(skyMap, vec2(u, clamp(v, 0.002, 0.998))).rgb;
+        // Above the skyline, project the cloud strip across the dome on a plane.
+        // Longitude becomes ambiguous at the pole, so never stretch a row into a cap.
+        if (v > 0.75) {
+          vec2 top = vec2(0.574, 0.801) + normalize(dir).xz * vec2(0.064, 0.234);
+          c = mix(c, texture2D(skyMap, top).rgb, smoothstep(0.75, 0.995, v));
+        }
+        if (v < 0.08) c = mix(c, rowColour(skyMap, 0.002), 1.0 - smoothstep(-0.12, 0.08, v));
+        return c;
+      }
+      vec3 daylight(float u, float v, vec3 ray) {
+        vec3 c = panorama(map, u, v);
+        // Rio's original sun is baked into the panorama. Borrow clear sky at the same elevation.
+        vec2 offset = (vec2(u, v) - vec2(0.340, 0.561)) * vec2(4.0, 1.0);
+        float mask = 1.0 - smoothstep(0.06, 0.18, length(offset));
+        if (mask > 0.0) c = mix(c, texture2D(map, vec2(0.302 + offset.x * 0.018, v)).rgb, mask);
+        float r = distance(ray, sunDir);
+        float warm = 1.0 - smoothstep(0.12, 0.52, sunDir.y);
+        vec3 light = mix(vec3(1.0, 0.94, 0.76), vec3(1.0, 0.36, 0.085), warm);
+        float visible = smoothstep(0.055, 0.14, sunDir.y);
+        c = mix(c, c * vec3(1.0, 0.60, 0.37), warm * exp(-r * 2.2));
+        c += light * (0.32 * exp(-r * 8.0) + 0.48 * exp(-r * 28.0)) * visible;
+        vec3 disc = mix(vec3(1.6, 1.5, 1.16), vec3(1.7, 0.74, 0.11), warm);
+        return mix(c, disc, visible * (1.0 - smoothstep(0.034, 0.037, r)));
+      }
       void main() {
-        float u = atan(dir.x, -dir.z) / 6.2831853;
+        vec3 ray = normalize(dir);
+        float u = length(dir.xz) < 1e-5 ? 0.0 : atan(dir.x, -dir.z) / 6.2831853;
         float v = (dir.y / max(length(dir.xz), 1e-4) - BOTTOM) / HEIGHT;
-        vec3 c = texture2D(map, vec2(u, clamp(v, 0.002, 0.998))).rgb;
-        if (v > 0.85) c = mix(c, rowColour(0.998), smoothstep(0.85, 1.15, v));
-        if (v < 0.08) c = mix(c, rowColour(0.002), smoothstep(0.08, -0.12, v));
-        c = mix(c, mist, misty * smoothstep(0.75, 0.12, normalize(dir).y));
+        vec3 c;
+        #ifdef SKY_TRANSITION
+          // The uniform branches sample both panoramas only while the sky is changing.
+          if (nightMix >= 1.0) {
+            c = panorama(nightMap, u, v);
+          } else {
+            c = daylight(u, v, ray);
+            if (nightMix > 0.0) c = mix(c, panorama(nightMap, u, v), nightMix);
+          }
+        #else
+          c = nightMix > 0.0 ? panorama(map, u, v) : daylight(u, v, ray);
+        #endif
+        c = mix(c, mist, misty * (1.0 - smoothstep(0.12, 0.75, ray.y)));
         gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

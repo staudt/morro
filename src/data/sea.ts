@@ -11,4 +11,6 @@ export const WADE = {
   /** From this depth on steps splash, and carry this many times as far. */
   splash: 0.04,
   loud: 1.5,
+  /** The water reaches this far inland of the shore line, up the harbour's slipway. Farther in, cellars and the metro are dry however deep they lie. */
+  inland: 9,
 };

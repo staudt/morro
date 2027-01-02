@@ -10,8 +10,6 @@ export class Health {
   plates: number[] = Array(HEALTH.plateSlots).fill(HEALTH.platePoints);
   spare = HEALTH.startSpare;
   sinceHurt = Infinity;
-  /** Insertion progress 0..1, or 0 when not inserting. */
-  inserting = 0;
   godMode = false;
 
   get alive() { return this.health > 0; }
@@ -22,7 +20,6 @@ export class Health {
     this.plates.fill(HEALTH.platePoints);
     this.spare = HEALTH.startSpare;
     this.sinceHurt = Infinity;
-    this.inserting = 0;
   }
 
   /** Returns the points restored. */
@@ -57,31 +54,32 @@ export class Health {
     ctx.emit({ type: 'hurt', damage: amount, from: from && copy3(from), plate, plateBroke, health: this.health });
     ctx.emit({ type: 'sound', name: plateBroke ? 'plate_break' : plate && left <= 0 ? 'plate_hit' : 'player_hurt' });
     if (!this.alive) {
-      this.inserting = 0;
       ctx.emit({ type: 'died' });
       ctx.emit({ type: 'sound', name: 'player_death' });
     }
   }
 
-  /** `insert`: the plate button is held. Letting go cancels the insertion and keeps the plate. */
-  update(dt: number, insert: boolean, ctx: SimContext) {
+  /** How many of the spare plates could go in now. */
+  get room() {
+    if (!this.alive) return 0;
+    let n = 0;
+    for (const p of this.plates) if (p < HEALTH.platePoints) n++;
+    return Math.min(n, this.spare);
+  }
+
+  /** A spare plate replaces the first worn one that isn't whole. The hands that put it in are in weapons.ts. */
+  seat() {
+    if (this.room <= 0) return;
+    this.plates[this.plates.findIndex((p) => p < HEALTH.platePoints)] = HEALTH.platePoints;
+    this.plates.sort((a, b) => b - a);
+    this.spare--;
+  }
+
+  update(dt: number) {
     if (!this.alive) return;
     this.sinceHurt += dt;
     if (this.sinceHurt >= HEALTH.regenDelay && this.health < HEALTH.regenCap) {
       this.health = Math.min(HEALTH.regenCap, this.health + HEALTH.regenRate * dt);
-    }
-    const slot = this.plates.findIndex((p) => p < HEALTH.platePoints);
-    if (!insert || slot < 0 || this.spare <= 0) {
-      this.inserting = 0;
-      return;
-    }
-    if (this.inserting === 0) ctx.emit({ type: 'sound', name: 'plate_insert' });
-    this.inserting += dt / HEALTH.insertTime;
-    if (this.inserting >= 1) {
-      this.inserting = 0;
-      this.plates[slot] = HEALTH.platePoints;
-      this.plates.sort((a, b) => b - a);
-      this.spare--;
     }
   }
 }

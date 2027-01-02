@@ -65,10 +65,7 @@ export class Pickups {
   }
 
   private useless(kind: PickupKind) {
-    const { weapons, inventory } = this.sim;
-    if (!(kind in AMMO)) return false;
-    const gun = AMMO[kind as AmmoKind];
-    return !weapons.carries(gun) && !inventory.pack.some((it) => it?.id === gun);
+    return kind in AMMO && !this.sim.inventory.owns(AMMO[kind as AmmoKind]);
   }
 
   /**
@@ -76,12 +73,15 @@ export class Pickups {
    */
   drop(enemy: EnemyKind, at: Vec3, ammo?: PickupKind, carried: readonly Item[] = [], gun?: WeaponId) {
     const { rng } = this.sim, all: Item[] = [...carried];
-    if (ammo) all.push(newItem(ammo));
-    if (gun) all.push({ ...newItem(gun), mag: rng.int(1, WEAPONS[gun].magSize) });
     const def = DROPS[enemy];
+    if (ammo) all.push(this.left(newItem(ammo)));
+    if (gun) {
+      const { magSize } = WEAPONS[gun], { loaded } = def;
+      all.push({ ...newItem(gun), mag: loaded ? rng.int(Math.ceil(magSize * loaded[0]), Math.floor(magSize * loaded[1])) : rng.int(1, magSize) });
+    }
     if (rng.chance(def.chance) || this.drought >= DROP_DROUGHT) {
       this.drought = 0;
-      for (let n = def.count ?? 1; n > 0; n--) all.push(this.roll(def.odds));
+      for (let n = def.count ?? 1; n > 0; n--) all.push(this.left(this.roll(def.odds)));
     } else this.drought++;
     const body = { x: at.x, y: at.y + 0.9, z: at.z }, r = all.length > 1 ? PICKUPS.scatter * Math.max(1, all.length / 4) : 0;
     all.forEach((item, i) => {
@@ -89,6 +89,12 @@ export class Pickups {
       const a = (i / all.length) * Math.PI * 2, spot = { x: at.x + Math.cos(a) * r, y: body.y, z: at.z + Math.sin(a) * r };
       this.add(item, this.sim.world.clear(body, spot) ? spot : body, false, body);
     });
+  }
+
+  /** Rounds off a body are fewer than a box of them. */
+  private left(item: Item): Item {
+    if (item.id in AMMO) item.n = this.sim.rng.int(...PICKUPS.dropped[item.id as AmmoKind]);
+    return item;
   }
 
   /** Something useful, at random. */

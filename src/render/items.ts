@@ -3,8 +3,8 @@ import {
   TorusGeometry, Vector3, WebGLRenderTarget, type BufferGeometry, type Material, type WebGLRenderer,
 } from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import type { WeaponId } from '../core/events';
 import { ICONS, ITEM_IDS, typeOf, type ItemId } from '../data/items';
+import type { ModelId } from '../data/weapons';
 import type { Viewmodels } from './viewmodel';
 
 /** Colour, and how much it shines by itself so that it is found in the dark. */
@@ -22,8 +22,8 @@ const ring = (r: number, thick: number) => new TorusGeometry(r, thick, 4, 12);
 const ball = (r: number) => new SphereGeometry(r, 7, 5);
 const side = (g: BufferGeometry) => g.rotateX(Math.PI / 2);
 
-/** A few boxes each, larger than life. The bright part tells them apart at a distance. Weapons use their real models. */
-const PARTS = (): Record<Exclude<ItemId, WeaponId>, Part[]> => ({
+/** A few boxes each, larger than life. The bright part tells them apart at a distance. Weapons and plates use their real models. */
+const PARTS = (): Record<Exclude<ItemId, ModelId>, Part[]> => ({
   pistol_ammo: [
     [box(0.28, 0.1, 0.2), SACK, 0, -0.05, 0], [box(0.285, 0.03, 0.205), RED, 0, -0.04, 0],
     ...[-0.08, 0, 0.08].flatMap((x) => [-0.045, 0.045].map((z): Part => [can(0.026, 0.1, 6), BRASS, x, 0.04, z])),
@@ -40,7 +40,6 @@ const PARTS = (): Record<Exclude<ItemId, WeaponId>, Part[]> => ({
     [box(0.34, 0.07, 0.06), STEEL, 0, -0.1, 0],
     ...[-0.12, -0.06, 0, 0.06, 0.12].flatMap((x): Part[] => [[can(0.026, 0.2, 6, 0.024), BRASS, x, 0.02, 0], [can(0.02, 0.09, 6, 0.005), COPPER, x, 0.16, 0]]),
   ],
-  plate: [[box(0.3, 0.36, 0.06), STEEL, 0, 0.05, 0], [box(0.2, 0.05, 0.07), BLUE, 0, 0.12, 0], [box(0.2, 0.05, 0.07), BLUE, 0, 0, 0]],
   medkit: [
     [box(0.36, 0.24, 0.16), WHITE, 0, 0, 0], [box(0.16, 0.05, 0.17), GREEN, 0, 0, 0], [box(0.05, 0.16, 0.17), GREEN, 0, 0, 0],
     [box(0.12, 0.04, 0.05), DARK, 0, 0.14, 0],
@@ -69,6 +68,8 @@ const PARTS = (): Record<Exclude<ItemId, WeaponId>, Part[]> => ({
 
 /** Seen from the side: guns point away from the player and the blade points up in the models. */
 const SIDEWAYS = Math.PI / 2;
+/** The plate lies around a little larger than in the hand, to be found as easily as the boxes. */
+const PLATE_SIZE = 1.4;
 
 /** One mesh for each item: a single draw call, whatever it is made of. Made when the game loads. */
 export class ItemShapes {
@@ -92,21 +93,23 @@ export class ItemShapes {
       }));
       this.shapes[id] = { geometry, material: painted };
     }
-    let gun!: Material;
+    let gun!: Material, plate!: Material;
     for (const id of ITEM_IDS) {
-      if (typeOf(id) !== 'gun' && typeOf(id) !== 'melee') continue;
-      const { geometry, material } = viewmodels.still(id as WeaponId);
+      if (id !== 'plate' && typeOf(id) !== 'gun' && typeOf(id) !== 'melee') continue;
+      const { geometry, material } = viewmodels.still(id as ModelId);
       // Its own copy, as the hands go on using the original.
       const own = geometry.toNonIndexed();
-      if (typeOf(id) === 'gun') own.rotateY(SIDEWAYS);
+      if (id === 'plate') own.scale(PLATE_SIZE, PLATE_SIZE, PLATE_SIZE);
+      else if (typeOf(id) === 'gun') own.rotateY(SIDEWAYS);
       else own.rotateZ(SIDEWAYS);
       own.computeBoundingBox();
       const middle = own.boundingBox!.getCenter(new Vector3());
       own.translate(-middle.x, -middle.y, -middle.z);
       this.shapes[id] = { geometry: own, material };
-      gun = material;
+      if (id === 'plate') plate = material;
+      else gun = material;
     }
-    this.materials = [painted, gun];
+    this.materials = [painted, gun, plate];
   }
 
   mesh(id: ItemId) {

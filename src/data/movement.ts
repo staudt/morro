@@ -72,7 +72,7 @@ export const MOVEMENT = {
   tac: {
     /** Longest gap between two Shift presses, or between sprinting and pressing it again. */
     doubleTap: 0.35,
-    /** Seconds of tac sprint in a full charge, and to refill it. */
+    /** Seconds of tac sprint in a full charge, and to refill it. Machete swings and kicks spend the same charge: see MACHETE.stamina and KICK.stamina. */
     duration: 2.5,
     recharge: 4,
     /** Least charge that can start one, 0..1. */

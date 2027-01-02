@@ -1,7 +1,9 @@
 import { copy3, v3, type Vec3 } from '../core/math';
+import { SEARCH, SENSES } from '../data/enemies';
 import { FOES, HUMAN_GEAR, SQUAD as S } from '../data/humans';
 import type { Enemy, EnemyState, Horde } from './enemy';
 import { Human } from './enemyHuman';
+import { RAID } from '../data/raid';
 import { friendAhead } from './enemyShot';
 import { Squad } from './squad';
 import type { Damage, SimContext } from './types';
@@ -15,6 +17,7 @@ interface Cover {
 /**
  * Patrols in formation and fights as a squad. Everybody kneels behind cover and comes up to shoot. They change places a few at a
  * time while the others shoot, one goes around the side, and when the player hides they keep shooting at the spot and close in.
+ * Those the map placed have a post and fight from there. Only a call for help gets them to leave it, a few at a time: see `Squad.help`.
  */
 export class Militia extends Human {
   readonly squad: Squad;
@@ -37,6 +40,13 @@ export class Militia extends Human {
   /** Seconds standing in his place in the formation. */
   private halted = 0;
   private marching = false;
+  /** His post and which way he watches there. Null: he goes wherever the player is. */
+  private home: Vec3 | null = null;
+  private homeYaw = 0;
+  /** Called away from it, until things are calm again. */
+  private away = false;
+  /** On the way back. */
+  private returning = false;
   private readonly slot = v3();
   private readonly eye = v3();
   private readonly a = v3();
@@ -44,10 +54,10 @@ export class Militia extends Human {
   private readonly c = v3();
   private readonly d = v3();
 
-  constructor(ctx: SimContext, horde: Horde, _kind: 'militia', id: number, at: Vec3, yaw: number) {
+  constructor(ctx: SimContext, horde: Horde, _kind: 'militia', id: number, at: Vec3, yaw: number, team?: Squad | null) {
     super(ctx, horde, 'militia', id, at, yaw);
-    let squad: Squad | undefined;
-    for (const o of horde.list) {
+    let squad = team;
+    if (team === undefined) for (const o of horde.list) {
       if (!(o instanceof Militia) || !o.alive || o.squad.members.length >= S.size) continue;
       if (Math.hypot(o.pos.x - at.x, (o.pos.y - at.y) * 3, o.pos.z - at.z) < S.near) squad = o.squad;
     }
@@ -55,6 +65,53 @@ export class Militia extends Human {
     this.squad = squad ?? new Squad(this);
     const kits = HUMAN_GEAR.militia.kits!;
     this.dress = { ...kits[(this.squad.members.length - 1) % kits.length] };
+  }
+
+  get posted() { return this.home !== null && !this.away; }
+  get rests() { return super.rests && !this.returning; }
+
+  stand(roams = false) {
+    this.home = copy3(this.pos);
+    this.homeYaw = this.yaw;
+    super.stand(roams);
+  }
+
+  /** Goes to help, and comes back once things are calm. */
+  leavePost(goal: Vec3) {
+    this.away = true;
+    this.cover = null;
+    this.underway = false;
+    if (this.rival || !this.unaware) return;
+    this.senses.awareness = 'alert';
+    this.search.start(goal, false, 0, true);
+    if (this.state === 'idle') this.enter('search');
+  }
+
+  /** How far a place is from his post. Another floor counts as farther. */
+  private stray(at: Vec3) {
+    const { home } = this;
+    return home ? Math.hypot(at.x - home.x, (at.y - home.y) * 3, at.z - home.z) : 0;
+  }
+
+  /** Orders are search points. Only a real contact lets this soldier engage. `stays`: this is his post from now on. */
+  deploy(goal: Vec3, retreat: boolean, stays = retreat) {
+    if (!this.alive || this.rival || !this.standing || this.state === 'attack' || this.state === 'climb') return;
+    if (!this.unaware) {
+      if (!retreat) return;
+      const p = this.ctx.player.pos;
+      if (Math.hypot(p.x - this.pos.x, p.z - this.pos.z) <= RAID.station.defend) return;
+    }
+    if (this.state === 'search' && this.search.lead.x === goal.x && this.search.lead.z === goal.z &&
+        (this.search.mode === 'turn' || this.search.mode === 'go')) return;
+    this.home = stays ? copy3(goal) : null;
+    this.homeYaw = this.yaw;
+    this.away = true;
+    this.cover = null;
+    this.underway = false;
+    this.senses.spot = 0;
+    this.senses.awareness = 'alert';
+    this.search.start(goal, false, 0, true);
+    this.enter('search');
   }
 
   /** Seconds since any of them saw the player, once that is long enough to matter. 0: they know where the player is. */
@@ -85,17 +142,33 @@ export class Militia extends Human {
       // What he sees of the spot isn't the player.
       this.guide.reset();
     }
+    if (state === 'idle' && this.home) {
+      this.away = false;
+      this.returning = this.stray(this.pos) > S.strayed;
+      // He strolls around his post, not around the last clue.
+      this.search.follow(this.home);
+    }
     super.enter(state);
   }
 
   update(dt: number) {
     this.kneels = false;
     super.update(dt);
+    if (this.alive) this.squad.send(this.ctx.time);
   }
 
   hurt(d: Damage): boolean {
+    if (!this.alive) return false;
     if (this.kneelsNow) this.foundOut = true;
-    return super.hurt(d);
+    const dead = super.hurt(d), { time, rng } = this.ctx;
+    // A friend's stray bullet is no attack.
+    if (d.attacker && !this.hostile(d.attacker as Enemy)) return dead;
+    // Killed before he could shout, only those close by notice.
+    if (this.squad.help(this, dead ? SENSES.death : SENSES.shout, time, rng) && !dead) {
+      this.say(this.def.voice.alert, S.callCue);
+      this.noise(SENSES.shout);
+    }
+    return dead;
   }
   private get kneelsNow() { return this.state === 'chase' && this.anim.clip.endsWith('Hide'); }
 
@@ -151,9 +224,39 @@ export class Militia extends Human {
 
   // On patrol -----------------------------------------------------------------------------------------------------
 
+  /** At his post he only watches where the clue came from. */
+  protected seek(dt: number) {
+    if (!this.posted) return super.seek(dt);
+    const { pos, search: { lead }, stateTime } = this;
+    this.cover = null;
+    // From his post, not from wherever the fight or the way back left him.
+    this.returning ||= this.stray(pos) > S.strayed;
+    if (this.returning) return this.goHome(dt);
+    const sweep = Math.sin(stateTime * SEARCH.scanRate) * SEARCH.scan * SEARCH.calmScan;
+    this.turnTo(Math.atan2(pos.x - lead.x, pos.z - lead.z) + sweep, dt, 0.5);
+  }
+
+  private goHome(dt: number) {
+    const { guide, home, ctx: { time } } = this;
+    if (this.stray(this.pos) < S.strayed / 2 || this.stateTime > S.giveUp) {
+      this.returning = false;
+      return;
+    }
+    guide.look(dt, home!, 1, 0.5);
+    guide.steer(dt, home!, guide.direct ? this.ways.field : this.ways.points.get(home!, time));
+    if (!guide.lost) this.walkSpread(guide.dirX, guide.dirZ, this.def.wanderSpeed * S.keepUp);
+  }
+
   protected calm(dt: number) {
     const { squad, guide, pos, slot } = this, { leader } = squad;
     this.cover = null;
+    if (this.returning) return this.goHome(dt);
+    // Nobody follows a leader who was called away.
+    if (this.home && !this.roams || (leader !== this && this.home && (leader.state !== 'idle' || leader.returning))) {
+      this.halted += dt;
+      this.kneels = leader !== this && this.halted > S.kneel;
+      return this.turnTo(this.homeYaw, dt, 0.3);
+    }
     if (leader === this) {
       if (this.body.moved > dt * 0.3) squad.heading = this.yaw;
       return super.calm(dt);
@@ -207,7 +310,7 @@ export class Militia extends Human {
       this.consider();
     }
     const { cover } = this;
-    if (!cover) return this.unseen > 0 && this.unseen < S.press ? squad.spot : null;
+    if (!cover) return !this.posted && this.unseen > 0 && this.unseen < S.press ? squad.spot : null;
     if (this.underway) return cover.hide;
     return this.comesUp ? cover.peek : cover.hide;
   }
@@ -244,6 +347,12 @@ export class Militia extends Human {
     this.foundOut = false;
     this.guide.cancelLink();
     if (squad.run(this, time)) this.say(this.def.voice.groan, S.callCue, this.def.pitch * 1.15);
+  }
+
+  /** At his post he waits for them to come. */
+  protected approach(dt: number) {
+    if (!this.posted || (this.guide.sees && this.dist <= this.gun.hold && this.stray(this.pos) < S.leash)) return super.approach(dt);
+    this.jostle(dt);
   }
 
   protected beside(post: Vec3) {
@@ -291,7 +400,7 @@ export class Militia extends Human {
 
   /** The best of a few random places nearby: out of sight on one knee, with a shot standing up or a step aside. */
   private findCover(): Cover | null {
-    const { ctx, pos, squad, a, ways: { nav }, targetPos: p } = this;
+    const { ctx, pos, squad, a, ways: { nav }, targetPos: p } = this, posted = this.posted ? this.home : null;
     const eye = this.targetEye();
     const weak = this.hp < this.def.hp * S.weak && squad.alive > 1;
     const best = Math.max(S.nearest, this.gun.hold * S.best + (weak ? S.fallBack : 0) - this.unseen * S.closeIn);
@@ -305,10 +414,11 @@ export class Militia extends Human {
     const share = Math.min(1, S.reach / (Math.hypot(x, z) || 1)), wish = this.at(pos, 0, this.c);
     wish.x += x * share;
     wish.z += z * share;
-    for (let i = 0; i < S.tries; i++) {
-      const node = i % 2 ? nav.nodeNear(wish, S.ahead, ctx.rng) : nav.nodeNear(pos, S.reach, ctx.rng);
+    for (let i = 0, n = posted ? S.postTries : S.tries; i < n; i++) {
+      const node = posted ? nav.nodeNear(posted, S.leash, ctx.rng) : i % 2 ? nav.nodeNear(wish, S.ahead, ctx.rng) : nav.nodeNear(pos, S.reach, ctx.rng);
       if (node < 0) continue;
       nav.position(node, a);
+      if (posted && this.stray(a) > S.leash) continue;
       const away = Math.hypot(a.x - p.x, a.z - p.z);
       if (away < S.nearest || away > this.gun.range) continue;
       let score = Math.hypot(a.x - pos.x, (a.y - pos.y) * 3, a.z - pos.z)

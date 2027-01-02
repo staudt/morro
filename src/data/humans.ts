@@ -21,7 +21,7 @@ export interface HumanGunDef {
   pitch?: number;
   /** Left behind by whoever carried it. */
   ammo?: PickupKind;
-  /** The player's version of it, which lies beside him. The Militia's guns have none. */
+  /** The player's version of it, which lies beside him. The Militia's leave no loose rounds with it. The battle rifle has none. */
   drops?: WeaponId;
   /** Comes this close before shooting at leisure, and shoots from up to `range` after having had the target in sight for a while. */
   hold: number;
@@ -81,7 +81,7 @@ export const HUMAN_GUNS: Record<HumanGun, HumanGunDef> = {
   },
   // The Militia's. Short controlled bursts.
   carbine: {
-    prefix: '', clip: 'FireAuto', sound: 'smg_fire', ready: 'smg_bolt', pitch: 0.8, ammo: 'smg_ammo',
+    prefix: '', clip: 'FireAuto', sound: 'smg_fire', ready: 'smg_bolt', pitch: 0.8, drops: 'smg',
     hold: 18, range: 40, shots: 4, every: 0.1, pellets: 1, damage: 7, toOthers: 15, push: 0, spread: 1.4 * DEG,
     aim: 0.6, commit: 0, track: 4.8, after: 0.25, rest: [1.2, 2], cue: 48, noise: 32, muzzle: { right: 0.07, up: 1.36, ahead: 0.8 },
   },
@@ -93,12 +93,12 @@ export const HUMAN_GUNS: Record<HumanGun, HumanGunDef> = {
   },
   // Keeps heads down: long bursts that scatter and trail far behind a runner.
   lmg: {
-    prefix: '', clip: 'FireAuto', sound: 'smg_fire', ready: 'smg_bolt', pitch: 0.64, ammo: 'smg_ammo',
+    prefix: '', clip: 'FireAuto', sound: 'smg_fire', ready: 'smg_bolt', pitch: 0.64, drops: 'smg',
     hold: 20, range: 42, shots: 14, every: 0.1, pellets: 1, damage: 5, toOthers: 10, push: 0, spread: 2.6 * DEG,
     aim: 0.8, commit: 0, track: 3.6, after: 0.4, rest: [1.8, 2.8], cue: 52, noise: 36, muzzle: { right: 0.07, up: 1.36, ahead: 0.8 },
   },
   pistol: {
-    prefix: 'Pistol', clip: 'PistolFire', sound: 'revolver_fire', ready: 'revolver_close', pitch: 1.3, ammo: 'pistol_ammo',
+    prefix: 'Pistol', clip: 'PistolFire', sound: 'revolver_fire', ready: 'revolver_close', pitch: 1.3, drops: 'revolver',
     hold: 12, range: 28, shots: 3, every: 0.45, pellets: 1, damage: 10, toOthers: 20, push: 0, spread: 1.3 * DEG,
     aim: 0.55, commit: 0.1, track: 5, after: 0.3, rest: [1, 1.7], cue: 42, noise: 30, muzzle: { right: 0.03, up: 1.43, ahead: 0.62 },
   },
@@ -249,6 +249,19 @@ export const SQUAD = {
   /** How far the shout is heard when somebody runs, metres, and least time between two. */
   callCue: 20,
   callEvery: 2.5,
+  // Holding a post
+  /** A guard who hasn't been called away fights from within this many metres of his post. */
+  leash: 7,
+  /** Random places he looks at there for cover, instead of `tries`: it is a quarter of the area. */
+  postTries: 20,
+  /** Farther from it than this once things are calm, he walks back, but gives up after `giveUp` seconds. */
+  strayed: 3,
+  giveUp: 60,
+  /**
+   * Somebody attacked or killed is a call for help. `men`: how many go for each man who calls, at random in this range. The
+   * first sets off after `react` seconds and the others `every` seconds apart. The same man counts again after `forget` quiet seconds.
+   */
+  help: { men: [1, 2] as readonly [number, number], react: 0.8, every: 2.5, forget: 25 },
   /** Shoots possessed who come this close, or who are after somebody within FOES.awake. */
   clear: 9,
 };

@@ -83,7 +83,8 @@ Made by `src/audio/synth.ts`. So are the background sound of the city, the heart
 | `pickup_armor` | |
 | `search` | |
 | `loot` | |
-| `horn` | |
+| `firework_launch` | |
+| `firework_burst` | |
 | `alarm` | |
 | `cable_bell` | |
 | `cable_run` | |

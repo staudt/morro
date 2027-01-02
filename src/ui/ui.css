@@ -316,6 +316,32 @@
   letter-spacing: 0.12em;
 }
 .m-raid span { color: var(--dim); }
+.m-raid-clock {
+  display: grid;
+  gap: 0.25em;
+  padding: 0.45em 0.55em;
+  margin-bottom: 0.65em;
+  border-left: 0.2em solid var(--amber);
+  background: var(--panel);
+  letter-spacing: 0.08em;
+}
+.m-raid-clock div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 0.55em;
+}
+.m-raid-clock .m-next-phase[hidden] { display: none; }
+.m-raid-clock span { font-size: 0.88em; }
+.m-objective { color: var(--amber); letter-spacing: 0.04em; line-height: 1.3; }
+.m-raid-clock[data-phase='night'] { border-color: #a8bbf0; }
+.m-raid-clock[data-phase='final'] { border-color: var(--red); }
+.m-raid-clock[data-phase='final'] strong,
+.m-raid-clock[data-phase='final'] .m-departure b { color: #ff8c82; }
+/* On a narrow screen the toast crosses the raid stack's horizontal space. */
+@media (max-width: 640px) {
+  .m-hud.in-raid .m-toast { top: max(9vh, 10em); }
+}
 .m-alarm {
   display: flex;
   align-items: center;

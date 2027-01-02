@@ -21,16 +21,18 @@ const COUNTERS: readonly ItemId[] = ['cash', ...AMMO_KINDS, 'plate'];
 const cells = (at: Place['at'], n: number, first = 0) =>
   Array.from({ length: n }, (_, i) => `<div class="m-cell ${at}" data-at="${at}" data-i="${first + i}"></div>`).join('');
 
-const HTML = `
-<div class="m-inv-panels">
-  <section class="m-inv-box"><h3></h3><div class="m-cells">${cells('box', INVENTORY.box)}</div></section>
-  <section class="m-inv-own">
+export const OWN_PANEL = `<section class="m-inv-own">
     <h3>${TEXT.inventory.loadout}</h3>
     <div class="m-arms">${cells('gun', INVENTORY.start.guns.length)}${cells('melee', 1, INVENTORY.start.guns.length)}</div>
     <h3><span>${TEXT.bag}</span><b></b></h3>
     <div class="m-inv-pack"><div class="m-cells">${cells('pack', INVENTORY.pack)}</div>
       <div class="m-counters">${COUNTERS.map((id) => `<div data-item="${id}">${icon(id)}<b></b><span></span></div>`).join('')}</div></div>
-  </section>
+  </section>`;
+
+const HTML = `
+<div class="m-inv-panels">
+  <section class="m-inv-box"><h3></h3><div class="m-cells">${cells('box', INVENTORY.box)}</div></section>
+  ${OWN_PANEL}
   <p class="m-inv-keys"></p>
 </div>
 <aside class="m-card" hidden></aside>`;
@@ -176,6 +178,8 @@ export class Bag {
     const T = TEXT.inventory, open = !!this.state!.box;
     if (isAuto(id)) return T.enough;
     if (at === 'melee') return T.stays;
+    const { arms, pack } = this.state!;
+    if (at === 'box' && typeOf(id) === 'gun' && [...arms, ...pack].some((it) => it?.id === id)) return T.unload;
     const click = at === 'box' ? T.take : open ? T.store : at === 'gun' ? T.stow : typeOf(id) === 'medical' ? T.use : typeOf(id) === 'gun' ? T.equip : '';
     return [click, T.move, at === 'box' ? '' : T.drop].filter(Boolean).join('   ');
   }
@@ -242,9 +246,9 @@ function placeOf(target: EventTarget | null): Place | null {
   return el ? { at: el.dataset.at as Place['at'], i: Number(el.dataset.i) } : null;
 }
 
-const tierOf = (id: ItemId) => (isFind(id) && id !== 'cash' ? String(TIERS.filter((t) => LOOT[id].value >= t).length - 1) : typeOf(id));
+export const tierOf = (id: ItemId) => (isFind(id) && id !== 'cash' ? String(TIERS.filter((t) => LOOT[id].value >= t).length - 1) : typeOf(id));
 
-function facts({ id, mag, n }: Item): [string, string][] {
+export function facts({ id, mag, n }: Pick<Item, 'id' | 'mag' | 'n'>): [string, string][] {
   const T = TEXT.inventory, price = priceOf(id), most = stackOf(id);
   const worth: [string, string][] = price ? [[T.worth, TEXT.money(price * n)], ...(n > 1 ? [[T.each, TEXT.money(price)] as [string, string]] : [])] : [];
   if (id in WEAPONS) {

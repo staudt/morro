@@ -420,7 +420,7 @@ tower([36, 48, 126, 141], 13, C);
   entities.push(
     { ...light([-26, top - 0.5, 134], 14, 14, '#d8e6e0', 0.25), bare: true } as MapEntity, { ...light([-14, top - 0.5, 134], 12, 13, '#d8e6e0'), bare: true } as MapEntity,
     { ...light([-26, DEEP + 2, 147.4], 6, 8, '#ffcf8a', 0.3), bare: true } as MapEntity, light([-27, top - 0.7, 142], 12, 13, '#ffcf8a'),
-    { type: 'extraction', at: [-26, DEEP, 141.5], size: [10, 3.5, 7], name: 'Metro' },
+    { type: 'extraction', at: [-26, DEEP, 141.5], size: [10, 3.5, 7], name: 'Metro', signal: 'platform' },
   );
 }
 

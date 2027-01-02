@@ -3,6 +3,8 @@ import {
   type Camera, type Object3D, type Texture,
 } from 'three';
 import type { Settings } from '../core/settings';
+import { lerp, smooth } from '../core/math';
+import { RAID } from '../data/raid';
 import { GRAPHICS, PRESETS, type Graphics } from '../data/graphics';
 import { Fires } from './fires';
 import { installGrade } from './grade';
@@ -29,6 +31,7 @@ export class Stage {
   private readonly sunOffset = new Vector3();
   private readonly fog = new Fog(0);
   private ambient = 1;
+  private night = 1;
 
   constructor(canvas: HTMLCanvasElement) {
     this.renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -85,6 +88,35 @@ export class Stage {
     this.lamps.apply(this.graphics);
   }
 
+  /** Capture endpoints once so the sky can dim without rebuilding the scene. */
+  dayCycle(day: MapDef, night: MapDef, direction: Vector3) {
+    const sky = new Color(day.ambient.sky), stars = new Color(night.ambient.sky);
+    const ground = new Color(day.ambient.ground), dark = new Color(night.ambient.ground);
+    const sun = new Color(day.sun.color), moon = new Color(night.sun.color);
+    const moonDir = new Vector3(...night.sun.dir).normalize().negate();
+    const sunset = new Color('#ff9950');
+    const { high, low, set, startBearing, endBearing } = RAID.sun;
+    const { dusk, night: darkAt } = RAID.clock;
+    const setAt = lerp(dusk, darkAt, set);
+    const deg = Math.PI / 180;
+    return (k: number, elapsed: number) => {
+      const angle = elapsed < dusk ? lerp(high, low, elapsed / dusk)
+        : low * Math.max(0, (setAt - elapsed) / (setAt - dusk));
+      const bearing = deg * lerp(startBearing, endBearing, Math.min(1, elapsed / setAt));
+      const radius = Math.cos(angle * deg);
+      direction.set(Math.sin(bearing) * radius, Math.sin(angle * deg), -Math.cos(bearing) * radius);
+      // Hand the single shadow light back to the moon as the disc sinks behind the ridge.
+      const moonlight = smooth((elapsed - setAt) / (darkAt - setAt));
+      this.sunOffset.copy(direction).lerp(moonDir, moonlight).normalize().multiplyScalar(45);
+      this.night = k;
+      this.hemi.color.lerpColors(sky, stars, k);
+      this.hemi.groundColor.lerpColors(ground, dark, k);
+      this.hemi.intensity = this.ambient = lerp(day.ambient.intensity, night.ambient.intensity, k);
+      this.sun.color.lerpColors(sun, sunset, smooth(1 - angle / low)).lerp(moon, moonlight);
+      this.sun.intensity = lerp(day.sun.intensity, night.sun.intensity, k);
+    };
+  }
+
   /** As the place wants it, but closer when the player asked for less view. */
   private mist(near: number, far: number) {
     this.fog.far = Math.min(far, GRAPHICS.view[this.graphics.view]);
@@ -116,7 +148,7 @@ export class Stage {
     }
     this.sun.target.position.copy(eye).round();
     this.sun.position.copy(this.sun.target.position).add(this.sunOffset);
-    this.lamps?.update(dt, eye);
+    this.lamps?.update(dt, eye, this.night);
     this.fires?.update(dt);
   }
 

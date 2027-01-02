@@ -59,7 +59,65 @@ describe('Militia squad', () => {
     const g = rig();
     const m = g.squad(-17, false, 0);
     m[3].yaw = Math.PI;
+    // That is the way he watches from now on.
+    m[3].stand();
     expect(g.run(6, () => m.every((e) => e.senses.awareness === 'combat'))).toBe(true);
+  });
+
+  const hurt = (g: ReturnType<typeof rig>, m: Militia, amount: number) =>
+    m.hurt({ amount, zone: 'body', source: 'rifle', pos: m.pos, dir: v3(0, 0, -1), force: 0, attackId: g.sim.nextAttackId() });
+
+  test('seeing the player they fight from their posts', () => {
+    for (let seed = 1; seed <= 3; seed++) {
+      const g = rig(seed), m = g.squad(-17, false), posts = m.map((e) => ({ ...e.pos }));
+      let far = 0;
+      g.run(35, () => { far = Math.max(far, ...m.map((e, i) => Math.hypot(e.pos.x - posts[i].x, e.pos.z - posts[i].z))); });
+      expect(shots(g.events)).toBeGreaterThan(5);
+      expect(far).toBeLessThan(SQUAD.leash + 2);
+      expect(m.every((e) => e.posted)).toBe(true);
+    }
+  });
+
+  test('a call for help sends one or two, one after the other, another call more, and they go back in the end', () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const g = rig(seed), m = g.squad(-17, false, 0), posts = m.map((e) => ({ ...e.pos }));
+      g.sim.player.spawn(v3(26, 0, 26), 0);
+      const gone = () => m.filter((e) => e.alive && !e.posted).length;
+      let most = 0, before = 0;
+      const count = () => {
+        most = Math.max(most, gone() - before);
+        before = gone();
+      };
+      hurt(g, m[0], 1);
+      hurt(g, m[0], 1);
+      g.run(SQUAD.help.react / 2, count);
+      expect(gone()).toBe(0);
+      g.run(SQUAD.help.react + SQUAD.help.every * 3, count);
+      const first = gone();
+      expect(first).toBeGreaterThanOrEqual(SQUAD.help.men[0]);
+      expect(first).toBeLessThanOrEqual(SQUAD.help.men[1]);
+      hurt(g, m.find((e) => e.posted && e !== m[0])!, 999);
+      g.run(SQUAD.help.react + SQUAD.help.every * 3, count);
+      expect(gone()).toBeGreaterThan(first);
+      expect(most, 'never two at once').toBe(1);
+      g.run(60);
+      m.forEach((e, i) => { if (e.alive) expect(Math.hypot(e.pos.x - posts[i].x, e.pos.z - posts[i].z)).toBeLessThan(SQUAD.strayed + 0.5); });
+      expect(gone()).toBe(0);
+    }
+  });
+
+  test('leaves a part loaded gun, and no loose rounds with it', () => {
+    const g = rig();
+    g.sim.raid.state = 'on';
+    g.sim.weapons.slots.fill(null, 0, 2);
+    for (const e of g.squad(-20, true)) hurt(g, e, 999);
+    const guns = g.sim.pickups.items.map((p) => p.item).filter((it) => it.id === 'smg' || it.id === 'revolver');
+    expect(guns.map((it) => it.id).sort()).toEqual(['revolver', 'smg', 'smg']);
+    for (const { id, mag } of guns) {
+      const full = id === 'smg' ? 30 : 6;
+      expect(mag / full).toBeGreaterThanOrEqual(0.5);
+      expect(mag / full).toBeLessThanOrEqual(0.75);
+    }
   });
 
   test('fights from cover, a few running while others shoot, and goes around the side', () => {

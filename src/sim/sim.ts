@@ -69,6 +69,7 @@ export class Sim implements SimContext {
   constructor(readonly world: CollisionWorld, readonly entities: readonly MapEntity[], seed = 1, readonly wild?: Undergrowth, route?: Route, readonly sea?: SeaDef,
     ready?: { man: NavData; giant: NavData }) {
     this.rng = new Rng(seed);
+    this.weapons.vest = this.health;
     this.nav = new NavGrid(world, undefined, undefined, ready?.man);
     this.enemies = new Enemies(this, ready?.giant);
     this.inventory = new Inventory(this);
@@ -102,8 +103,13 @@ export class Sim implements SimContext {
     this.kills = this.loudness = 0;
     this.noises.length = this.pending.length = 0;
     for (const e of this.entities) {
-      if (e.type === 'enemy_spawn') this.enemies.spawn(e.enemy, xyz(e.at), rad(e.yaw), { hunting: false, roams: !e.still });
+      if (e.type === 'enemy_spawn') this.enemies.spawn(e.enemy, xyz(e.at), rad(e.yaw), {
+        hunting: false, roams: !e.still, dormant: e.dormant && this.raid.state === 'on',
+        emergeAt: e.emergeAt && xyz(e.emergeAt),
+        routes: e.dormant && this.raid.state === 'on' ? this.raid.streetsNear(xyz(e.at)) : undefined,
+      });
     }
+    this.raid.station?.reset(this);
   }
 
   respawn() {
@@ -118,6 +124,16 @@ export class Sim implements SimContext {
   get startYaw() { return rad(this.start.yaw); }
 
   step(input: InputFrame, dt = 1 / SIM_HZ) {
+    if (this.raid.state === 'expired' || this.raid.state === 'out') return;
+    if (this.raid.aboard) {
+      // The passenger got away. Keep the shore alive during the trip out.
+      this.time += dt;
+      this.tick++;
+      this.noises.length = this.pending.length = 0;
+      this.enemies.update(dt);
+      this.raid.ride(dt);
+      return;
+    }
     // Taps during a freeze are kept for the first step after it.
     if (this.freeze > 0) {
       this.freeze -= dt;
@@ -150,13 +166,14 @@ export class Sim implements SimContext {
     this.player.update(dt, this);
     this.cars?.settle();
     this.weapons.update(dt, this);
-    this.health.update(dt, f.plate, this);
+    this.health.update(dt);
     // After the weapons, which judge shots at moving bodies by the step before.
     for (const a of this.actors) a.prevPos.copy(a.pos);
     for (const t of this.targets) t.update(dt, this);
     this.enemies.update(dt);
     this.waves.update(dt);
     this.pickups.update(dt);
+    this.raid.advancePickup(dt);
     this.inventory.update(dt);
     this.raid.update(dt);
     // The practice turret keeps out of real fights.
@@ -174,7 +191,7 @@ export class Sim implements SimContext {
     this.events.push(e);
   }
 
-  get playerAlive() { return this.health.alive; }
+  get playerAlive() { return this.health.alive && !this.raid.aboard; }
 
   sees(from: Vec3, to: Vec3) { return this.world.clear(from, to) && (!this.wild || this.wild.clear(from, to)); }
 
@@ -185,8 +202,13 @@ export class Sim implements SimContext {
 
   nextAttackId() { return ++this.attacks; }
 
+  /** A signal points to the stop, without contributing to the player's gunfire alarm. */
+  lure(pos: Vec3, radius: number) {
+    this.pending.push({ pos: copy3(pos), radius, fromPlayer: false, lure: true });
+  }
+
   hurtPlayer(hit: PlayerHit): 'hit' | 'guarded' | 'none' {
-    if (!this.health.alive) return 'none';
+    if (!this.playerAlive) return 'none';
     const { player, weapons } = this;
     const dx = player.pos.x - hit.from.x, dz = player.pos.z - hit.from.z;
     const dist = Math.hypot(dx, dz) || 1;

@@ -1,7 +1,7 @@
 /**
  * Test page for the weapons and viewmodels: the real Weapons class in a corridor with two dummies.
  *
- * Click for mouse look. 1-5 or wheel: weapon, LMB fire, RMB aim, R reload, V melee, E kick, I inspect, Shift sprint,
+ * Click for mouse look. 1-5 or wheel: weapon, LMB fire, RMB aim, R reload, E or V kick (V swings the machete), I inspect, G plates, Shift sprint,
  * T tac sprint, C crouch, Z slide, M mantle, Space jump, X crosshair overlay.
  *
  * Query: weapon=smg, hold=ads,sprint (buttons or states to hold), press=reload&at=0.6 (press once, then stop after that many
@@ -107,6 +107,8 @@ weapons.onFold = (yaw, pitch) => {
   input.frame.yaw += yaw;
   input.frame.pitch += pitch;
 };
+// Always room for three more, so that plating can be tried over and over.
+weapons.vest = { room: 3, spare: 3, seat() {} };
 const actors = [new Dummy(1, -0.6, -6), new Dummy(2, 0.7, -12)];
 const events: GameEvent[] = [];
 const log: string[] = [];

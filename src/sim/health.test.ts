@@ -4,8 +4,8 @@ import { Health } from './health';
 import type { SimContext } from './types';
 
 const ctx = { emit() {} } as unknown as SimContext;
-const wait = (h: Health, seconds: number, insert = false) => {
-  for (let i = 0; i < seconds * 120; i++) h.update(1 / 120, insert, ctx);
+const wait = (h: Health, seconds: number) => {
+  for (let i = 0; i < seconds * 120; i++) h.update(1 / 120);
 };
 
 test('plates soak damage before health, and the rest carries over', () => {
@@ -28,14 +28,16 @@ test('health regenerates only up to the cap, after the delay', () => {
   expect(h.health).toBe(75);
 });
 
-test('a plate is used only when its insertion finishes', () => {
+test('there is room only for worn plates with a spare each, and none for the dead', () => {
   const h = new Health();
+  expect(h.room).toBe(0);
   h.hurt(60, null, 'enemy', ctx);
-  wait(h, HEALTH.insertTime * 0.8, true);
-  wait(h, 0.1);
-  expect([h.spare, h.armor]).toEqual([HEALTH.startSpare, 90]);
-  wait(h, HEALTH.insertTime * 1.05, true);
-  expect([h.spare, h.armor]).toEqual([HEALTH.startSpare - 1, 100]);
-  wait(h, HEALTH.insertTime * 1.05, true);
-  expect([h.spare, h.armor]).toEqual([HEALTH.startSpare - 2, 150]);
+  expect(h.room).toBe(2);
+  h.seat();
+  expect([h.spare, h.armor, h.room]).toEqual([HEALTH.startSpare - 1, 100, 1]);
+  h.spare = 0;
+  expect(h.room).toBe(0);
+  h.spare = 1;
+  h.hurt(1000, null, 'enemy', ctx);
+  expect(h.room).toBe(0);
 });

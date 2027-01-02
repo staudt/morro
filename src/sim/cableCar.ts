@@ -89,7 +89,8 @@ export class CableCars {
     const c = cabins[rider];
     // The ride is part of what they moved this step, for whoever draws it.
     if (c) p.prevPos.set(p.prevPos.x + c.prev.x - c.pos.x, p.prevPos.y + c.prev.y - c.pos.y, p.prevPos.z + c.prev.z - c.pos.z);
-    let next = p.on;
+    // Docked rides are movers too, after the cabins.
+    let next = p.on < cabins.length ? p.on : -1;
     if (!p.grounded && p.state !== 'mantle') {
       next = c && this.around(c, p.pos, 0) ? rider : cabins.findIndex((k) => this.around(k, p.pos, 0));
     }

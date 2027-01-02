@@ -6,7 +6,7 @@ import { BrowserInput } from './core/input';
 import { FixedLoop } from './core/loop';
 import { onSettings, settings } from './core/settings';
 import { smooth, type Vec3 } from './core/math';
-import { bringHome, loadStash, saveStash, stashWorth } from './core/stash';
+import { BONUS, deploy, loadStash, saveStash, stashWorth, trade, type GearId, type Loadout } from './core/stash';
 import type { Prepared } from './bake/bake';
 import { prepared } from './bake/load';
 import { GRAPHICS, type Graphics } from './data/graphics';
@@ -14,7 +14,10 @@ import { HEALTH } from './data/health';
 import { INVENTORY, isGun, priceOf } from './data/items';
 import { LOOT } from './data/loot';
 import { daylight, MAPS, type MapName } from './data/maps';
+import { EXIT_FX } from './data/fx';
 import { RAID } from './data/raid';
+import type { SoundName } from './data/sounds';
+import { roundsFor } from './data/pickups';
 import { WEAPONS } from './data/weapons';
 import { ARENA_KEYS } from './data/arena';
 import { WAVE_KEY } from './data/waves';
@@ -35,11 +38,13 @@ import { SeaView } from './render/sea';
 import { buildStains } from './render/stains';
 import { Viewmodels } from './render/viewmodel';
 import { Sim, SIM_HZ } from './sim/sim';
+import { carriedGear, equip } from './sim/kit';
 import { Bag } from './ui/bag';
 import { Hud, nameOf, TEXT } from './ui/hud';
 import type { BagState, HudState } from './ui/hudState';
 import { useIcons } from './ui/icons';
 import { Menus, type Report } from './ui/menus';
+import { Tactical } from './ui/tactical';
 import { compileMap, type CompiledMap } from './world/compile';
 import { CollisionWorld } from './world/trace';
 
@@ -69,9 +74,11 @@ export class Game {
   private world!: CollisionWorld;
   private models!: Models;
   private readonly stash = loadStash();
+  private settle: ReturnType<typeof deploy> = null;
   private fx!: Effects;
   private readonly hud: Hud;
   private readonly menus: Menus;
+  readonly tactical: Tactical;
   private readonly bag: Bag;
   private readonly bagState: BagState;
   private shapes!: ItemShapes;
@@ -82,8 +89,7 @@ export class Game {
   private fetching = false;
   private sky!: ReturnType<typeof buildSky>;
   /** What changes between day and night: sky and lamps. */
-  private lit?: Group;
-  private day: boolean;
+  private setNight!: (mix: number) => void;
   private compiled!: CompiledMap;
   private seaView?: SeaView;
   private forest?: ForestView;
@@ -108,14 +114,20 @@ export class Game {
    */
   constructor(canvas: HTMLCanvasElement, ui: HTMLElement, private readonly first: MapName, private readonly seed: number,
     private readonly startAt: number | null = null, private readonly time: 'day' | 'night' | null = null) {
-    this.day = time === 'day';
     this.input = new BrowserInput(canvas);
     this.stage = new Stage(canvas);
     this.hud = new Hud(ui);
+    this.tactical = new Tactical(ui, () => this.showMap(false));
     this.bag = new Bag(ui, (o) => this.sim.inventory.order(o));
     this.bagState = { pack: [], arms: [], held: 0, box: null, cash: 0, plates: 0, platesMax: HEALTH.spareMax, ammo: (gun) => this.sim.weapons.reserveOf(gun) };
     this.menus = new Menus(ui, {
       play: (map) => void this.play(map),
+      deploy: (kit) => this.deploy(kit),
+      trade: (item, pack) => {
+        if (!trade(this.stash, item, pack)) return;
+        this.save();
+        this.menus.deploy(this.stash, this.map === 'rio', item === 'sell' ? 'Goods sold' : nameOf(item) + ' added to stash');
+      },
       resume: () => this.start(),
       restart: () => { this.reset(); this.begin(); },
       quit: () => { this.reset(); this.title(); },
@@ -131,13 +143,26 @@ export class Game {
       this.audio.setVolume(s.volume);
     });
     addEventListener('keydown', (e) => {
+      if (this.playing && this.sim.raid.state === 'on' && !this.sim.raid.aboard && this.sim.health.alive && !this.sim.inventory.open) {
+        if (e.code === 'KeyM' || e.code === 'CapsLock' || (this.input.mapping && e.code === 'Escape')) {
+          e.preventDefault();
+          if (!e.repeat) this.showMap(!this.input.mapping);
+          return;
+        }
+        if (!this.input.mapping && e.code === 'KeyZ' && !e.repeat) this.tactical.aim(this.rig.camera);
+      }
       if (this.bag.shown && e.code === 'Escape') this.sim.inventory.close();
       if (this.input.locked && !e.repeat) this.callEnemies(e.code);
     });
     // With the mouse captured this pauses by itself, over the backpack it doesn't.
-    addEventListener('blur', () => { if (this.bag.shown && !this.driven) this.pause(); });
+    addEventListener('mousedown', (e) => {
+      if (e.button !== 1 || !this.playing || this.input.mapping || this.sim.inventory.open || !this.sim.health.alive || this.sim.raid.state !== 'on') return;
+      e.preventDefault();
+      this.tactical.aim(this.rig.camera);
+    });
+    addEventListener('blur', () => { if ((this.bag.shown || this.input.mapping) && !this.driven) this.pause(); });
     addEventListener('resize', () => this.resize());
-    document.addEventListener('pointerlockchange', () => { if (!this.input.locked && !this.driven && !this.sim.inventory.open) this.pause(); });
+    document.addEventListener('pointerlockchange', () => { if (!this.input.locked && !this.driven && !this.sim.inventory.open && !this.input.mapping) this.pause(); });
     document.addEventListener('visibilitychange', () => this.audio.setHidden(document.hidden));
   }
 
@@ -179,11 +204,13 @@ export class Game {
       this.sim.startAt = this.startAt;
       this.sim.restart();
     }
+    this.tactical.load(this.sim, map, name);
     // Recoil the player pulled down becomes part of their aim.
     this.sim.weapons.onFold = (yaw, pitch) => {
       this.input.frame.yaw += yaw;
       this.input.frame.pitch += pitch;
     };
+    this.raid?.dispose();
     scene.remove(this.level);
     this.level.traverse((o) => {
       // Models are shared between maps, the rest is not.
@@ -206,31 +233,41 @@ export class Game {
     this.applySurface();
     this.actors = new ActorViews(level, this.models, this.sim, this.loadTexture('lab_panel'));
     this.pickups = new PickupViews(level, this.shapes);
-    this.raid = new RaidViews(level, this.sim.raid, world);
+    this.raid = new RaidViews(level, this.sim.raid, world, this.boom);
     if (this.fx) this.fx.setWorld(world);
     else this.fx = new Effects(scene, world);
     this.fx.setSea(map.sea);
-    this.lit = undefined;
     this.light();
     this.hudState.exits = this.sim.raid.exits.map((e) => ({ name: e.name, x: 0, y: 0, far: 0, shown: false }));
     this.faceStart();
   }
 
-  /** Sky, sun, lamps and mist for the time of day. Nothing solid changes, so this takes no time. */
+  /** Prepare both ends of dusk before play. The light pool and sky shader stay intact during the raid. */
   private light() {
-    const def = this.day ? daylight(MAPS[this.map]) : MAPS[this.map], { level } = this;
-    if (this.lit) {
-      level.remove(this.lit);
-      this.lit.traverse((o) => { if ((o as Mesh).isMesh) (o as Mesh).geometry.dispose(); });
-    }
-    level.add(this.lit = new Group());
-    const lamps = this.compiled.entities.filter((e): e is LampDef => e.type === 'light' && !(this.day && e.dusk));
-    this.stage.setMap(def, this.world, [...lamps, ...(this.cars?.lamps ?? [])], this.lit);
-    this.sky = buildSky(def.sky, this.loadTexture);
-    this.lit.add(this.sky);
-    this.airs = new Airs(def);
-    this.forest?.setAir(def);
-    this.fx.ambient.set(def.ambient.sky).lerp(new Color(1, 1, 1), 0.35).multiplyScalar(def.ambient.intensity);
+    const night = MAPS[this.map], day = daylight(night);
+    const fixed = this.time === 'day' ? 0 : this.time === 'night' || this.sim.raid.state === 'off' ? 1 : null;
+    const def = fixed === 1 ? night : day;
+    const lamps = this.compiled.entities.filter((e): e is LampDef => e.type === 'light');
+    this.stage.setMap(def, this.world, [...lamps, ...(this.cars?.lamps ?? [])], this.level);
+    this.sky = buildSky(def.sky, this.loadTexture, fixed === null ? night.sky : undefined);
+    this.level.add(this.sky);
+    this.airs = new Airs(day, night);
+    this.forest?.setAir(day, night);
+    const white = new Color(1, 1, 1);
+    const blend = this.stage.dayCycle(day, night, this.sky.material.uniforms.sunDir.value);
+    let last = -1;
+    this.setNight = (mix) => {
+      const k = fixed ?? mix;
+      const elapsed = fixed === null ? Math.min(this.sim.raid.time, RAID.clock.night) : fixed * RAID.clock.night;
+      if (elapsed === last) return;
+      last = elapsed;
+      blend(k, elapsed);
+      this.airs.setNight(k);
+      this.forest?.setNight(k);
+      this.sky.material.uniforms.nightMix.value = k;
+      this.fx.ambient.copy(this.stage.hemi.color).lerp(white, 0.35).multiplyScalar(this.stage.hemi.intensity);
+    };
+    this.setNight(0);
   }
 
   private applySurface() {
@@ -241,6 +278,8 @@ export class Game {
   }
 
   private reset() {
+    this.tactical.reset();
+    this.settle = null;
     this.sim.restart();
     this.sim.drain(() => {});
     this.fx.clear();
@@ -248,16 +287,18 @@ export class Game {
   }
 
   private begin() {
-    // The practice arena is a place at night, whatever the last raid was.
-    const raid = this.sim.raid.state === 'on', day = this.time ? this.time === 'day' : raid && Math.random() < 0.5;
-    if (day !== this.day) {
-      this.day = day;
-      this.light();
-    }
-    if (raid) {
-      this.stash.raids++;
-      this.save();
-    }
+    if (this.sim.raid.state === 'on') return this.menus.deploy(this.stash, this.map === 'rio');
+    this.start();
+  }
+
+  private deploy(kit: Loadout) {
+    if (this.settle || this.playing || this.sim.raid.state !== 'on') return;
+    const rio = this.map === 'rio';
+    const selected = { ...kit, contract: rio && kit.contract };
+    this.settle = deploy(this.stash, selected);
+    if (!this.settle) return this.menus.deploy(this.stash, rio, 'Check the equipment available in your stash');
+    equip(this.sim, selected);
+    this.save();
     this.start();
   }
 
@@ -283,8 +324,13 @@ export class Game {
       return [LOOT[id].name + (n > 1 ? ` x${n}` : ''), TEXT.money(LOOT[id].value * n)];
     });
     if (inventory.cash) items.unshift([LOOT.cash.name, TEXT.money(inventory.cash * LOOT.cash.value)]);
+    const gear = carriedGear(this.sim);
+    for (const id of Object.keys(gear) as GearId[]) {
+      items.push([nameOf(id) + ' ×' + gear[id], raid.state === 'out' ? 'Stored' : 'Lost']);
+    }
+    if (raid.contract) items.push(['Bank radio log', !raid.logRecovered ? 'Not recovered' : raid.state === 'out' ? '+' + TEXT.money(BONUS) : 'Lost']);
     const { worth } = inventory;
-    const note = `${TEXT.raidStats(raid.time, kills)} ${raid.state === 'out' ? TEXT.brought(worth) : worth ? TEXT.lost(worth) : TEXT.lostNothing}`;
+    const note = `${TEXT.raidStats(raid.time, kills)} ${raid.state === 'out' ? TEXT.brought(worth + (raid.logRecovered ? BONUS : 0)) : worth ? TEXT.lost(worth) : items.length ? 'Raid lost.' : TEXT.lostNothing}`;
     return { note, items };
   }
 
@@ -317,10 +363,12 @@ export class Game {
   private pause() {
     if (!this.playing) return;
     this.playing = false;
+    if (this.input.mapping) this.showMap(false);
     this.sim.inventory.close();
     this.input.clear();
     const { health, raid } = this.sim;
     if (raid.state === 'out') this.menus.show('out', this.report());
+    else if (raid.state === 'expired') this.menus.show('expired', this.report());
     else if (health.alive) this.menus.show('pause', { note: raid.state === 'on' ? TEXT.abandon : '' });
     else this.menus.show('dead', this.report());
   }
@@ -335,6 +383,17 @@ export class Game {
   step() {
     this.input.running = this.sim.player.sprinting;
     this.sim.step(this.driven ? this.input.frame : this.input.poll(1 / SIM_HZ));
+  }
+
+  private showMap(open: boolean) {
+    this.input.clear();
+    this.input.mapping = open;
+    this.tactical.show(open);
+    if (this.driven) return;
+    if (open) document.exitPointerLock();
+    else if (this.playing) void this.input.lock().then((ok) => {
+      if (!ok && !this.input.mapping && this.playing) this.pause();
+    });
   }
 
   /** The backpack needs a mouse cursor, the game has to capture it. */
@@ -368,9 +427,12 @@ export class Game {
         this.pause();
       }, 1200);
     }
-    if (e.type === 'raid' && e.state === 'out') {
-      bringHome(this.stash, this.sim.inventory.haul());
-      this.save();
+    if (e.type === 'raid' && (e.state === 'out' || e.state === 'expired')) {
+      if (e.state === 'out' && this.settle && !this.driven) {
+        this.settle(this.sim.inventory.haul(), carriedGear(this.sim), this.sim.raid.logRecovered);
+        this.save();
+      }
+      this.settle = null;
       if (!this.driven) document.exitPointerLock();
       this.pause();
     }
@@ -379,6 +441,12 @@ export class Game {
     this.bag.handle(e);
     this.hud.handle(e, p.pos, p.yaw);
     this.fx.handle(e, this.view);
+  };
+
+  /** Fireworks are heard from where they are, but as if they were much closer. */
+  private readonly boom = (name: SoundName, { x, y, z }: Vec3) => {
+    const { position: ear } = this.rig.camera, k = EXIT_FX.fireworks.near;
+    this.audio.play(name, { pos: { x: ear.x + (x - ear.x) * k, y: ear.y + (y - ear.y) * k, z: ear.z + (z - ear.z) * k } });
   };
 
   /** Is there a wall between the camera and a sound? Those made on the ground are listened for a little above it. */
@@ -400,6 +468,7 @@ export class Game {
     const zoom = def.adsZoom;
     this.input.aimScale = 1 + (settings.adsSensitivity * zoom - 1) * w.aim;
     this.rig.update(dt, alpha, p, yaw, pitch, w.aim, zoom, sim.health.alive);
+    this.raid.transport(cam, sim.time);
     this.viewmodels.update(dt, {
       weapons: w, player: p, lookDelta: { yaw: yaw - this.lastYaw, pitch: pitch - this.lastPitch }, motion: settings.motion,
     });
@@ -420,6 +489,7 @@ export class Game {
     this.audio.setDanger(sim.health.alive ? Math.max(0, 1 - sim.health.health / HEALTH.regenCap) : 0);
     this.audio.setListener(cam.position, view.forward, view.up);
     this.sky.position.copy(cam.position);
+    this.setNight(smooth((sim.raid.time - RAID.clock.dusk) / (RAID.clock.night - RAID.clock.dusk)));
     this.forest?.update(dt, cam.position, this.stage.sight);
     this.seaView?.update(dt);
     const wild = this.forest?.wild ?? 0, sky = this.sky.material.uniforms;
@@ -433,8 +503,9 @@ export class Game {
       this.audio.setAmbience({ city: 1 - Math.max(wild * 0.85, surf * 0.6), forest: wild, sea: surf });
     }
     this.updateHud(dt, def);
+    this.tactical.update(this.playing && sim.health.alive && !sim.inventory.open && !sim.raid.aboard, cam, yaw);
     const t = performance.now();
-    this.stage.render(cam, sim.health.alive ? this.viewmodels : undefined);
+    this.stage.render(cam, sim.playerAlive ? this.viewmodels : undefined);
     this.frameMs += (performance.now() - t - this.frameMs) * 0.05;
     // Counted, not averaged from single frames: that reads too high when frames are uneven.
     this.frames++;
@@ -455,7 +526,7 @@ export class Game {
     s.plates = h.plates;
     s.platePoints = HEALTH.platePoints;
     s.spare = h.spare;
-    s.inserting = h.inserting;
+    s.inserting = w.plating;
     s.weapon = w.current;
     s.weaponName = def.name;
     s.mag = w.mag;
@@ -498,35 +569,67 @@ export class Game {
       this.bag.update(b);
     } else if (inv.target && (inv.fits || !raid.near)) {
       const { id, n } = inv.target.item, name = nameOf(id) + (n > 1 ? ` x${n}` : ''), price = priceOf(id) * n, swap = isGun(id) ? inv.replaces() : null;
-      s.prompt = inv.fits ? TEXT.take(name, swap ? nameOf(swap.id) : '', price) : TEXT.noRoom(name, price);
+      if (isGun(id) && inv.owns(id)) {
+        const rounds = nameOf(roundsFor(id));
+        s.prompt = inv.fits ? TEXT.take(`${inv.spareIn(inv.target.item)} ${rounds}`, '', 0) : TEXT.enough(rounds);
+      } else s.prompt = inv.fits ? TEXT.take(name, swap ? nameOf(swap.id) : '', price) : TEXT.noRoom(name, price);
     }
   }
 
   private raidHud(s: HudState) {
     const { raid, player, inventory } = this.sim;
     s.raid = raid.state === 'on';
+    s.raidTime = raid.time;
+    s.raidPhase = raid.phase;
+    s.objective = !raid.contract ? '' : raid.logRecovered ? 'RADIO LOG · EXTRACT' :
+      raid.phase === 'day' ? 'BANK VAULT · AFTER SUNSET' : 'SEARCH THE BANK VAULT';
     if (!s.raid) return;
     s.bag = inventory.used;
     s.bagSize = INVENTORY.pack;
     s.worth = inventory.worth;
     s.alarm = raid.alarm;
-    if (s.prompt || s.looting) {
+    if (raid.aboard) {
+      s.prompt = TEXT.extracting;
+      s.doing = 0;
+    } else if (raid.on) {
+      const { countdown } = RAID.transport;
+      s.prompt = TEXT.stay(Math.ceil(countdown - raid.held));
+      s.doing = raid.held / countdown;
+    } else if (s.prompt || s.looting) {
       // That comes first.
     } else if (raid.near) {
-      s.prompt = raid.near.opened ? TEXT.open[raid.near.kind] : TEXT.search[raid.near.kind];
+      s.prompt = raid.near.opened ? (raid.hasLog(raid.near) ? 'F: RECOVER RADIO LOG' : TEXT.open[raid.near.kind]) : TEXT.search[raid.near.kind];
       s.doing = raid.searching;
-    } else if (raid.called) {
-      const inside = raid.at === raid.called;
-      s.prompt = inside ? TEXT.holdOut(Math.ceil(raid.left)) : TEXT.goBack;
-      s.doing = 1 - raid.left / RAID.exit.time;
-    } else if (raid.at) s.prompt = TEXT.call;
+    } else if (raid.finalRescue || raid.called) {
+      const here = raid.at && raid.isCalled(raid.at) ? raid.at : null;
+      const stop = raid.finalRescue ? here ?? raid.called : raid.called;
+      if (!stop) s.prompt = raid.time >= RAID.clock.departure - RAID.exit.board ? TEXT.finalBoard : TEXT.final;
+      else if (raid.isBoarding(stop)) {
+        const left = raid.finalRescue ? RAID.clock.departure - raid.time : raid.left;
+        s.prompt = TEXT.board(stop.boat ? 'THE BOAT' : stop.train ? 'THE TRAIN' : stop.name, Math.ceil(left));
+        // Arrival fills the bar. Once the ride is here the bar shows time left to act.
+        const wait = (stop.train || stop.boat) && !raid.finalRescue ? RAID.transport.wait : RAID.exit.board;
+        s.doing = Math.min(1, left / wait);
+      } else {
+        const left = raid.arrivalIn(stop), { signal, travel } = RAID.exit, answered = left <= travel;
+        s.prompt = answered ? TEXT.arrival(stop.name, Math.ceil(left)) : TEXT.signalling(Math.ceil(left - travel));
+        s.doing = 1 - (answered ? left / travel : (left - travel) / signal);
+      }
+    } else if (raid.at) {
+      const wait = Math.ceil(raid.at.readyAt - raid.time);
+      s.prompt = wait > 0 ? TEXT.cooldown(wait) : raid.at.train ? TEXT.callTrain : raid.at.boat ? TEXT.callBoat : TEXT.call;
+    }
     const cam = this.rig.camera, p = this.point;
     raid.exits.forEach((e, i) => {
       const m = s.exits[i];
-      p.set(e.pos.x, e.pos.y + 1.8, e.pos.z);
+      m.name = e.name;
+      const target = raid.isBoarding(e) ? e.boat ?? e.train ?? e.pos : e.pos;
+      p.set(target.x, target.y + 1.8, target.z);
       m.far = Math.round(p.distanceTo(player.pos));
       p.project(cam);
-      m.shown = raid.at !== e && p.z < 1 && Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.9;
+      const above = e.signal === 'platform' && player.pos.y >= e.pos.y + e.size[1];
+      m.shown = !raid.aboard && !above && (raid.at !== e || (raid.isBoarding(e) && !!e.dock)) && raid.on !== e &&
+        p.z < 1 && Math.abs(p.x) < 0.95 && Math.abs(p.y) < 0.9;
       m.x = Math.round((p.x * 0.5 + 0.5) * innerWidth);
       m.y = Math.round((0.5 - p.y * 0.5) * innerHeight);
     });

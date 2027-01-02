@@ -5,11 +5,12 @@ import type { GameEvent, HitZone, WeaponId } from '../core/events';
 import { BUTTONS, emptyInput, type InputFrame } from '../core/input';
 import { v3, type Vec3 } from '../core/math';
 import { Rng } from '../core/rng';
+import { PLATING } from '../data/health';
 import { AIMED_CLIPS, CLIPS, KICK, MACHETE, WEAPON_IDS, WEAPONS } from '../data/weapons';
 import type { CollisionWorld, TraceHit } from '../world/trace';
 import type { Player } from './player';
 import type { Actor, Damage, Hitbox, SimContext } from './types';
-import { falloff, rayCapsule, Weapons } from './weapons';
+import { falloff, rayCapsule, Weapons, type Vest } from './weapons';
 
 const DT = 1 / 120;
 const EYE = 1.62;
@@ -45,7 +46,7 @@ class Dummy implements Actor {
 function rig(weapon: WeaponId = 'smg') {
   const player = {
     pos: new Vector3(), eye: EYE, yaw: 0, pitch: 0, recoilYaw: 0, recoilPitch: 0, state: 'ground', grounded: true, crouching: false,
-    sprinting: false, speed: 0, speedMul: 1, blockSprint: false, pushed: v3(),
+    sprinting: false, speed: 0, speedMul: 1, blockSprint: false, tacCharge: 1, straining: false, pushed: v3(),
     push(x: number, y: number, z: number) { this.pushed = v3(x, y, z); },
   };
   const input = emptyInput();
@@ -296,24 +297,14 @@ describe('reloading', () => {
     expect([g.weapons.mag, g.weapons.reserve, g.weapons.reloading]).toEqual([3, 0, 0]);
   });
 
-  test('a quick melee cancels the reload and gives the gun back in time', () => {
+  test('with a gun in hand the melee key kicks', () => {
     const g = rig('smg');
-    g.input.fire = true;
-    g.run(0.3);
-    g.input.fire = false;
-    g.run(0.2);
-    const mag = g.weapons.mag;
-    g.tap('reload');
-    g.run(0.5);
+    const d = new Dummy(1, 0, -1.5);
+    g.actors.push(d);
     g.tap('melee');
-    expect(g.weapons.anim.weapon).toBe('machete');
-    expect(g.weapons.current).toBe('smg');
-    g.run(0.56);
-    expect(g.weapons.anim).toMatchObject({ weapon: 'smg', clip: 'Idle' });
-    expect(g.weapons.mag).toBe(mag);
-    g.input.fire = true;
-    g.step();
-    expect(g.weapons.mag).toBe(mag - 1);
+    g.run(KICK.contact + DT);
+    expect(d.taken.map((t) => t.source)).toEqual(['kick']);
+    expect(g.weapons.anim.weapon).toBe('smg');
   });
 
   test('giveAmmo stops at the limit', () => {
@@ -461,6 +452,7 @@ describe('machete and kick', () => {
     expect(d.total).toBe(WEAPONS.machete.damage + MACHETE.chargeDamage);
     g.run(1);
     d.taken.length = 0;
+    g.player.tacCharge = 9;
     for (let i = 0; i < 3; i++) {
       g.tap('fire');
       g.run(i ? MACHETE.chainAt - MACHETE.chainStart - 2 * DT : 0.2);
@@ -468,6 +460,37 @@ describe('machete and kick', () => {
     g.run(0.6);
     expect(d.taken).toHaveLength(3);
     expect(d.taken[2].force).toBeGreaterThan(d.taken[0].force);
+  });
+
+  test('swings and chops spend stamina, and the less is left the slower the next swing', () => {
+    const g = rig('machete');
+    const d = new Dummy(1, 0, -1.5);
+    g.actors.push(d);
+    /** Seconds from the click to the hit. Nothing refills stamina here: that is the player's. */
+    const swing = (stamina: number) => {
+      g.player.tacCharge = stamina;
+      const hits = d.taken.length, start = g.time;
+      g.tap('fire');
+      while (d.taken.length === hits) g.step();
+      const took = g.time - start;
+      g.run(2);
+      return took;
+    };
+    const fresh = swing(1);
+    expect(g.player.tacCharge).toBeCloseTo(0.6);
+    expect(swing(0.4)).toBeCloseTo(fresh);
+    const tired = swing(0.39), spent = swing(0.19);
+    expect(tired).toBeGreaterThan(fresh * 1.3);
+    expect(spent).toBeGreaterThan(tired * 1.3);
+    expect(g.player.tacCharge).toBe(0);
+
+    g.player.tacCharge = 1;
+    g.input.fire = true;
+    g.run(1.1);
+    expect(g.player.tacCharge).toBe(1);
+    g.input.fire = false;
+    g.run(0.2);
+    expect(g.player.tacCharge).toBeCloseTo(0.4);
   });
 
   test('a kick reaches one target, harder from a sprint', () => {
@@ -482,6 +505,27 @@ describe('machete and kick', () => {
     g.tap('kick');
     g.run(KICK.contact + DT);
     expect(d.total).toBe(KICK.damage + KICK.runDamage);
+  });
+
+  test('a kick spends stamina, and a tired one lands later and keeps the gun down longer', () => {
+    const kick = (stamina: number) => {
+      const g = rig('smg'), d = new Dummy(1, 0, -1.5);
+      g.actors.push(d);
+      g.player.tacCharge = stamina;
+      const start = g.time;
+      g.tap('kick');
+      expect(g.player.straining).toBe(true);
+      while (!d.taken.length) g.step();
+      const landed = g.time - start;
+      g.input.fire = true;
+      while (!g.count('shot')) g.step();
+      return { landed, up: g.time - start, left: g.player.tacCharge };
+    };
+    const fresh = kick(1), spent = kick(0.1), { pace } = MACHETE.tired[0];
+    expect(fresh.left).toBeCloseTo(1 - KICK.stamina);
+    expect(spent.left).toBe(0);
+    expect(Math.abs(spent.landed - fresh.landed / pace)).toBeLessThan(0.03);
+    expect(Math.abs(spent.up - fresh.up / pace)).toBeLessThan(0.03);
   });
 
   test('a kick stops the reload, and the gun fires once it is back up', () => {
@@ -550,6 +594,85 @@ describe('machete and kick', () => {
   });
 });
 
+describe('plates', () => {
+  /** A gun in hand, ready, and a vest with this much room. */
+  const plated = (room: number, weapon: WeaponId = 'smg') => {
+    const g = rig(weapon);
+    const vest = { room, spare: room, seated: 0, seat() { this.room--; this.spare--; this.seated++; } };
+    g.weapons.vest = vest satisfies Vest;
+    g.run(1);
+    return { ...g, g, vest };
+  };
+  const out = CLIPS.smg.SwitchOut.seconds;
+
+  test('a tap puts in one plate, and the gun comes back by itself', () => {
+    const { g, vest } = plated(3);
+    g.tap('plate');
+    g.run(out + PLATING.insert_s - 0.05);
+    expect([vest.seated, g.weapons.anim.weapon]).toEqual([0, 'plate']);
+    g.run(0.1);
+    expect(vest.seated).toBe(1);
+    g.run(2);
+    expect([vest.seated, g.weapons.anim.weapon]).toEqual([1, 'smg']);
+    g.tap('fire');
+    expect(g.count('shot')).toBe(1);
+  });
+
+  test('more taps queue more plates, never more than fit, and the gun stays down in between', () => {
+    const { g, vest } = plated(2);
+    for (let i = 0; i < 4; i++) g.tap('plate');
+    g.run(out + PLATING.seconds + PLATING.insert_s);
+    expect([vest.seated, g.weapons.anim.weapon]).toEqual([2, 'plate']);
+    g.run(3);
+    expect(vest.seated).toBe(2);
+  });
+
+  test('holding goes on until the vest is full, and letting go finishes the plate in hand', () => {
+    const full = plated(3);
+    full.input.plate = true;
+    full.g.run(out + 3 * PLATING.seconds + 1);
+    expect([full.vest.seated, full.g.weapons.anim.weapon]).toEqual([3, 'smg']);
+
+    const some = plated(3);
+    some.input.plate = true;
+    some.g.run(out + PLATING.seconds + 0.1);
+    some.input.plate = false;
+    some.g.run(3);
+    expect(some.vest.seated).toBe(2);
+  });
+
+  test.each(['fire', 'kick', 'slot1', 'slot3'] as const)('%s calls it off and keeps the plate', (button) => {
+    const { g, vest } = plated(3);
+    g.tap('plate');
+    g.tap('plate');
+    g.run(0.5);
+    g.tap(button);
+    g.run(3);
+    expect(vest.seated).toBe(0);
+    expect(g.weapons.anim.weapon).toBe(button === 'slot3' ? 'machete' : 'smg');
+    expect(g.count('shot')).toBe(button === 'fire' ? 1 : 0);
+  });
+
+  test('without a spare plate the key only says so, and the gun stays up', () => {
+    const { g } = plated(0);
+    g.tap('plate');
+    g.run(0.5);
+    expect([g.count('noPlates'), g.weapons.anim.weapon]).toEqual([1, 'smg']);
+  });
+
+  test('a reload gives way, and is made up for afterwards', () => {
+    const { g, vest } = plated(1);
+    g.input.fire = true;
+    while (g.weapons.mag > 0) g.step();
+    g.input.fire = false;
+    g.run(0.5);
+    expect(g.weapons.reloading).toBeGreaterThan(0);
+    g.tap('plate');
+    g.run(5);
+    expect([vest.seated, g.weapons.mag]).toEqual([1, WEAPONS.smg.magSize]);
+  });
+});
+
 test('clip times match the models', () => {
   const read = (name: string) => {
     const glb = readFileSync(`public/models/${name}.glb`);
@@ -559,6 +682,8 @@ test('clip times match the models', () => {
   const leg = read('leg').Kick;
   expect(Math.abs(leg.contact_s - KICK.contact)).toBeLessThan(DT);
   expect(leg.seconds).toBeLessThan(KICK.gunDown);
+  const { seconds, insert_s } = PLATING;
+  expect(read('plate').Insert).toMatchObject({ seconds, insert_s });
   for (const id of WEAPON_IDS) {
     const info = read(id);
     for (const [clip, def] of Object.entries(CLIPS[id])) {

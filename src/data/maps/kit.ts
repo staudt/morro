@@ -3,7 +3,7 @@ import type { Block, MapEntity, TexSet, V3 } from '../../world/mapFormat';
 
 /** Building blocks shared by the maps: x east, y up, z south, metres. */
 
-export type Extra = { texScale?: number; collide?: boolean; blocksShots?: boolean; ground?: boolean; note?: string };
+export type Extra = { texScale?: number; collide?: boolean; blocksShots?: boolean; ground?: boolean; gate?: string; note?: string };
 export type Tex = string | TexSet;
 
 /** Box from its extents rather than centre and size. */

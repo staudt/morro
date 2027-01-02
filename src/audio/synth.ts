@@ -667,14 +667,28 @@ const OWN: Record<Exclude<SoundName, `brute_${string}`>, Spec> = {
     level: 0.34,
     make: (k) => k.mix(0.4, [k.clack(0, 3600, 0.4, 0.003), k.tone(0, 1174.7, 0.07, 0.4, 0.002), k.tone(0.07, 1760, 0.11, 0.45, 0.002)]),
   },
-  // A tired car horn: two notes that don't quite agree.
-  horn: {
-    level: 0.6,
-    make: (k) => {
-      const a = k.tone(0, 349, 1e3, 0.6, 0.01, true), b = k.tone(0, 440, 1e3, 0.5, 0.01, true);
-      const gate = (t: number) => (t < 0.32 ? 1 : t < 0.42 ? 0 : t < 1.05 ? 1 : 0);
-      let g = 0;
-      return k.mix(1.15, [(t) => (a(t) + b(t)) * (g += (gate(t) - g) * 0.004)], 1.6);
+  // Fireworks: the thump of the mortar with a shell hissing upwards, and a round boom that crackles out.
+  firework_launch: {
+    level: 0.4,
+    variants: 2,
+    make: (k, v) => k.mix(1.5, [
+      k.tone(0, drop(150, 55, 0.03), 0.07, 1), k.noise(0, 'lp', 700, 0.7, 0.05, 0.9),
+      k.noise(0.05, 'bp', (t) => 1100 + v * 200 + t * 900, 3, 0.3, 0.35, 0.1),
+    ], 1.2),
+  },
+  firework_burst: {
+    level: 0.75,
+    variants: 3,
+    make: (k, v) => {
+      const sparks: Layer[] = [];
+      for (let i = 0; i < 26; i++) {
+        const at = 0.3 + k.rnd() * 1.1;
+        sparks.push(k.noise(at, 'bp', 2400 + k.rnd() * 3200, 1.5, 0.006, 0.5 * (1.6 - at)));
+      }
+      return k.mix(2.4, [
+        k.noise(0, 'lp', drop(2600 - v * 300, 240, 0.06), 0.7, 0.13, 1.6), k.tone(0, drop(120 + v * 8, 42, 0.05), 0.16, 1.1),
+        k.noise(0.03, 'lp', 420, 0.6, 0.25, 0.6, 0.03), ...sparks,
+      ], 1.4);
     },
   },
   // Hand-cranked siren, far up the hill.

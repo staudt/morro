@@ -12,7 +12,7 @@ input -> Sim.step (120 Hz) -> events + state -> render, audio, ui (every frame, 
 | `src/sim` | Player, weapons, health, targets, enemies, raids |
 | `src/render` | Scene, map meshes, viewmodel, actors, effects |
 | `src/ui`, `src/audio`, `src/debug` | HUD and menus, recorded and synthesized sound, test API and tuning panel |
-| `art` | Blender sources and build scripts. Output goes to `public/models`. The weapons and the kicking leg share `viewmodel_kit.py`, and their `.glb` is copied over by hand |
+| `art` | Blender sources and build scripts. Output goes to `public/models`. The weapons, the kicking leg and the armour plate share `viewmodel_kit.py`, and their `.glb` is copied over by hand |
 
 ## World
 
@@ -29,10 +29,10 @@ of `sereno.ts`. Its `WAYS` are the gaps that `sereno.ts` leaves in its last row 
 first versions of the `centro_*` pictures and leaves existing ones alone.
 
 `rio.ts` is the final map, made of districts the same way. `city.ts` has what its districts share with downtown: rooms with windows, stairs, lamps, containers.
-Cylinders can taper (`taper`, 0 is a point) for rocks, roofs and parasols, and `texTurn` turns the pictures of floors, for road markings along x.
+Cylinders can taper (`taper`, 0 is a point) for rocks, roofs and parasols, or lie along x (`lying`, with `rise` to lift the far end) for aircraft and tanks, and `texTurn` turns the pictures of floors, for road markings along x.
 
 A map can have a `sea`: a height, a shore and a slope. The sim only knows how deep somebody stands in it (`sim/water.ts`). `render/sea.ts` draws it and the damp sand in two
-draw calls. `palms` are planted by hand (`render/palms.ts`) with the forest's shape. Their trunks are solid.
+draw calls. `palms` are planted by hand (`render/palms.ts`) with the forest's shapes, palms unless `kind` names another plant. Trunks are solid. They are drawn in squares of 110 m, and bushes cast no shadow.
 
 Day and night are the same map: `daylight()` changes its sky, sun and mist, and `Game.light()` swaps them without building anything again. Lamps with `dusk` are off by day.
 
@@ -133,6 +133,10 @@ steps, while a field over the whole map takes 0.25 s and waits for its turn. An 
 A map with an `extraction` entity is played as a raid. `src/sim/raid.ts` holds the containers, the alarm and the
 way out. The game moves what the player carries into the stash when the raid reports `out`. The save has a version number, and
 `parseStash` drops whatever it doesn't know.
+
+Boats and trains can be stood on while they wait. `src/sim/dock.ts` adds their shape to the world's movers on arrival and opens the barrier in front of
+them, a block whose `gate` is the exit's name. Navigation always sees the barrier closed. When the ride leaves, the barrier closes again and puts whoever stands in it ashore.
+Enemies after a player on board ask `Dock.way` how to follow, since no path leads there. `src/sim/summons.ts` has the nests send possessed to a called ride.
 
 ## Inventory
 

@@ -91,6 +91,8 @@ export abstract class Enemy implements Actor {
 
   /** Not updated for now: see `Enemies.sleeps`. */
   asleep = false;
+  /** A map-authored sleeper still hears sounds, even while lying motionless. */
+  dormant = false;
 
   // Written by the crowd pass before each update: steering away from neighbours, being pushed out of them, and which
   // way to walk around whoever is in front (1 left, -1 right).
@@ -115,7 +117,7 @@ export abstract class Enemy implements Actor {
   protected readonly phase: number;
   /** Result of veer(). */
   protected readonly way = v3();
-  private readonly roll: number;
+  protected readonly roll: number;
   private dt = 0;
   private goX = 0;
   private goZ = 0;
@@ -149,6 +151,7 @@ export abstract class Enemy implements Actor {
   private knockChance = 0;
   private knockRoll = 0;
   private overLedge = false;
+  private leapAt = 0;
   private readonly noiseAt = v3(NaN);
   private readonly to = v3();
 
@@ -190,6 +193,8 @@ export abstract class Enemy implements Actor {
   protected goOff(_byPlayer: boolean) {}
   /** Keeps to itself when it finds the player: no scream, no shout. */
   protected get quiet() { return false; }
+  /** Keeps to his post, whatever he sees or hears. */
+  get posted() { return false; }
   /** Hard to make out for other enemies. */
   get low() { return false; }
   /** Would it start a fight with this member of another faction, which it can see `dist` metres away? */
@@ -341,16 +346,14 @@ export abstract class Enemy implements Actor {
     const { body, state, guide } = this;
     const moves = state === 'idle' || state === 'search' || state === 'chase';
     if (moves && guide.atClimb) {
-      this.enter('climb');
-      this.overLedge = false;
-      this.play('Run', 1.2);
+      this.scramble();
       return;
     }
     const slow = 1 - (1 - R.slow) * (this.def.slowed ?? 1) * (this.slowLeft / R.slowTime);
     if (!this.driven) {
       // Little control in the air, unless it stepped off on purpose.
       const rate = body.grounded || guide.link === 'drop' ? this.def.accel : 1;
-      const share = guide.linkShare(this.going) * slow * wadePace(wading(this.ctx.sea, this.pos.y));
+      const share = guide.linkShare(this.going) * slow * wadePace(wading(this.ctx.sea, this.pos));
       body.vx = damp(body.vx, this.goX * share, rate, dt);
       body.vz = damp(body.vz, this.goZ * share, rate, dt);
       if (this.going === 0 && Math.abs(body.vx) + Math.abs(body.vz) < 0.05) body.vx = body.vz = 0;
@@ -392,7 +395,7 @@ export abstract class Enemy implements Actor {
     this.stepped = 0;
     const p = this.ctx.player.pos;
     const near = Math.hypot(p.x - this.pos.x, p.y - this.pos.y, p.z - this.pos.z) < this.def.stepCue;
-    if (near && this.horde.mayStep()) this.say(splashes(wading(this.ctx.sea, this.pos.y)) ? 'splash' : this.ctx.wild?.step(this.pos) ?? (this.pace > 4.5 ? 'sprint_step' : 'footstep'), this.def.stepCue, this.def.pitch, 0.7, 0.1);
+    if (near && this.horde.mayStep()) this.say(splashes(wading(this.ctx.sea, this.pos)) ? 'splash' : this.ctx.wild?.step(this.pos) ?? (this.pace > 4.5 ? 'sprint_step' : 'footstep'), this.def.stepCue, this.def.pitch, 0.7, 0.1);
   }
 
   private returnToMap() {
@@ -465,6 +468,7 @@ export abstract class Enemy implements Actor {
       this.askedSince = Math.min(this.askedSince, ctx.time);
       horde.slots.ask(this, delay);
     } else this.askedSince = Infinity;
+    if (!rival && !guide.direct && !this.def.gun && this.board(dt)) return;
     const post = this.post(dt);
     if (post) {
       // The straight line it knows of leads to the target, not there.
@@ -473,8 +477,39 @@ export abstract class Enemy implements Actor {
       if (this.atPost(post)) return this.stay(dt);
       return this.walkSpread(guide.dirX, guide.dirZ, this.postSpeed);
     }
-    guide.steer(dt, p, rival ? this.ways.points.get(rival.pos, ctx.time) : this.ways.field);
+    guide.steer(dt, p, rival && !guide.direct ? this.ways.points.get(rival.pos, ctx.time) : this.ways.field);
     this.approach(dt);
+  }
+
+  /** After a player on a waiting boat or train, which the paths know nothing about. */
+  private board(dt: number): boolean {
+    const { ctx, guide, to } = this;
+    const way = this.body.grounded ? ctx.raid?.way(this.pos, to) : null;
+    if (!way) return false;
+    if (way === 'climb') {
+      if (ctx.time < this.leapAt) return false;
+      this.leapAt = ctx.time + CROWD.leaps;
+      guide.leap(to);
+      this.scramble();
+      return true;
+    }
+    guide.steer(dt, to, way === 'path' ? this.ways.points.get(to, ctx.time) : this.ways.field, way === 'walk');
+    this.walkSpread(guide.dirX, guide.dirZ, this.speed);
+    return true;
+  }
+
+  /** The boat or train it was on has left. */
+  leftBehind(at: Vec3) {
+    this.guide.cancelLink();
+    this.body.place(at);
+    this.prevPos.copy(this.pos);
+    if (this.state === 'climb') this.enter('chase');
+  }
+
+  private scramble() {
+    this.enter('climb');
+    this.overLedge = false;
+    this.play('Run', 1.2);
   }
 
   /** Keeps track of whether the target is in sight and within walking reach. */
@@ -648,6 +683,7 @@ export abstract class Enemy implements Actor {
 
   /** A sound from the previous step. */
   hear(n: Noise) {
+    if (n.lure && this.def.faction !== 'possessed') return;
     if (!this.alive || !this.unaware || this.rival) return;
     if (n.pos.x === this.noiseAt.x && n.pos.z === this.noiseAt.z && n.pos.y === this.noiseAt.y) return;
     if (!this.senses.hears(n, this, this.ways.field)) return;

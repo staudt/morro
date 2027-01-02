@@ -12,7 +12,7 @@ try {
   const seed = params.has('test') ? 1 : (Math.random() * 2 ** 32) >>> 0;
   // For playtests: ?start=2 always begins at the second start. On the old map 3 is the forest and 4 downtown.
   const start = params.has('start') ? Number(params.get('start')) - 1 : null;
-  // Raids are by day or by night at random, unless ?sky=day or ?sky=night says which.
+  // Sky overrides pin lighting only. The raid clock still runs in tests.
   const sky = params.get('sky');
   const game = new Game(canvas, ui, map && map in MAPS ? map as MapName : 'rio', seed, start, sky === 'day' || sky === 'night' ? sky : params.has('test') ? 'night' : null);
   if (import.meta.env.DEV || params.has('test')) (await import('./debug/testApi')).installTestApi(game);

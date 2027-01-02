@@ -33,7 +33,7 @@ full width, x -280 to 220. The town lies behind its middle, z 49 to 120. The pla
 | City and beach | 8 to 170, beach to 345 | 176 to 463 | 35: 10 Militia, 12 Legion, 2 Scavengers, 11 possessed | New |
 | Mall, inside the city | 10 to 102 | 214 to 309 | 30: 8 Legion, 6 Scavengers, 16 possessed | New |
 | Stadium | 32 to 148 | 40 to 145 | 25 possessed | New |
-| Airport | 388 to 486 | 50 to 418 | 25: 16 Militia, 9 possessed | New |
+| Airport | 388 to 486 | 50 to 418 | 25: 16 Militia, 9 possessed | Built on the new map |
 | Container yard | 366 to 446 | 60 to 144 | 20: 9 Militia, 2 Scavengers, 9 possessed | New |
 | Forest | 198 to 342 | 4 to 148 | 20: 3 Militia by the jeep, 5 Scavengers, 12 possessed | Built, has to move |
 | Cordon and roads | | | 20: 12 Militia, 3 possessed, 5 friendly traders | New |
@@ -94,7 +94,7 @@ Each round ends with a deployed build and the owner's playtest.
 2. **Move the forest, extend the town, move the factions.** Gangs leave the bank and police station, the Militia leaves the first lane.
 3. **City, mall and beach.** The owner began here: all 500 m of beach are built. The sand reaches x 122, although the picture ends it near 65, and a harbour and a
    lighthouse close it in the east. The town came next, before the hill: its checkpoint already watches the favela's way out.
-4. **Airport and container yard.** The yard is small enough to come first, as a test of close fights.
+4. **Airport and container yard.** The airport is built, its wall towards the yard has a gate that is welded shut. The yard is small, a test of close fights.
 5. **Stadium.**
 6. **The Legion**, with a plan of its own.
 

@@ -8,6 +8,7 @@ import { clamp, copy3, type Vec3 } from '../core/math';
 import { FX, ORB } from '../data/fx';
 import { GRAPHICS } from '../data/graphics';
 import type { Orb } from '../sim/orbs';
+import { atSea } from '../sim/water';
 import type { SeaDef } from '../world/mapFormat';
 import { newHit } from '../world/trace';
 import { B, D, P, bloodAtlas, decalAtlas, particleAtlas } from './fx/atlas';
@@ -109,7 +110,7 @@ export class Effects {
         if (e.owner === 'enemy') this.flashes.add('gunfire', e.from.x, e.from.y, e.from.z);
         break;
       case 'impact':
-        if (!this.sea || e.pos.y > this.sea.y) this.onArrival(e.pos, () => this.impact(e));
+        if (!this.sea || e.pos.y > this.sea.y || !atSea(this.sea, e.pos.z)) this.onArrival(e.pos, () => this.impact(e));
         break;
       case 'spark':
         this.spark(e.pos, e.power);
@@ -334,6 +335,7 @@ export class Effects {
   private intoSea(from: Vec3, to: Vec3, time: number): void {
     if (!this.sea || to.y >= this.sea.y || from.y <= this.sea.y) return;
     const k = (from.y - this.sea.y) / (from.y - to.y), p = { x: from.x + (to.x - from.x) * k, y: this.sea.y, z: from.z + (to.z - from.z) * k };
+    if (!atSea(this.sea, p.z)) return;
     const run = () => {
       const scale = this.reach(p);
       this.dust(p, UP, WATER, this.n(5 * scale), scale * 1.2, p.y);

@@ -25,6 +25,8 @@ export interface ConvexSolid {
   collide?: boolean;
   /** Default true. False: bullets and sight pass (railings, fences). Bodies still collide. */
   blocksShots?: boolean;
+  /** Name of the exit whose ride takes its place while it is docked. */
+  gate?: string;
 }
 
 /** An invisible wall at the edge of a map. It only stops bodies: it takes no light away, and its top is not a floor. */

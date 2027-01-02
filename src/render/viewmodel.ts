@@ -3,9 +3,8 @@ import {
   MeshLambertMaterial, Quaternion, Scene, Vector3, type AnimationClip, type Bone, type Camera, type ColorRepresentation, type Interpolant, type Material, type Mesh, type SkinnedMesh, type Texture,
 } from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import type { WeaponId } from '../core/events';
 import { clamp, lerp, smooth } from '../core/math';
-import { AIMED_CLIPS, KICK, VIEW, WEAPON_IDS, type Pose } from '../data/weapons';
+import { AIMED_CLIPS, KICK, VIEW, WEAPON_IDS, type ModelId, type Pose } from '../data/weapons';
 import type { Player } from '../sim/player';
 import type { WeaponAnim, Weapons } from '../sim/weapons';
 import { Spring } from './spring';
@@ -70,7 +69,7 @@ const local = (p: Float32Array, i: number, out: Matrix4) => out.compose(readPos(
 
 interface Arm { upper: number; fore: number; hand: number }
 
-/** One weapon model with its hands. */
+/** One weapon model with its hands, or the plate with the hands that put it in. */
 class Model {
   readonly root: Object3D;
   readonly muzzle: Object3D | null;
@@ -93,7 +92,7 @@ class Model {
   private readonly rootBone: Matrix4;
   private readonly aims: boolean;
 
-  constructor(readonly id: WeaponId, scene: Object3D, clips: AnimationClip[]) {
+  constructor(readonly id: ModelId, scene: Object3D, clips: AnimationClip[]) {
     this.root = scene;
     this.root.matrixAutoUpdate = false;
     let top: Object3D | null = null;
@@ -312,7 +311,7 @@ class Leg {
 export class Viewmodels {
   readonly scene = new Scene();
   readonly camera = new PerspectiveCamera(FOV, 16 / 9, 0.01, 10);
-  private readonly models = new Map<WeaponId, Model>();
+  private readonly models = new Map<ModelId, Model>();
   private shown: Model | null = null;
   private leg: Leg | null = null;
   private seq = -1;
@@ -368,7 +367,7 @@ export class Viewmodels {
       });
       return gltf;
     };
-    const guns = WEAPON_IDS.map(async (id) => {
+    const guns = ([...WEAPON_IDS, 'plate'] as const).map(async (id) => {
       const gltf = await read(id);
       const model = new Model(id, gltf.scene, gltf.animations);
       model.root.visible = false;
@@ -383,7 +382,7 @@ export class Viewmodels {
   }
 
   /** The weapon alone, without hands or loose rounds, for lying on the ground and for its icon. Points along -Z. */
-  still(id: WeaponId): { geometry: BufferGeometry; material: MeshLambertMaterial } {
+  still(id: ModelId): { geometry: BufferGeometry; material: MeshLambertMaterial } {
     let skin: SkinnedMesh | undefined;
     this.models.get(id)!.root.traverse((o) => {
       if ((o as SkinnedMesh).isSkinnedMesh && o.name.endsWith('_Weapon')) skin = o as SkinnedMesh;
@@ -448,7 +447,8 @@ export class Viewmodels {
 
     // The gun may fire once `lowered` is 0, so the pose follows it instead of the sprint flag.
     const low = smooth(weapons.lowered) * (weapons.reloading > 0 || weapons.switching ? 0.35 : 1);
-    add(player.tacSprint ? VIEW.poses.tac[id] : VIEW.poses.sprint[id], low);
+    // The plate is held up in front at any pace.
+    if (id !== 'plate') add(player.tacSprint ? VIEW.poses.tac[id] : VIEW.poses.sprint[id], low);
     if (player.state === 'slide') add(VIEW.poses.slide, 1);
     else if (player.state === 'mantle') add(VIEW.poses.mantle, 1);
     else if (player.state === 'air') add(VIEW.poses.air, 1);
@@ -495,7 +495,7 @@ export class Viewmodels {
 
     // Shots: a shove on springs, weaker when aimed so the sights stay usable.
     if (weapons.shots !== this.shots) {
-      const [back, up, roll] = VIEW.kick[id];
+      const [back, up, roll] = VIEW.kick[weapons.current];
       const flip = weapons.shots % 2 ? 1 : -1;
       this.kickBack.v += back;
       this.kickUp.v += up;

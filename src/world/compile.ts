@@ -84,6 +84,7 @@ function solid(b: Block, faces: Face[], height: number): ConvexSolid {
   const s: ConvexSolid = { faces, surface: surfaceOf(b, height) };
   if (b.collide === false) s.collide = false;
   if (b.blocksShots === false) s.blocksShots = false;
+  if (b.gate) s.gate = b.gate;
   if (b.ground) s.terrain = true;
   return s;
 }
@@ -106,6 +107,25 @@ function extrude(b: Block, f: Frame, outline: P2[], y0: number, y1: number, tape
   if (taper) faces.push(face(b, 'top', top));
   faces.push(face(b, 'bottom', [...bottom].reverse()));
   return solid(b, faces, y1 - y0);
+}
+
+/** An extrusion lying along x: a ring at either end, the one at +x scaled by `taper` and lifted by `rise`. */
+function lying(b: Block, f: Frame, [w, h, d]: V3, sides: number, taper: number, rise: number): ConvexSolid {
+  // Turning the axes in a circle keeps the outline's sense, so the faces are made as in `extrude`.
+  const ring = Array.from({ length: sides }, (_, i): P2 => {
+    const a = ((i + 0.5) / sides) * 2 * Math.PI;
+    return [(Math.cos(a) * d) / 2, (-Math.sin(a) * h) / 2];
+  });
+  const near = ring.map(([z, y]) => toWorld(f, -w / 2, h / 2 + y, z));
+  const far = ring.map(([z, y]) => toWorld(f, w / 2, h / 2 + rise + y * taper, z * taper));
+  const faces = ring.map((p, i) => {
+    const j = (i + 1) % sides, up = (p[1] + ring[j][1]) / h, out = (p[0] + ring[j][0]) / d;
+    const side: Side = Math.abs(up) > Math.abs(out) ? (up > 0 ? 'top' : 'bottom') : out > 0 ? 'pz' : 'nz';
+    return face(b, side, taper ? [near[i], near[j], far[j], far[i]] : [near[i], near[j], far[i]]);
+  });
+  if (taper) faces.push(face(b, 'px', far));
+  faces.push(face(b, 'nx', [...near].reverse()));
+  return solid(b, faces, h);
 }
 
 function box(b: Block, f: Frame, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number): ConvexSolid {
@@ -259,6 +279,10 @@ export function compileMap(def: Pick<MapDef, 'blocks' | 'entities'> & Partial<Ma
         const sides = b.sides ?? DEFAULT_CYLINDER_SIDES;
         if (!Number.isInteger(sides) || sides < 3) return fail('sides must be 3 or more');
         if (b.taper !== undefined && !(b.taper >= 0)) return fail('taper must not be negative');
+        if (b.lying) {
+          solids.push(lying(b, f, b.size, sides, b.taper ?? 1, b.rise ?? 0));
+          break;
+        }
         // Half a step of offset puts flat faces, not corners, on the axes.
         const outline = Array.from({ length: sides }, (_, i): P2 => {
           const a = ((i + 0.5) / sides) * 2 * Math.PI;

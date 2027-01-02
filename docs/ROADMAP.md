@@ -34,7 +34,8 @@ Combat and enemies are iterated first. The owner signed off on it, so maps and t
 | Final map 3, third part: the last 130 m of beach in the east, with a harbour and a lighthouse | Built, waiting for the owner's playtest |
 | Final map 2, first part: the town behind the beach, with the Militia at the favela's way out | Built, waiting for the owner's playtest |
 | Final map 3: the city and the mall | Not started |
-| Final map 4: airport and container yard | Not started |
+| Final map 4, first part: the airport | Built, waiting for the owner's playtest |
+| Final map 4, second part: the container yard | Not started |
 | Final map 5: stadium | Not started |
 | M4 Human factions: the Legion (working name), a primitive faction across the city | Later, needs a plan of its own |
 | Several players in the sim, for co-op later | Before NPCs, new loot and menus |
@@ -43,6 +44,133 @@ Combat and enemies are iterated first. The owner signed off on it, so maps and t
 Each round ends with a deployed build and the owner's playtest. The next one starts only after sign-off.
 
 ## Where we left off
+
+**Overnight development, 31 December 2026.** Follow [the approved raid plan](RAID_PLAN.md) alongside [the map](MAP.md) and [the hill](HILL.md).
+The design covers future work. [Gameplay](GAMEPLAY.md) describes what can be played now. The owner approved continuing through reversible decisions overnight.
+
+**1. Rio baseline.** Run `node tools/raidRoutes.mjs` to compare all nine starts and five named routes. The tool uses standing walk links, a reachable container face and at least R$50 in expected finds for ordinary routes.
+All nine reach loot and an exit. Estimated sprint, search and pickup take 35.8–50.0 s. Four lead to the metro, two each to the buggy and speedboat and one to the fishing boat.
+Times exclude acceleration, inventory and fighting. They establish short routes, not a raid duration. The solo checkpoint fight, search density and perceived safety of the metro still need human play.
+
+| Start and route | Sprint travel | Search | Earliest boarding estimate |
+|---|---:|---:|---:|
+| 7, promenade kiosk to pier | 15.5 s | 1.4 s | 41.9 s |
+| 9, bank vault to metro | 17.4 s | 4.0 s | 46.4 s |
+| 8, checkpoint cargo to metro | 13.0 s | 2.6 s | 40.6 s |
+| 1, fort safe to buggy | 19.2 s | 5.0 s | 49.2 s |
+| 4, harbour cargo to fishing boat | 12.9 s | 2.6 s | 40.5 s |
+
+**2. Scheduled pickups.** The first version uses existing vehicle scenery and exit volumes. Press F to signal, move freely and press F again during boarding. One call at a time.
+First tuning is 25 s approach, 15 s boarding and 90 s local cooldown on a miss. Signal and arrival use the horn sound. A flare or platform pulse attracts existing possessed once.
+The flare cannot trigger the gunfire alarm. No scripted extraction waves. Physical vehicle movement and distinct audio remain to review.
+
+| Rio, Node 22.24 | Before (88bcb86) | After pickup changes |
+|---|---:|---:|
+| Open | 444 ms | 461 ms |
+| 80 enemies, average / p99 | 0.46 / 1.17 ms | 0.47 / 1.30 ms |
+| 313 surviving in the normal stress run, average / p99 | 1.74 / 3.70 ms | 1.81 / 3.93 ms |
+
+Hardware check on the RTX 2070 SUPER at 1600 × 900 High, 18 spawn views per sky. At night both versions took 4.0–7.6 ms with up to 557 calls.
+Day went from 4.2–7.8 ms and 605 calls to 4.4–11.2 ms and 531 calls. The view mix and load varied, so repeat the worst views in isolation.
+Cold combat also hit frames above 25 ms on the original build. The outdoor flare alone added two calls and a median 0.1 ms in 30 paired views per sky.
+It carries pickup information and stays visible on all presets. Idle exits have no extra calls. The metro uses its existing beam.
+
+**Full population.** Run `node tools/bench.mjs --full` to replace casualties between timed steps and keep the player alive. At 340 enemies the initial average / p99 was 2.02 / 4.82 ms.
+Path fields led the CPU profile. Skipping unused paths to directly reachable rivals and clues gave 1.98 / 4.34 ms. Cutting path work per tick delayed answers without fixing spikes, so that change was removed.
+The slowest steps recurred every 36 ticks when all Scavengers looked for threats. Staggering their first check with each one's existing random roll gave 1.99 / 3.17 ms, still checking every 0.3 s. Little average headroom remains.
+
+**Verification.** Type checking, 234 tests, production build and all three browser tests passed. Browser tests used the installed Chromium cache and an isolated Vite server on port 5298 because the default runner held 5188. The raid smoke test leaves the exit, waits for the ride, returns and boards manually.
+The unit suite took 9–10 s in isolation and 17 s during concurrent work, over the 5 s target. For local runs put the cached Node 22.24 bin directory first on PATH and set PLAYWRIGHT_BROWSERS_PATH to the user's AppData/Local/ms-playwright.
+
+**3. Raid clock and last rescue, 1 January 2027.** Normal raids start in daylight. Sunset at 15 minutes, darkness at 18 and departure at 30 are provisional.
+The backpack leaves time running. At 29:20 all active stops answer, overriding missed rides and extending existing pickups. Board manually by 30:00 or lose the haul.
+The sky, fog, sun and lamps fade together. The practice arena and fixed lighting previews remain available.
+
+**Cost.** Before the clock the 340-enemy run under load opened in 469 ms and took 2.73 / 10.56 ms per step (average / p99).
+Afterwards two runs opened in 477 and 439 ms and took 2.33 / 4.66 and 2.20 / 4.93 ms. With preparation omitted, three simulation repeats gave 1.98–2.05 / 3.15–3.29 ms.
+Standard Rio opened in 436 ms and took 0.47 / 1.28 ms at 80 and 1.73 / 2.96 ms at 313.
+RTX 2070 Super High at 1600 × 900, 18 views per phase, peaked at 7.8 ms by day, 8.1 at dusk, 8.8 at night and 7.8 in final service, at most 599 calls.
+Close views hit 11.6 ms, above the 8 ms target. A fixed-view sunset sweep peaked at 5.7 ms over 121 frames with no new shader programs, textures or geometries.
+
+**4. Daylight sleeper pilot.** Five of Rio's 80 enemies now lie inside the beach market and town shops. Each has a walkable route to a checked exterior destination.
+Daylight disturbance, human and player noise, death and the staggered sunset wake are covered in simulation tests. Most of the map still uses its earlier daytime population.
+After the change standard Rio opened in 436 ms and took 0.48 / 1.47 ms at 80 and 1.63 / 2.81 ms at 312. A quiet 340-enemy run opened in 440 ms and took 2.01 / 3.63 ms.
+A repeat in isolation passed at 1.98 / 3.24 ms. The same stress run alongside other jobs took 2.70 / 4.76 ms. Leave the 2 / 4 ms limits intact.
+
+**Verification.** Type checks, 247 tests, production build and all four browser tests passed. The live Rio test advances the clock through sunset, checks sleepers wake and all stops answer, and misses departure with the backpack open. Unit tests took 11.58 seconds alongside the benchmark, still above target.
+
+**4. Night nests, 1 January.** Rio now uses three independent entrances in place of the generic gunfire squads. The western construction site, inland warehouse and scrapyard have walk routes of 14.5, 11.8 and 9.5 m to the street. The nearest boarding area is at least 41.8 m away.
+In a seeded Rio run all three released walkers that made it outside. One congested entrance initially issued another pair too soon. A partial release now consumes its normal interval.
+Each nest allows six surviving walkers. An occupied or visible door holds them back. Timing, order and limits are provisional. Verify the warning by ear, compare a cleared street immediately and after a detour, and check how often humans disturb the five daylight sleepers.
+
+**Cost.** Before and after nests, isolated 340-enemy average / p99 both measured 1.98 / 3.24 ms. Opening went from 440 to 442 ms. Standard Rio after nests took 0.44 / 1.24 ms at 80 and 1.64 / 2.83 ms at 312.
+Run `node tools/bench.mjs --transitions` for short windows that jump the raid clock and keep actors alive between samples. Dusk measured 0.46 / 1.42 ms. First nest windows measured 0.72 / 1.18, 0.31 / 1.00 and 0.32 / 0.90 ms. The most expensive step adding an enemy took 1.25 ms. Final call measured 0.58 / 1.17 ms. The jumps can bring overdue nest timers together.
+
+**Verification.** Type checks, 253 tests, the production build and four browser tests passed. The unit suite still took 9.82 seconds against a 5 second target.
+
+**Owner's changes, 1 January 2027.** The machete costs stamina, and V and E both kick with a gun in hand. The Militia hold their posts until one of them is attacked or killed, then one or two go at a time.
+They leave a part loaded .38 or SMG. Guns the player already has are unloaded instead of taken, and bodies leave fewer rounds. Sightings alone no longer bring a team from the station.
+Cost at 311 enemies, alternating runs on a busy machine: the median of four was 2.26 ms before and 2.18 after, p99 4.25 and 4.54 ms, which is within the noise. Both are over the 2 ms average. Waiting for the owner's playtest.
+
+**5. Rio police station.** All twelve authored Militia check in at the bank, checkpoint or station. Direct sightings can reach the station after two seconds. A silent loss prompts a search of the assigned post after 35 seconds.
+One response squad leaves on foot. Its search point changes on a new report. At sunset it and the field guards withdraw to the yard. The station guards remain on duty.
+The gate is 18 m walking distance from the bank approach and 32.8 m from the checkpoint, with a 1.5 m rear doorway on the checkpoint route. Watching the gate or occupying the yard delays departures.
+The first pass counts missed check-ins regardless of who killed the soldier. Try the radio message frequency, the 15 m gate clearance and the difficulty of following a team home. Other human factions and vehicles are outside this pilot.
+
+**Cost and verification.** Standard Rio before and after at 80 actors was 0.44 / 1.24 and 0.44 / 1.17 ms. At 312 it was 1.64 / 2.83 and 1.69 / 2.90 ms. Opening went from 449 to 441 ms.
+At 340 the earlier 1.98 / 3.24 ms became 2.02 / 3.49 and 1.99 / 3.50 ms. The average is still near the 2 ms ceiling. In a seeded Rio run, removing four bank guards brought four replacements to the bank while the player stayed at the beach. Dispatch averaged 0.37 ms with p99 1.26 ms. The most expensive arrival step took 0.82 ms. Twenty seconds into sunset all four and the checkpoint squad were back at the yard (0.56 / 1.12 ms).
+Type checking, 259 tests, all four browser checks and production build passed. Unit duration was 10.28 seconds, still above target.
+
+**6. Stash and loadout.** The pre-raid menu shares Tab's inventory panel. Click to move one or drag stacks between the filtered stash, weapon slots, backpack and spare plate counter. Back cancels packing. Trader purchases and sales are immediate, with drafted finds excluded. The v2 save preserves v1 records and valuables. The optional bank log pays R$700 on extraction.
+Type checking, 289 tests, five browser checks and production build passed. Browser coverage includes packing and returning a medkit, leaving without deploying, buying a rifle, recovering the log, extracting, reloading and missing the next departure. The unit suite took 11.19 seconds against the 5 second goal.
+Standard Rio opened in 447 ms (previously 441). Average / p99 at 80 went from 0.44 / 1.17 to 0.43 / 1.10 ms and at 312 from 1.69 / 2.90 to 1.61 / 2.69 ms. Draft operations run outside the live simulation.
+
+**Navigation polish.** Both existing raid maps have a rotating minimap, a north-up zoomable tactical map and one shared waypoint. Middle-click works in both the world and the tactical map. Static canvas generation during load took 29–50 ms for Rio and 19–21 ms for Sereno in headless Chrome. The overlay redraws at most 24 times per second. The Node benchmark excludes canvas work. Rio opening went from 443 to 450 ms and average / p99 at 312 actors from 1.67 / 3.14 to 1.71 / 3.14 ms. Type checking, 289 unit tests, six browser tests and production build passed. Live browser checks covered pointer capture, map zoom and closing with Escape.
+
+**Rides after the owner's playtest.** On the owner's request: no horn, fireworks instead of the flare, no key to board, and a longer wait. A signal takes 30 s to be answered, then the ride needs 45 s. The last call moved from 24:20 to 23:30 so that it covers both.
+Boats and trains are now solid while docked. The player walks or climbs on, and after 5 s without a break it leaves. Stepping off sends it away empty. Decided without the owner, easy to change: the boat passenger can be hurt during those 5 s, a bell replaces the horn at the metro and the last call, and a ride stepped off during the last rescue doesn't return.
+The metro lies below sea level, so everybody waded there at 42 % speed and bullets splashed. Water now ends 9 m inland of the shore line (`WADE.inland`), which keeps the harbour's slipway wet.
+Fireworks: one draw call and 15,300 points per exit. At 1024 x 768 on the RTX 2070 Super a frame took a median 5.5 ms with them and 5.6 without. Sim step on a slow day for the PC, commit 88bcb86 / now: 0.59 / 0.43 ms at 80 enemies, 2.88 / 2.09 at 313 and 319, over the budget of 2 both times. Opening 577 / 551 ms.
+307 unit tests, six browser tests and the production build pass.
+
+**Calls bring the possessed.** On the owner's request: a called ride draws possessed out of the nearest nests, more the darker it is and fewer when some are already there, the ride takes 20 s to leave instead of 5,
+and the text says that nobody has to wait after the signal. Decided without the owner, easy to change: 4, 6, 10 and 14 at the start, dusk, nightfall and last call (`RAID.answer`), and possessed board boats and trains after the player,
+at most four on a boat. Before that they couldn't get onto a boat, so 20 s there would have been safe.
+Cost with Rio's own enemies at night, player at the Metro, four seeds: 0.57 ms a step without a call, 0.60 with one (100 enemies instead of 94). Standard benchmark, three runs: 0.33 to 0.38 ms at 80 enemies, 1.98 to 2.60 at 310,
+which is around the budget of 2 as before. Opening 474 ms. 315 unit tests, six browser tests and the production build pass.
+
+**The airport,** on the owner's request. Terminal, control tower, two hangars, air cargo, apron and a 300 m runway with a crashed airliner and a cargo plane. See Airport in [GAMEPLAY.md](GAMEPLAY.md).
+Decided without the owner, easy to change: the cargo plane is a third way out and always there, like the metro. The town's two roads and two streets by the harbour are open towards it. The fuel truck of the plan is no way out yet.
+The container yard is a wall with a welded gate and stacks behind it. Guards more than 70 m from the police yard have no radio to the station (`RAID.station.district`). Three new nests, two of them by the cargo plane, because a call only reaches 130 m.
+To review by playing: is the runway too open, does the tower see too much, and are four Militia at the plane enough for the loudest way out.
+As first built 15 of 160 views had over 700 draw calls, 974 at most. Chunks now grow to 192 m and 2400 triangles (96 m and 1000 before), shadow chunks to 64 m, and bushes cast no shadow: 2 of 144 are over, 720 at most.
+
+| Same code without / with the airport, Node 22.4 | Without | With |
+|---|---:|---:|
+| Open, two runs each | 425, 435 ms | 661, 631 ms |
+| Step at the map's own number of enemies (80 / 113), average | 0.33, 0.35 ms | 0.37, 0.36 ms |
+| Step at 317 / 448 enemies, average | 1.67, 1.71 ms | 1.95, 1.84 ms |
+| Step at 317 / 448 enemies, p99 | 2.78, 2.99 ms | 3.73, 3.59 ms |
+| 64 views of beach and town by day, 1600 x 900: median, worst | 7.5, 15.1 ms | 8.7, 15.4 ms |
+| Draw calls in them: mean, worst | 333, 536 | 434, 704 |
+| 80 views from the airport: median, worst | | 7.3, 14.9 ms |
+
+The PC was busy, so frames were slow without the airport too: 28 of 64 over the 8 ms, now 39. Measure them again on a quiet one. Steps were measured with 33 new enemies, eight of them were taken out afterwards to match the plan's 25.
+332 unit tests, six browser tests and the production build pass.
+
+**Plates after DMZ's.** On the owner's request: G instead of X puts plates in with both hands, the gun goes down for it, and holding or pressing again adds more. New model and clip from `art/plate/build_plate.py`,
+also used on the ground and as the icon. Decided without the owner, easy to change: the practice waves moved from G to N, a tap can't be taken back by letting go, a click, kick or weapon key calls it off, and with the spares gone G says so. The first pace of 1 s a plate was too fast for the owner, who asked for half of it: 2 s.
+To review by playing: the plate covers the crosshair for about half a second while it is held up.
+Cost: 0.34 ms a step at 80 enemies and 2.02 at 310, before 0.33 to 0.38 and 1.98 to 2.60. Opening 452 ms. Posing the hands takes the same 0.01 to 0.02 ms as with a gun. 1,912 triangles, 344 KB. 331 unit tests, six browser tests and the production build pass.
+
+**Open ways from the beach into the town,** on the owner's request. Seven alleys through the beach front, side doors in the market, the bar and the flats, and a back door and yard for the hotel. Its windows used to open onto concrete.
+The containers in the three middle streets now stand along the kerb, and an alley clears the bakery's side windows. Two to four metres of some apartment blocks went for it.
+Decided without the owner, easy to change: the hotel's terrace now overlooks the town as well as the beach. The arcade in the west and two buildings by the harbour still have windows onto walls, because no city stands behind them yet.
+Map before / after with the same code: worst of 792 views at 1600 x 900 at night, without enemies, 569 / 582 draw calls, median frame 4.3 / 4.4 ms. Step with 320 enemies, three runs each on a busy PC: 2.43–2.80 / 2.31–2.47 ms, over the budget of 2 both times. Opening 496 / 576 ms, one run each, other code changed in between.
+
+**Next.** New districts are on hold by owner request. Polish the beach and town loop. Play the same start twice. Compare leaving early with the free kit against staying for the bank log and racing to the final boat. Review prices, mission timing and how easily the entrances can be found.
+
+### Previous town build
 
 **The town stands behind the middle of the beach,** on the owner's request: a richer street next to the beach, then tyre shops, small markets, bars and a square, a police station held by
 the Militia, and the Militia at the way out of the favela, which comes later. What is there is under Town in [GAMEPLAY.md](GAMEPLAY.md).

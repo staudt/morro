@@ -272,6 +272,9 @@ export const WEAPONS: Record<WeaponId, WeaponDef> = {
   },
 };
 
+/** What can be in the player's hands on screen: a weapon, or the plate that goes into the vest. */
+export type ModelId = WeaponId | 'plate';
+
 /** Every weapon there is. */
 export const WEAPON_IDS: readonly WeaponId[] = ['machete', 'revolver', 'shotgun', 'smg', 'rifle'];
 
@@ -330,6 +333,13 @@ export const MACHETE = {
   chargeDamage: 34,
   /** Walk speed multiplier at full charge. */
   chargeMove: 0.6,
+  /** Share of the stamina, which is the tac sprint's charge, that a swing takes, and a fully charged chop. In between by charge. */
+  stamina: { swing: 0.4, chop: 0.6 },
+  /**
+   * Speed of a swing, of charging and of a kick, by the stamina left when it starts: the first row whose `below` is above it counts,
+   * and full speed applies over them all. Stamina doesn't refill until the swing is over.
+   */
+  tired: [{ below: 0.2, pace: 0.45 }, { below: 0.4, pace: 0.7 }] as readonly { below: number; pace: number }[],
   /** Damage added and least knockdown chance in midair, and least chance while sprinting. */
   airDamage: 8,
   airKnockdown: 0.95,
@@ -343,20 +353,9 @@ export const MACHETE = {
   guard: { arc: 140, damage: 0.2, push: 0.4, shake: 0.2 },
 };
 
-/** Quick melee from a gun: a sped-up strike, then the gun comes back. */
-export const QUICK_MELEE = {
-  /** Start of the strike in the Swing clip, and its speed. Contact lands at (contact_s - at) / rate. */
-  at: 0.06,
-  rate: 1.4,
-  /** Seconds until the gun starts coming back, and how far into its SwitchIn clip it starts. */
-  back: 0.38,
-  /** Seconds in total. */
-  total: 0.55,
-  /** Step forward when a target is within `range` metres and this many degrees either side, up to `speed` m/s. */
-  lunge: { range: 3, arc: 25, speed: 6, perMetre: 4, stop: 1.1 },
-};
-
 export const KICK = {
+  /** Share of the stamina it takes, like a machete swing. Short of it, kicks slow down by `MACHETE.tired` too. */
+  stamina: 0.4,
   damage: 20,
   /** Damage and push while sprinting or airborne. */
   runDamage: 35,

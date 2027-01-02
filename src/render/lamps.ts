@@ -90,33 +90,39 @@ export class Lamps {
     this.scene.add(...[...this.shadowed, ...this.plain].map((s) => s.light));
   }
 
-  update(dt: number, eye: Vector3) {
+  update(dt: number, eye: Vector3, nightMix = 1) {
+    const night = Number.isFinite(nightMix) ? clamp(nightMix, 0, 1) : 0;
     this.time += dt;
+    this.near.length = 0;
     this.lamps.forEach((l, i) => {
       const f = l.def.flicker ?? 0;
       l.flicker = f ? 1 - f * (0.5 + 0.5 * Math.sin(this.time * 23 + i) * Math.sin(this.time * 7.3 + i * 2)) : 1;
       l.dist = l.pos.distanceTo(eye);
+      if (!l.def.dusk || night > 0) this.near.push(l);
     });
     this.near.sort((a, b) => a.dist - b.dist);
     const s = this.shadowed.length, lit = s + this.plain.length;
-    this.assign(this.shadowed, 0, s, true);
-    this.assign(this.plain, s, lit, false);
+    this.assign(this.shadowed, 0, s, true, night);
+    this.assign(this.plain, s, lit, false, night);
     // The nearest lamp's shadows move every frame, the others take turns.
     const first = this.shadowed.find((x) => x.lamp === this.near[0]);
     // Far from all lamps, as in the forest, nobody could tell.
     const redraw = (slot?: Slot) => { if (slot?.lamp && slot.lamp.dist < LAMPS.redraw) slot.light.shadow.needsUpdate = true; };
     redraw(first);
     if (s > 1) redraw(this.shadowed[this.turn++ % s]);
-    this.drawHalos(dt, eye);
+    this.drawHalos(dt, eye, night);
   }
 
   /** Gives lamps `from` to `to` of the nearest a light. One that already has one keeps it, so its shadow map stays valid. */
-  private assign(slots: Slot[], from: number, to: number, shadows: boolean) {
+  private assign(slots: Slot[], from: number, to: number, shadows: boolean, night: number) {
     // Fade out towards the first lamp that didn't fit, so swapping lamps never pops.
     const cutLight = this.near[this.shadowed.length + this.plain.length]?.dist ?? Infinity;
     const cutShadow = this.near[this.shadowed.length]?.dist ?? Infinity;
-    for (const s of slots) if (s.lamp && !this.within(s.lamp, from, to)) s.lamp = null;
-    for (let i = from; i < to; i++) {
+    for (const s of slots) if (s.lamp && !this.within(s.lamp, from, to)) {
+      s.lamp = null;
+      s.light.intensity = 0;
+    }
+    for (let i = from; i < Math.min(to, this.near.length); i++) {
       const lamp = this.near[i];
       let slot = slots.find((s) => s.lamp === lamp);
       if (!slot) {
@@ -127,7 +133,7 @@ export class Lamps {
         slot.light.shadow.needsUpdate = shadows;
       }
       slot.light.position.copy(lamp.pos);
-      slot.light.intensity = lamp.def.intensity * lamp.flicker * clamp((cutLight - lamp.dist) / LAMPS.fade, 0, 1);
+      slot.light.intensity = lamp.def.intensity * lamp.flicker * (lamp.def.dusk ? night : 1) * clamp((cutLight - lamp.dist) / LAMPS.fade, 0, 1);
       if (shadows) slot.light.shadow.intensity = clamp((cutShadow - lamp.dist) / LAMPS.fade, 0, 1);
     }
   }
@@ -137,14 +143,15 @@ export class Lamps {
     return false;
   }
 
-  private drawHalos(dt: number, eye: Vector3) {
+  private drawHalos(dt: number, eye: Vector3, night: number) {
     this.lamps.forEach((l, i) => {
       const seen = l.dist < (l.def.beacon ?? LAMPS.halo.far) && this.world.clear(eye, l.pos) ? 1 : 0;
       l.halo = damp(l.halo, seen, LAMPS.halo.rate, dt);
       // Right under a lamp the halo would fill the view.
-      const k = l.halo * l.flicker * LAMPS.halo.strength * clamp((l.dist - 0.6) / 3, 0, 1);
+      const power = l.def.dusk ? night : 1;
+      const k = l.halo * l.flicker * power * LAMPS.halo.strength * clamp((l.dist - 0.6) / 3, 0, 1);
       this.glow.setXYZ(i, l.color.r * k, l.color.g * k, l.color.b * k);
-      this.bulbs.setColorAt(i, this.tint.copy(l.color).lerp(WHITE, 0.45).multiplyScalar(2.2 * l.flicker));
+      this.bulbs.setColorAt(i, this.tint.copy(l.color).lerp(WHITE, 0.45).multiplyScalar(l.flicker * (0.15 + 2.05 * power)));
     });
     this.glow.needsUpdate = true;
     this.bulbs.instanceColor!.needsUpdate = true;

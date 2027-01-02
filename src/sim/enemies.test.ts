@@ -78,6 +78,18 @@ describe('sleep', () => {
     expect(e.state).toBe('search');
   });
 
+  test('a pickup signal draws possessed to the stop without alerting a human nearby', () => {
+    const g = rig(far);
+    const sleeper = g.add('possessed', 0, -200, false);
+    const guard = g.add('gangster', 5, -200, false);
+    const stop = v3(3, 0, -195);
+    g.sim.lure(stop, 20);
+    g.run(0.05);
+    expect(sleeper.state).toBe('search');
+    expect(sleeper.search.lead).toEqual(stop);
+    expect(guard.state).toBe('idle');
+  });
+
   test('whoever hunts, and every Scavenger, stays awake', () => {
     const g = rig(far);
     const hunter = g.add('possessed', 0, -200), scavenger = g.add('scavenger', 5, -230, false);

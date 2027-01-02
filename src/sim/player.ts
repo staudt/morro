@@ -36,7 +36,7 @@ export class Player {
   crouching = false;
   sprinting = false;
   tacSprint = false;
-  /** Tac sprint charge 0..1. */
+  /** Stamina 0..1: the tac sprint's charge, which machete swings and kicks also spend. */
   tacCharge = 1;
   /** Seconds in the current state. */
   stateTime = 0;
@@ -60,6 +60,8 @@ export class Player {
   blockSprint = false;
   /** Reloading: normal sprint only. */
   noTacSprint = false;
+  /** Swinging or charging the machete, or kicking: stamina doesn't refill. */
+  straining = false;
 
   /** Voluntary horizontal velocity: `vel` minus the shoves in `push`. Only valid during update(). */
   private ownX = 0;
@@ -170,7 +172,7 @@ export class Player {
     this.pitch = clamp(input.pitch + this.recoilPitch, -PITCH_LIMIT, PITCH_LIMIT);
     this.stateTime += dt;
     if (this.stuck) this.free(world);
-    this.wet = wading(ctx.sea, this.pos.y);
+    this.wet = wading(ctx.sea, this.pos);
 
     this.coyote -= dt;
     this.slideWait -= dt;
@@ -265,7 +267,7 @@ export class Player {
     if (this.tacSprint) {
       this.tacCharge = Math.max(0, this.tacCharge - dt / M.tac.duration);
       if (this.tacCharge === 0) this.tacWanted = false;
-    } else this.tacCharge = Math.min(1, this.tacCharge + dt / M.tac.recharge);
+    } else if (!this.straining) this.tacCharge = Math.min(1, this.tacCharge + dt / M.tac.recharge);
   }
 
   /** `chained`: continues a slide hop. `landed`: came down from a real jump, not over a bump. */

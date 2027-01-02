@@ -1,6 +1,8 @@
-import { v3, wrapAngle, type Vec3 } from '../core/math';
+import { copy3, v3, wrapAngle, type Vec3 } from '../core/math';
 import { SQUAD as S } from '../data/humans';
+import type { Rng } from '../core/rng';
 import type { Militia } from './enemyMilitia';
+import type { Noise } from './types';
 
 /** What a few men share: where the player is, whose turn it is to run, and who goes around. */
 export class Squad {
@@ -13,6 +15,13 @@ export class Squad {
   /** Those on the run to another place, and until when they may be. */
   private readonly running: { who: Militia; until: number }[] = [];
   private calledAt = -Infinity;
+  /** Who was attacked since it was last quiet, when that was, and how far the last call carried from where. */
+  private readonly callers: Militia[] = [];
+  private helpAt = -Infinity;
+  private call: Noise | null = null;
+  /** Men still to be sent, and when the next one goes. */
+  private owed = 0;
+  private sendAt = 0;
 
   constructor(first: Militia) {
     this.heading = first.yaw;
@@ -42,6 +51,42 @@ export class Squad {
     this.spot.y = at.y;
     this.spot.z = at.z;
     this.seenAt = time;
+  }
+
+  /** One of them is attacked or dead: a few go and help, and more for everybody else who calls. True for a new caller. */
+  help(me: Militia, radius: number, time: number, rng: Rng): boolean {
+    if (!this.troubled(time)) this.callers.length = 0;
+    this.helpAt = time;
+    if (this.callers.includes(me)) return false;
+    this.callers.push(me);
+    this.call = { pos: copy3(me.pos), radius, fromPlayer: false };
+    if (!this.owed) this.sendAt = time + S.help.react;
+    this.owed += rng.int(...S.help.men);
+    return true;
+  }
+
+  /** Has one of them been attacked lately? */
+  troubled(time: number) { return time - this.helpAt <= S.help.forget; }
+
+  /** One after the other: the nearest who heard the call, and those who are under fire themselves last. */
+  send(time: number) {
+    if (!this.owed || !this.call || time < this.sendAt) return;
+    const { call, callers } = this;
+    let best: Militia | null = null, least = Infinity;
+    for (const m of this.members) {
+      if (!m.alive || !m.posted || m === callers[callers.length - 1] || !m.senses.hears(call, m, m.ways.field)) continue;
+      const far = Math.hypot(m.pos.x - call.pos.x, m.pos.z - call.pos.z) + (callers.includes(m) ? 1000 : 0);
+      if (far >= least) continue;
+      least = far;
+      best = m;
+    }
+    if (!best) {
+      this.owed = 0;
+      return;
+    }
+    this.owed--;
+    this.sendAt = time + S.help.every;
+    best.leavePost(time - this.seenAt < S.press ? this.spot : call.pos);
   }
 
   /** Somebody else is on the run, so the others keep shooting. */
@@ -78,11 +123,11 @@ export class Squad {
     }
   }
 
-  /** The one who goes around: the healthiest but the leader, as long as somebody stays to shoot. */
+  /** The one who goes around: the healthiest but the leader and those who keep to their posts, as long as somebody stays to shoot. */
   get flanker(): Militia | null {
     const { leader } = this;
     let best: Militia | null = null;
-    for (const m of this.members) if (m.alive && m !== leader && m.hp > (best?.hp ?? 0)) best = m;
+    for (const m of this.members) if (m.alive && !m.posted && m !== leader && m.hp > (best?.hp ?? 0)) best = m;
     return best;
   }
 

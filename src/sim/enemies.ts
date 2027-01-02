@@ -14,6 +14,7 @@ import { AttackSlots } from './enemySlots';
 import { Sprinter } from './enemySprinter';
 import { Orbs } from './orbs';
 import type { SimContext } from './types';
+import type { Squad } from './squad';
 
 export interface SpawnOptions {
   /**
@@ -23,6 +24,15 @@ export interface SpawnOptions {
   hunting: boolean;
   /** Not hunting: strolls around the place instead of standing still. */
   roams?: boolean;
+  dormant?: boolean;
+  emergeAt?: Vec3;
+  routes?: readonly Vec3[];
+  /** Possessed: where a ride was called. It goes there instead of to `emergeAt`. */
+  callTo?: Vec3;
+  /** An unseen doorway cannot move a blocked spawn into the street. */
+  exact?: boolean;
+  /** A dispatched team stays separate from the station guards. Null starts a new team. */
+  squad?: Squad | null;
 }
 
 const CLASSES = {
@@ -61,23 +71,31 @@ export class Enemies implements Horde {
 
   /** Null when there is no room for it. */
   spawn(kind: EnemyKind, at: Vec3, yaw: number, options: SpawnOptions): Enemy | null {
-    const place = this.freeSpot(at, ENEMIES[kind].size);
+    const place = this.freeSpot(at, ENEMIES[kind].size, options.exact);
     if (!place) return null;
-    const e: Enemy = new (CLASSES[kind] as typeof Possessed)(this.ctx, this, kind, this.nextId++, place, yaw);
-    if (!e.body.fits(place) && !e.body.unstick()) return null;
+    const e: Enemy = kind === 'militia'
+      ? new Militia(this.ctx, this, kind, this.nextId++, place, yaw, options.squad)
+      : new (CLASSES[kind] as typeof Possessed)(this.ctx, this, kind, this.nextId++, place, yaw);
+    if (!e.body.fits(place) && (options.exact || !e.body.unstick())) return null;
     if (!options.hunting) e.stand(options.roams);
     else e.hunt();
+    if (e instanceof Possessed) {
+      e.routes = options.routes;
+      if (options.dormant) e.sleepUntilDusk(options.emergeAt);
+      else if (options.callTo) e.answer(options.callTo);
+      else if (options.emergeAt) e.emerge(options.emergeAt);
+    }
     this.list.push(e);
     this.ctx.actors.push(e);
     return e;
   }
 
   /** The place itself, or one close by if another enemy stands there. */
-  private freeSpot(at: Vec3, size: BodySize): Vec3 | null {
+  private freeSpot(at: Vec3, size: BodySize, exact = false): Vec3 | null {
     const { nav } = this.ways[size];
     const { halfWidth, height } = SIZES[size];
     const p = v3();
-    for (let i = 0; i < 9; i++) {
+    for (let i = 0; i < (exact ? 1 : 9); i++) {
       p.x = at.x;
       p.y = at.y;
       p.z = at.z;
@@ -207,6 +225,16 @@ export class Enemies implements Horde {
     if (this.ctx.time < this.stepAt) return false;
     this.stepAt = this.ctx.time + CROWD.stepGap;
     return true;
+  }
+
+  /** A ride leaves: its pursuers are left behind, and the bodies on it are gone. */
+  ashore(ride: { readonly beside: Vec3; holds(p: Vec3): boolean }) {
+    for (let i = this.list.length - 1; i >= 0; i--) {
+      const e = this.list[i];
+      if (!ride.holds(e.state === 'climb' ? e.guide.step.to : e.pos)) continue;
+      if (e.alive) e.leftBehind(this.freeSpot(ride.beside, e.def.size) ?? ride.beside);
+      else this.remove(e);
+    }
   }
 
   private removeOldest() {

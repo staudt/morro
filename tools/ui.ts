@@ -8,6 +8,7 @@
 import type { GameEvent, WeaponId } from '../src/core/events';
 import { settings, setSetting } from '../src/core/settings';
 import { HEALTH } from '../src/data/health';
+import { RAID } from '../src/data/raid';
 import { Hud } from '../src/ui/hud';
 import type { HudState } from '../src/ui/hudState';
 import { Menus, type Screen } from '../src/ui/menus';
@@ -17,6 +18,9 @@ const WEAPONS: Record<WeaponId, [name: string, mag: number]> = {
   machete: ['Machete', 0], revolver: ['Revolver', 6], shotgun: ['Shotgun', 6], smg: ['SMG', 30], rifle: ['Marksman rifle', 5],
 };
 const num = (key: string, fallback: number) => Number(params.get(key) ?? fallback);
+const phaseAt = (time: number): HudState['raidPhase'] =>
+  time >= RAID.clock.finalCall ? 'final' : time >= RAID.clock.night ? 'night' : time >= RAID.clock.dusk ? 'dusk' : 'day';
+const raid = params.has('raid'), raidTime = num('raidTime', 0);
 
 const weapon = (params.get('weapon') ?? 'smg') as WeaponId;
 const state = {
@@ -43,11 +47,14 @@ const state = {
   platePoints: HEALTH.platePoints,
   loudness: num('loudness', 22),
   kills: 0,
-  wave: 3,
+  wave: raid ? 0 : 3,
   foes: 6,
   rest: 0,
   fps: 144,
-  raid: params.has('raid'),
+  raid,
+  raidTime,
+  objective: '',
+  raidPhase: phaseAt(raidTime),
   bag: 5,
   bagSize: 8,
   worth: 640,
@@ -128,6 +135,10 @@ for (const [key, max, step] of [
 ] as const) {
   slider(key, max, step, () => state[key], (v) => (state[key] = v));
 }
+if (raid) slider('raidTime', RAID.clock.departure, 1, () => state.raidTime, (v) => {
+  state.raidTime = v;
+  state.raidPhase = phaseAt(v);
+});
 for (let i = 0; i < HEALTH.plateSlots; i++) slider(`plate ${i + 1}`, 50, 1, () => state.plates[i], (v) => (state.plates[i] = v));
 function action(name: string, run: () => void) {
   const b = bench.appendChild(document.createElement('button'));

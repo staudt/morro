@@ -1,5 +1,5 @@
 import type { MapEntity, PalmDef, TexSet } from '../../world/mapFormat';
-import { PLOTS, TOWN } from './bairro';
+import { addSleepers, PLOTS, TOWN } from './bairro';
 import { cityKit, minus, type Range, type Rect } from './city';
 import { box, crate, light, wallEW, wallNS, woodCrate, type Tex } from './kit';
 
@@ -102,7 +102,7 @@ const parapet = ([x0, x1, z0, z1]: Rect, y: number, tex: TexSet) => put(
   shell({
     x, z, h, bay: 4, sill: [0.75, 2.5], gone: [[A], [B], []],
     floors: [{ ...floor, in: 'cidade_walnut', floor: 'cidade_marble' }, { ...floor, floor: 'cidade_parquet' }, { ...floor, in: 'centro_limewash', floor: 'cidade_carpet', top: 'favela_concrete' }],
-    holes: [[0, 'n', -41, -37, 0, 3], [0, 'e', 108, 110, 0, 2.5], [0, 'w', 112, 113.5, 0, 2.5], [1, 'n', -41.5, -36.5, 0, 2.75], [2, 'n', -41.5, -36.5, 0, 2.75], [2, 'e', 108, 109.5, 0, 2.5]],
+    holes: [[0, 'n', -41, -37, 0, 3], [0, 'e', 108, 110, 0, 2.5], [0, 'w', 112, 113.5, 0, 2.5], [0, 's', -44, -42.5, 0, 2.5], [1, 'n', -41.5, -36.5, 0, 2.75], [2, 'n', -41.5, -36.5, 0, 2.75], [2, 'e', 108, 109.5, 0, 2.5]],
   });
   // The floors above are shut.
   put(box(x[0], x[1], at(3), at(3) + 18, z[0], z[1], { all: 'cidade_precast', nz: 'centro_glass', pz: 'centro_glass', top: 'favela_concrete' }, { texScale: 6 }));
@@ -234,7 +234,7 @@ const parapet = ([x0, x1, z0, z1]: Rect, y: number, tex: TexSet) => put(
   put(box(37, 40, U + h, U + h + 1.2, 105, 107, { all: 'aero_louvre', top: 'favela_tin' }, { texScale: 1 }), box(37, 39, U + h, U + h + 1.2, 110.5, 112, { all: 'aero_louvre', top: 'favela_tin' }, { texScale: 1 }));
   find('locker', 's', 112, 38, U + h);
   // The ambulance entrance, between the clinic and the bank.
-  prefab('kombi', 32, S, 109, 92);
+  prefab('kombi', 32.8, S, 109, 92);
   hedge(34.5, 38, 100.5, 101.5, 0.9);
 }
 
@@ -293,15 +293,11 @@ foe('militia', 21, S, 100.5, 0);
 foe('militia', 22.9, S, 100.3, 0);
 foe('militia', 21, S, 106.5, 0);
 
-foe('possessed', -81, S, 110.5, 90);
-foe('possessed', -66, S, 105, 180);
-foe('possessed', -90, S + 3.5, 112, 0);
-foe('possessed', -40, S, 108, 0);
-foe('possessed', -45, S + 7, 113, 90);
-foe('sprinter', -33, S + 3.5, 113, 90);
-foe('possessed', 69, S, 107, 270);
-foe('possessed', 82, S, 111, 90);
-foe('possessed', 54, G, 108, 0);
+// The gallery and clinic are clear of sleepers. The villa, flats and clubhouse shelter groups.
+addSleepers(entities, [-79.5, G, 96], [[-81, S, 110.5, 90], [-79, S, 106, 180], [-89, S, 112, 0]]);
+addSleepers(entities, [-38.5, S, 99.5], [[-40, S, 108, 0], [-43, S, 113, 90], [-34, S, 111, 180]]);
+addSleepers(entities, [80.5, S, 118.8], [[82, S, 111, 90], [83.5, S, 115, 180]]);
+entities.push({ type: 'enemy_spawn', enemy: 'sprinter', at: [-33, S + 3.5, 113], yaw: 90, still: true });
 foe('scavenger', -14, S, 105, 180);
 foe('scavenger', 38, S + 3.5, 110.5, 180);
 

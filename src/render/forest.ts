@@ -240,10 +240,20 @@ export class ForestView {
   }
 
   /** The mist by day or by night. */
-  setAir(def: MapDef) {
+  setNight!: (mix: number) => void;
+
+  setAir(def: MapDef, night = def) {
     const { open, deep } = def.forest!.air;
     this.home = { fog: def.fog, ambient: 1 };
     this.colors = { open: new Color(open.fog.color), deep: new Color(deep.fog.color), home: new Color(def.fog.color) };
+    const day = this.colors, after = night.forest!.air;
+    const outside = new Color(night.fog.color), edge = new Color(after.open.fog.color), shade = new Color(after.deep.fog.color);
+    this.colors = { open: day.open.clone(), deep: day.deep.clone(), home: day.home.clone() };
+    this.setNight = (k) => {
+      this.colors.open.lerpColors(day.open, edge, k);
+      this.colors.deep.lerpColors(day.deep, shade, k);
+      this.colors.home.lerpColors(day.home, outside, k);
+    };
   }
 
   private add(mesh: Mesh, name: string, cast: boolean) {

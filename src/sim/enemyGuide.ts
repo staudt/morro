@@ -141,6 +141,15 @@ export class EnemyGuide {
     }
   }
 
+  /** Over there by hand: up to a deck, or down onto one. */
+  leap(to: Vec3) {
+    const { step } = this;
+    step.to.x = to.x;
+    step.to.y = to.y;
+    step.to.z = to.z;
+    this.link = step.link = 'climb';
+  }
+
   /** Drops the current link, for example because a hit interrupted it. */
   cancelLink() {
     this.link = 'walk';

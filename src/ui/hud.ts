@@ -5,6 +5,7 @@ import { settings } from '../core/settings';
 import { typeOf, type ItemId } from '../data/items';
 import { CONTAINERS, LOOT, type ContainerKind, type LootId } from '../data/loot';
 import type { PickupKind } from '../data/pickups';
+import { RAID } from '../data/raid';
 import { WEAPONS } from '../data/weapons';
 import { icon } from './icons';
 import type { HudState } from './hudState';
@@ -30,16 +31,21 @@ export const TEXT = {
   pickup: { pistol_ammo: '.38 rounds', smg_ammo: 'SMG rounds', shells: 'Shells', rifle_ammo: 'Rifle rounds', plate: 'Plate', medkit: 'Medkit' } as Record<PickupKind, string>,
   health: 'Health',
   full: 'Backpack full. Tab to make room',
+  noPlates: 'Out of plates',
   /** Something on the ground. */
   take: (name: string, swap: string, price: number) => `${swap ? `F: SWAP ${swap} FOR ${name}` : `F: TAKE ${name}`}${price ? `, ${money(price)}` : ''}`.toUpperCase(),
+  /** A gun the player has already, whose rounds don't fit any more. */
+  enough: (rounds: string) => `${rounds}: FULL`.toUpperCase(),
   noRoom: (name: string, price: number) => `${name}${price ? `, ${money(price)}` : ''}: BACKPACK FULL`.toUpperCase(),
   inventory: {
     loadout: 'LOADOUT', empty: '(empty)', close: 'Tab or F: close',
     take: 'LMB: take', store: 'LMB: put in', stow: 'LMB: into backpack', use: 'LMB: use', equip: 'LMB: equip', move: 'Drag: move', drop: 'RMB: drop',
-    enough: 'You have as many as you can carry', stays: 'Always with you',
+    unload: 'LMB: take the rounds, you have this gun', enough: 'You have as many as you can carry', stays: 'Always with you',
     worth: 'Worth', each: 'Each', damage: 'Damage', loaded: 'Loaded', heals: 'Heals', amount: 'Amount',
   },
   title: 'MORRO',
+  deploy: 'Prepare raid',
+  recovered: 'Radio log secured. Extract for payment',
   subtitle: 'Something got out. The city is empty.',
   raid: 'Raid: Praia',
   oldRaid: 'Old map: Morro do Sereno',
@@ -47,18 +53,36 @@ export const TEXT = {
   money,
   stash: (worth: number, raids: number, out: number, best: number) =>
     `Stash ${money(worth)}. Out alive ${out} of ${raids} ${raids === 1 ? 'raid' : 'raids'}${best ? `, best haul ${money(best)}` : ''}.`,
-  briefing: 'Search the houses, then get out alive. Whatever is in your backpack when you die stays there. They hear you.',
+  briefing: 'Search the houses. Signal a ride and board before the last rescue. Die and lose everything you carry.',
   open: Object.fromEntries(Object.entries(CONTAINERS).map(([k, c]) => [k, `F: OPEN ${c.name.toUpperCase()}`])) as Record<ContainerKind, string>,
   container: Object.fromEntries(Object.entries(CONTAINERS).map(([k, c]) => [k, c.name.toUpperCase()])) as Record<ContainerKind, string>,
   bag: 'BACKPACK',
   alarmBar: 'ALARM',
+  raidPhase: { day: 'DAYLIGHT', dusk: 'DUSK', night: 'NIGHT', final: 'FINAL RESCUE' },
+  phaseChange: { day: 'SUNSET', dusk: 'NIGHTFALL', night: 'FINAL CALL' },
+  lastDeparture: 'LAST DEPARTURE',
   search: Object.fromEntries(Object.entries(CONTAINERS).map(([k, c]) => [k, `HOLD F: SEARCH ${c.name.toUpperCase()}`])) as Record<ContainerKind, string>,
   call: 'F: SIGNAL FOR A WAY OUT',
-  holdOut: (left: number) => `HOLD OUT ${left}`,
-  goBack: 'GET BACK TO THE EXIT',
-  called: 'Signalled. They heard it too',
-  missed: 'Your way out is gone',
+  callTrain: 'F: CALL METRO',
+  callBoat: 'F: LAUNCH FIREWORKS',
+  signalling: (left: number) => `SIGNAL SENT · ANSWER IN ${left}s`,
+  arrival: (name: string, left: number) => `${name} · RIDE ARRIVES IN ${left}s`,
+  board: (name: string, left: number) => `GET ON ${name} · LEAVES IN ${left}s`,
+  stay: (left: number) => `STAY ON · LEAVING IN ${left}s`,
+  extracting: 'EXTRACTING',
+  cooldown: (left: number) => `NEXT CALL IN ${left}s`,
+  called: 'Signal sent. No need to wait here',
+  coming: 'Signal received. Your ride is on its way',
+  arrived: 'Your ride is here. Get on and stay on',
+  missed: 'Your ride left without you',
+  final: 'Final rescue inbound',
+  dusk: 'Sunset. Night is coming',
+  finalBoard: 'FINAL RESCUE · GET ON AT ANY EXIT',
+  expired: 'The last rescue has departed',
   alarm: 'The hill is awake',
+  reported: 'Militia radio · Position reported',
+  missing: 'Militia radio · Patrol missed check-in',
+  dispatch: 'Militia leaving the police station',
   out: 'You got out',
   brought: (worth: number) => `Brought home ${money(worth)}.`,
   lost: (worth: number) => `Lost ${money(worth)}.`,
@@ -80,10 +104,11 @@ export const TEXT = {
   controls: 'Controls',
   controlList: [
     ['Move', 'W A S D'], ['Aim / Fire', 'Mouse / LMB'], ['Aim down sights', 'RMB'], ['Sprint', 'Shift'], ['Tactical sprint', 'Shift x2'],
-    ['Jump / Mantle', 'Space'], ['Crouch / Slide', 'C / Ctrl'], ['Reload', 'R'], ['Machete', 'V'],
-    ['Kick', 'E'], ['Insert plate', 'X'], ['Search / Take / Signal', 'F'], ['Inspect', 'I'],
-    ['Backpack', 'Tab'], ['Guns', '1, 2 / Wheel'], ['Draw machete', '3'], ['Use medkit', '4'], ['Pause', 'Esc'],
-    ['Practice: waves', 'G'], ['Call a Possessed', 'K'], ['Call a Sprinter', '6'], ['Call an Electrician', '7'], ['Call a Bruiser', '8'],
+    ['Jump / Mantle', 'Space'], ['Crouch / Slide', 'C / Ctrl'], ['Reload', 'R'], ['Kick', 'E / V'],
+    ['Insert plates', 'G, hold or tap for more'], ['Search / Take / Signal', 'F'], ['Inspect', 'I'],
+    ['Backpack', 'Tab'], ['Tactical map', 'M / Caps Lock'], ['Ping', 'Middle mouse / Z'],
+    ['Guns', '1, 2 / Wheel'], ['Draw machete', '3'], ['Use medkit', '4'], ['Pause', 'Esc'],
+    ['Practice: waves', 'N'], ['Call a Possessed', 'K'], ['Call a Sprinter', '6'], ['Call an Electrician', '7'], ['Call a Bruiser', '8'],
     ['Call a mixed group', '9'], ['Call three Gangsters', 'H'], ['Call a Scavenger', 'J'], ['Call a Militia squad', 'L'], ['Send them away', '0'],
   ],
   sensitivity: 'Sensitivity',
@@ -186,6 +211,12 @@ const HTML = `
 <div class="m-wave"><b></b><span></span></div>
 <div class="m-loud"><i></i></div>
 <div class="m-raid">
+  <div class="m-raid-clock">
+    <strong aria-live="polite"></strong>
+    <div class="m-next-phase"><span></span><b></b></div>
+    <div class="m-departure"><span>${TEXT.lastDeparture}</span><b></b></div>
+    <small class="m-objective" hidden></small>
+  </div>
   <div class="m-alarm"><span>${TEXT.alarmBar}</span><div class="m-bar"><i></i></div></div>
   <div class="m-bag"><span>${TEXT.bag}</span><b></b><div class="m-slots"></div></div>
 </div>
@@ -433,8 +464,8 @@ export class Hud {
       if (e.cell === undefined) this.gained(e.item, e.amount);
     } else if (e.type === 'healed') {
       this.gained('medkit', Math.round(e.amount), TEXT.health);
-    } else if (e.type === 'full') {
-      this.say(TEXT.full);
+    } else if (e.type === 'full' || e.type === 'noPlates') {
+      this.say(TEXT[e.type]);
     } else if (e.type === 'raid') {
       if (e.state !== 'out') this.say(TEXT[e.state]);
     } else if (e.type === 'message' || e.type === 'wave') {
@@ -499,14 +530,24 @@ export class Hud {
     this.scale('doing', '.m-use i', s.doing);
   }
 
-  /** Backpack, alarm and ways out. */
+  /** Backpack, alarm, raid clock and ways out. */
   private raid(s: HudState) {
-    if (this.changed('raid', s.raid ? 1 : 0)) for (const sel of ['.m-raid', '.m-exits']) this.q(sel).style.display = s.raid ? '' : 'none';
+    if (this.changed('raid', s.raid ? 1 : 0)) {
+      this.el.classList.toggle('in-raid', s.raid);
+      for (const sel of ['.m-raid', '.m-exits']) this.q(sel).style.display = s.raid ? '' : 'none';
+    }
     if (!s.raid) return;
+    this.raidClock(s.raidPhase, s.raidTime);
+    if (this.changed('objective', s.objective)) {
+      const line = this.q('.m-objective');
+      line.hidden = !s.objective;
+      line.textContent = s.objective;
+    }
     if (this.changed('bag', s.bag) || this.changed('worth', s.worth)) {
       this.q('.m-bag b').textContent = money(s.worth);
       this.q('.m-slots').innerHTML = Array.from({ length: s.bagSize }, (_, i) => `<i${i < s.bag ? ' class="full"' : ''}></i>`).join('');
     }
+    if (this.changed('alarmVisible', Number(s.alarm > 0))) this.q('.m-alarm').style.display = s.alarm > 0 ? '' : 'none';
     this.scale('alarm', '.m-alarm i', s.alarm);
     const box = this.q('.m-exits');
     while (box.children.length < s.exits.length) box.appendChild(document.createElement('div'));
@@ -515,8 +556,30 @@ export class Hud {
       if (this.changed(EXIT_KEYS[i][0], e.shown ? 1 : 0)) el.style.display = e.shown ? '' : 'none';
       if (!e.shown) continue;
       if (this.changed(EXIT_KEYS[i][1], e.x * 10_000 + e.y)) el.style.transform = `translate(${e.x}px, ${e.y}px) translate(-50%, -50%)`;
-      if (this.changed(EXIT_KEYS[i][2], e.far)) el.textContent = `${e.name} ${e.far} m`;
+      if (this.changed(EXIT_KEYS[i][2], e.far) || el.dataset.stop !== e.name) {
+        el.dataset.stop = e.name;
+        el.textContent = `${e.name} ${e.far} m`;
+      }
     }
+  }
+
+  private raidClock(phase: HudState['raidPhase'], elapsed: number) {
+    const speed = RAID.debug.speed;
+    const speedChanged = this.changed('clockSpeed', speed);
+    if (this.changed('raidPhase', phase) || speedChanged) {
+      this.q('.m-raid-clock').dataset.phase = phase;
+      this.q('.m-raid-clock strong').textContent = TEXT.raidPhase[phase] + (speed > 1 ? ' ×' + speed : '');
+      this.q('.m-next-phase').hidden = phase === 'final';
+      if (phase !== 'final') this.q('.m-next-phase span').textContent = TEXT.phaseChange[phase];
+    }
+    const { dusk, night, finalCall, departure } = RAID.clock;
+    if (phase !== 'final') {
+      const next = phase === 'day' ? dusk : phase === 'dusk' ? night : finalCall;
+      const left = Math.max(0, Math.ceil(next - elapsed));
+      if (this.changed('nextRaidPhase', left)) this.q('.m-next-phase b').textContent = clock(left);
+    }
+    const left = Math.max(0, Math.ceil(departure - elapsed));
+    if (this.changed('lastDeparture', left)) this.q('.m-departure b').textContent = clock(left);
   }
 
   private revive() {

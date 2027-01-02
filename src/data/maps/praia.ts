@@ -1,5 +1,5 @@
-import type { Block, MapDef, MapEntity, PalmDef, SeaDef, TexSet } from '../../world/mapFormat';
-import { cityKit, type Range, type Rect } from './city';
+import type { Block, MapDef, MapEntity, PalmDef, SeaDef, TexSet, V3 } from '../../world/mapFormat';
+import { cityKit, minus, type Range, type Rect } from './city';
 import { box, crate, flight as stairway, light, stairs, wallEW, wallNS, woodCrate, type Tex } from './kit';
 import { east, EAST_STREETS, HARBOUR } from './praiaEast';
 import { west, WEST_STREETS } from './praiaWest';
@@ -9,7 +9,7 @@ import { west, WEST_STREETS } from './praiaWest';
  * 220, the map's whole width. This file has the middle and what all of it shares, praiaWest.ts and praiaEast.ts the rest. The city's blocks line up with those of the old map's downtown, which joins it in the north.
  *
  *   z 120  the town's first row of houses, see jardins.ts. Barricades across the side streets that lead elsewhere
- *   z 144  the city's front: apartments, a hotel, a bar and a market to go into
+ *   z 144  the city's front: apartments, a hotel, a bar and a market to go into. Alleys between them lead to the town
  *   z 148  avenue, y -3
  *   z 162  calcadao, the wave-patterned promenade, with kiosks and palms
  *   z 170  sand, a metre lower, level and then sloping
@@ -32,6 +32,11 @@ const STREETS: Range[] = [...WEST_STREETS, [-58, -50], [-8, 10], [50, 58], ...EA
 
 const city = cityKit(G);
 const { S, blocks, entities, put, foe, supply, find, shell, flight, well, bulb, heap } = city;
+
+/** A cluster sheltering indoors, with a walkable point on the street outside. */
+function sleepers(emergeAt: V3, ...sites: [at: V3, yaw: number][]) {
+  for (const [at, yaw] of sites) entities.push({ type: 'enemy_spawn', enemy: 'possessed', at, yaw, dormant: true, emergeAt });
+}
 
 export const sea: SeaDef = { y: -5, shore: SLOPE + (SAND + 5) * ((END - SLOPE) / FALL), slope: FALL / (END - SLOPE), x: [-590, 530], z: 620, sand: [WEST, HARBOUR.x[0]] };
 /** Height of the sand at z. */
@@ -96,26 +101,34 @@ function flats(x0: number, x1: number, storeys: number, paint: string, from?: nu
     ...[x0, x1 - 0.5].map((x) => box(x, x + 0.5, y0, top + 1, FRONT - 1.25, FRONT, paint, plain)),
     box(x0 + 0.5, x1 - 0.5, top, top + 1, FRONT - 1.25, FRONT, paint, plain),
     // Water tank and lift house.
-    box(x0 + 2, x0 + 6, top, top + 2.5, NORTH + 6, NORTH + 11, 'centro_render'),
+    box(x0 + 2, Math.min(x0 + 6, x1 - 1), top, top + 2.5, NORTH + 6, NORTH + 11, 'centro_render'),
   );
   const rail = paint === 'centro_limewash' ? 'centro_render' : 'centro_limewash';
   for (let i = 0; i < storeys; i++) put(box(x0 + 0.5, x1 - 0.5, y0 + i * STOREY - (i || from === undefined ? 0.15 : 0), y0 + i * STOREY + 0.9, FRONT - 1.25, FRONT - 0.125 * (i % 2), i % 5 === 3 ? paint : rail, plain));
 }
 
 flats(-110, -97, 9, 'centro_limewash', undefined, 'feira_red');
-flats(-97, -84, 12, 'centro_render');
-flats(-70, -58, 10, 'favela_blue', undefined, 'feira_green');
-flats(-50, -36, 11, 'centro_render', undefined, 'praia_canvas');
-flats(-36, -22, 8, 'cidade_azulejo');
-flats(10, 18, 10, 'favela_coral');
-flats(42, 50, 12, 'centro_render');
+flats(-97, -87, 12, 'centro_render');
+flats(-67, -58, 10, 'favela_blue', undefined, 'feira_green');
+flats(-50, -39, 11, 'centro_render', undefined, 'praia_canvas');
+flats(-36, -25, 8, 'cidade_azulejo');
+flats(10, 15, 10, 'favela_coral');
+flats(45, 50, 12, 'centro_render');
 flats(58, 72, 9, 'centro_limewash', undefined, 'feira_green');
-flats(72, 90, 11, 'favela_cream', undefined, 'feira_red');
+flats(75, 90, 11, 'favela_cream', undefined, 'feira_red');
+
+/** Alleys through the front to the town, by their western side. They meet the back doors and gaps of the street behind, see jardins.ts. */
+const ALLEYS = [-87, -70, -39, -25, 15, 42, 72], ALLEY = 3;
+ALLEYS.forEach((x, i) => {
+  // A lamp on the wall halfway, and something to hide behind that leaves room to pass.
+  entities.push({ ...light([x + 0.3, S + 3.5, 131], 14, 14, '#ffac55', i % 3 === 1 ? 0.2 : undefined), dusk: true } as MapEntity);
+  put((i % 2 ? crate : woodCrate)(x + ALLEY - 0.7, S, 124 + (i % 3) * 1.5, i * 7));
+});
 
 // The market: one room of empty shelves below ten storeys.
 {
   const x: Range = [-84, -70], z: Range = [128, FRONT], h = 3.5;
-  shell({ x, z, h, bay: 0, floors: [{ out: 'centro_render', in: 'favela_cream', floor: 'shopping_inlay', top: 'favela_concrete' }], holes: [[0, 's', -79, -75, 0, 2.75], [0, 's', -83, -80, 0.75, 2.5], [0, 's', -74, -71, 0.75, 2.5]] });
+  shell({ x, z, h, bay: 0, floors: [{ out: 'centro_render', in: 'favela_cream', floor: 'shopping_inlay', top: 'favela_concrete' }], holes: [[0, 's', -79, -75, 0, 2.75], [0, 's', -83, -80, 0.75, 2.5], [0, 's', -74, -71, 0.75, 2.5], [0, 'w', 136.5, 138], [0, 'e', 138, 139.5]] });
   put(box(x[0], x[1], S, S + h, NORTH, z[0], 'centro_render'));
   flats(x[0], x[1], 10, 'favela_plaster', S + h);
   for (const [a, b] of [[-82, -78.5], [-75.5, -72]]) for (const at of [132, 136]) put(box(a, b, S, S + 1.75, at, at + 0.75, 'favela_groceries', { texScale: 1.75 }));
@@ -133,7 +146,7 @@ flats(72, 90, 11, 'favela_cream', undefined, 'feira_red');
   const x: Range = [-22, -8], z: Range = [131, FRONT], h = 3.5;
   shell({
     x, z, h, bay: 0, floors: [{ out: 'cidade_azulejo', in: 'cidade_azulejo', floor: 'favela_terrazzo', top: 'favela_concrete' }],
-    holes: [[0, 's', -20.5, -17, 0, 2.75], [0, 's', -15.5, -10, 0, 2.75], [0, 'e', 138, 142.5, 0, 2.75], [0, 'e', 133, 135, 1, 2.5]],
+    holes: [[0, 's', -20.5, -17, 0, 2.75], [0, 's', -15.5, -10, 0, 2.75], [0, 'e', 138, 142.5, 0, 2.75], [0, 'e', 133, 135, 1, 2.5], [0, 'w', 140.5, 142]],
   });
   put(box(x[0], x[1], S, S + h, NORTH, z[0], 'centro_render'));
   flats(x[0], x[1], 9, 'centro_limewash', S + h);
@@ -152,26 +165,25 @@ flats(72, 90, 11, 'favela_cream', undefined, 'feira_red');
   bulb(-18, S, 133.2, h, 6, 0.3);
 }
 
-// The hotel: a hall, two floors of rooms, and a terrace that looks over the whole beach.
+// The hotel: a hall, two floors of rooms, and a terrace that looks over the whole beach and, behind a yard, the town.
 {
   const x: Range = [18, 42], z: Range = [126, FRONT], h = 3.75, at = (n: number) => S + n * h;
   const A = well('w', 38, 127.75, h, 2), B = well('e', 38, 130.25, h, 2);
   const floor = { out: 'centro_limewash', in: 'favela_cream' };
   shell({
     x, z, h, bay: 4, sill: [0.75, 2.5], floors: [{ ...floor, floor: 'shopping_inlay' }, { ...floor, in: 'centro_render', floor: 'favela_boards' }, { ...floor, floor: 'favela_boards', top: 'favela_ceramic' }],
-    holes: [[0, 's', 27, 33, 0, 3], [0, 'w', 128, 130], [1, 's', 28, 32, 0, 2.75], [2, 's', 28, 32, 0, 2.75]], gone: [[A], [B], [A]],
+    holes: [[0, 's', 27, 33, 0, 3], [0, 'n', 31.5, 33.5, 0, 2.75], [0, 'w', 128, 130], [0, 'e', 131.5, 133.5], [1, 's', 28, 32, 0, 2.75], [2, 's', 28, 32, 0, 2.75]], gone: [[A], [B], [A]],
   });
-  put(box(x[0], x[1], S, S + 20, NORTH, z[0], 'centro_limewash', { texScale: 3 }));
   flight('w', 38, at(0), 127.75, h, 2);
   flight('e', 38, at(1), 130.25, h, 2);
   flight('w', 38, at(2), 127.75, h, 2);
   // Hall: columns, the desk and sofas.
   for (const px of [24, 36]) for (const pz of [133.5, 139]) put({ shape: 'cylinder', at: [px, S, pz], size: [0.8, h - 0.25, 0.8], sides: 8, tex: 'cidade_azulejo', texScale: 1.5 });
   put(box(22, 29, S, S + 1.1, 129.5, 130.25, { all: 'favela_boards', top: 'favela_terrazzo' }), box(20, 20.75, S, S + 0.5, 135, 138, 'favela_red_cement'), box(39.5, 40.25, S, S + 0.5, 135, 138, 'favela_red_cement'));
-  find('till', 's', 126.25, 23, S);
-  find('files', 's', 126.25, 25, S);
+  find('till', 's', 126.25, 23.5, S);
+  find('files', 's', 126.25, 22, S);
   find('safe', 's', 126.25, 27.5, S);
-  find('locker', 'w', 41.75, 141, S);
+  find('locker', 'w', 41.75, 139.5, S);
   // A corridor from the stairs, with rooms towards the sea.
   for (const n of [1, 2]) {
     const y = at(n);
@@ -180,9 +192,9 @@ flats(72, 90, 11, 'favela_cream', undefined, 'feira_red');
     for (const bed of [19, 31.25, 39.25]) put(box(bed, bed + 1.75, y, y + 0.5, 137.5, 139.5, { all: 'favela_boards', top: n === 1 ? 'praia_canvas' : 'feira_red' }));
     // Balconies, and the walls between them.
     put(box(27, 33, y - 0.25, y, FRONT, FRONT + 2, 'centro_render'), box(27, 33, y, y + 0.9, FRONT + 1.75, FRONT + 2, 'centro_render'), box(27, 27.25, y, y + 0.9, FRONT, FRONT + 1.75, 'centro_render'), box(32.75, 33, y, y + 0.9, FRONT, FRONT + 1.75, 'centro_render'));
-    find('drawer', 'e', 18.25, 141, y);
+    find('drawer', 'e', 18.25, 140.25, y);
     find(n === 1 ? 'drawer' : 'safe', 'n', 143.7, 35.5, y);
-    find('drawer', 'w', 41.75, 136, y);
+    find('drawer', 'w', 41.75, 135.5, y);
     bulb(22, y, 139, h, 6, n === 2 ? 0.3 : undefined);
     bulb(30, y, 132, h, 6);
     bulb(37.5, y, 139, h, 6);
@@ -191,11 +203,14 @@ flats(72, 90, 11, 'favela_cream', undefined, 'feira_red');
   bulb(30, S, 128, h, 6);
   // The terrace.
   const top = at(3), rail: TexSet = { all: 'centro_limewash', top: 'centro_render' };
-  put(box(18, 42, top, top + 1, 143.75, 144, rail), box(18, 18.25, top, top + 1, 126, 143.75, rail), box(41.75, 42, top, top + 1, 126, 143.75, rail));
+  put(box(18, 42, top, top + 1, 143.75, 144, rail), box(18, 42, top, top + 1, 126, 126.25, rail), box(18, 18.25, top, top + 1, 126.25, 143.75, rail), box(41.75, 42, top, top + 1, 126.25, 143.75, rail));
   put(box(33.75, 40, top, top + 1, 129, 129.25, rail), box(39.75, 40, top, top + 1, 126.25, 129, rail));
   for (const [px, pz, tex] of [[22, 140, 'praia_canvas'], [27.5, 141, 'feira_green'], [36, 140.5, 'praia_canvas']] as const) parasol(px, top, pz, tex);
   put(box(24, 28, top, top + 1.1, 131, 131.75, { all: 'praia_deck', top: 'favela_terrazzo' }));
   find('fridge', 's', 130, 26, top);
+  // The yard behind, where deliveries came. Open on all sides.
+  put(woodCrate(21, S, 123, 10, 1.25), woodCrate(22.4, S, 122.6, 30), crate(38.5, S, 123.5, 15), box(25.5, 27.5, S, S + 1.25, 124.7, 125.8, { all: 'favela_shutter', top: 'centro_rubble' }, { texScale: 1.25 }));
+  entities.push({ ...light([30.5, S + 3.2, 125.7], 16, 14), dusk: true } as MapEntity);
 }
 
 /** A parasol on its pole. Nothing holds anybody or anything up. */
@@ -212,8 +227,9 @@ function parasol(x: number, y: number, z: number, tex: string) {
 const container = (x: number, y: number, z: number, yaw: number, tex: string) =>
   put({ shape: 'box', at: [x, y, z], yaw, size: [6, 2.5, 2.5], tex: { all: tex, top: 'praia_rust', ...(tex === 'porto_blue' && { px: 'porto_doors', nx: 'porto_doors' }) }, texScale: 2.5 });
 STREETS.forEach(([a, b], i) => {
-  if (a > TOWN[0] && b < TOWN[1]) {
-    container(a + 3.25, G, NORTH + 2, 4, i % 2 ? 'porto_red' : 'porto_gold');
+  if (a > TOWN[0]) {
+    // Along the kerb, so that the town, and the airport in the east, can be seen and reached past it.
+    container(a + 1.5, G, NORTH + 3, 92, i % 2 ? 'porto_red' : 'porto_gold');
     put(box(b - 2.5, b - 2, G, G + 1, 127, 130, 'concrete_stripe'));
     return;
   }
@@ -403,14 +419,12 @@ const PIER: Range = [66, 70], HEAD: Rect = [63.5, 72.5, 214, 222];
   rail(HEAD[0], HEAD[1], HEAD[3] - 0.12, HEAD[3]);
   put(crate(65, S, 215.2, 12), crate(64.9, S, 216.4, -5), woodCrate(71.3, S, 220.8, 15));
   find('toolbox', 'n', HEAD[3] - 0.15, 66, S);
-  // A roof at the end, and the boat that takes people away.
+  // The east edge stays open so the rescue boat can pull alongside the pier.
   for (const x of [65, 70.8]) for (const z of [218, 221.4]) put(box(x, x + 0.2, S, S + 2.75, z, z + 0.2, 'praia_timber', { texScale: 1 }));
   hip(68, S + 2.75, 219.8, 7.4, 5, 1.2, 'praia_sheet');
-  boat(75.2, 218, 90, 'porto_red', 7.5, -5.5);
-  put(box(74.6, 75.8, -4.55, -3.9, 216.6, 216.8, 'favela_window', { texScale: 1.2 }));
   entities.push(
     { ...light([68, S + 2.4, 219.8], 16, 15, '#ffcf8a'), bare: true, beacon: 110 } as MapEntity, { ...light([69.8, S + 2.6, 196], 12, 12, '#ffc27a', 0.2), dusk: true } as MapEntity,
-    { type: 'extraction', at: [68, S, 217.5], size: [8, 3, 6.5], name: 'Speedboat' },
+    { type: 'extraction', at: [71, S, 218.5], size: [3, 3, 6], name: 'Pier', boat: [74.25, sea.y, 218.5] },
   );
 }
 
@@ -453,39 +467,48 @@ headland(EAST, 1, false);
 for (const [x, z, w, h, d, yaw] of [[-38, 204, 5, 2.9, 4, 20], [-35, 208.5, 6, 3.8, 5, 60], [18, 206, 5, 2.6, 4.5, 0], [44, 212, 7, 4, 6, 40]] as const) boulder(x, z, -6.75, w, h, d, yaw);
 
 put({ shape: 'prefab', name: 'jeep', at: [WEST + 6, G, 151.5], yaw: 172 });
-entities.push({ type: 'extraction', at: [WEST + 6, G, 154], size: [8, 3, 9], name: 'Buggy' }, { ...light([WEST - 2, G + 5.2, 155], 14, 14, '#dfe8d0', 0.3), bare: true } as MapEntity);
+entities.push({ ...light([WEST - 2, G + 5.2, 155], 14, 14, '#dfe8d0', 0.3), bare: true } as MapEntity);
+// Use the height just uphill of the centre so a standing body clears the sloped sand.
+entities.push({ type: 'extraction', at: [-220, sand(200.5), 201], size: [8, 2, 10], name: 'West beach', boat: [-220, sea.y, 208] });
 
 /** What the other stretches are built with. */
 export type Beach = typeof beach;
 const beach = {
-  ...city, G, BASE, SAND, NORTH, FRONT, STRAND, sand, settled, flats, dune, kiosk, bench, lamppost, palm, post, boat, bathers, volleyball, boulder, thing, trawler, container,
+  ...city, G, BASE, SAND, NORTH, FRONT, STRAND, sea, sand, settled, flats, dune, kiosk, bench, lamppost, palm, post, boat, bathers, volleyball, boulder, thing, trawler, container, sleepers,
 };
 west(beach);
 east(beach);
 
 // Solid air: over the roofs of the front, over the rocks, and where the water gets too deep ---------------------------------------
 
+/** Where the rescue boats lie. Solid air while there is no boat. */
+const BERTHS: [string, Rect][] = [['West beach', [-221.4, -218.6, DEEP, 211.4]], ['Pier', [HEAD[1], 75.6, 215, 221.9]]];
+const deep = (...at: Rect) => minus(at, BERTHS.map(([, berth]) => berth)).map(([x0, x1, z0, z1]) => box(x0, x1, BASE, 60, z0, z1, ''));
 for (const b of [
+  ...BERTHS.map(([gate, [x0, x1, z0, z1]]) => box(x0, x1, BASE, 60, z0, z1, '', { gate })),
   box(WEST - 26, WEST, G + 6, 60, NORTH - 6, 240, ''), box(EAST, EAST + 26, G + 6, 60, NORTH - 6, 240, ''),
   box(WEST - 26, WEST, BASE, G + 6, STRAND, 240, ''), box(EAST, EAST + 26, BASE, G + 6, STRAND, 240, ''),
   // Lower over the hotel's terrace and the top of the building site, which are open to everybody.
-  box(WEST, -244, S + 12.5, 60, NORTH, FRONT, ''), box(-244, -214, S + 14, 60, NORTH, FRONT, ''), box(-214, 18, S + 12.5, 60, NORTH, FRONT, ''), box(42, EAST, S + 12.5, 60, NORTH, FRONT, ''), box(18, 42, S + 12, 60, NORTH, 126, ''),
-  box(WEST, PIER[0] - 0.25, BASE, 60, DEEP, HEAD[2], ''), box(PIER[1] + 0.25, SANDS, BASE, 60, DEEP, HEAD[2], ''),
-  box(WEST, HEAD[0], BASE, 60, HEAD[2], 226, ''), box(HEAD[1], SANDS, BASE, 60, HEAD[2], 226, ''), box(HEAD[0], HEAD[1], BASE, 60, HEAD[3], 226, ''),
+  box(WEST, -244, S + 12.5, 60, NORTH, FRONT, ''), box(-244, -214, S + 14, 60, NORTH, FRONT, ''), box(-214, 18, S + 12.5, 60, NORTH, FRONT, ''), box(42, EAST, S + 12.5, 60, NORTH, FRONT, ''),
+  ...deep(WEST, PIER[0] - 0.25, DEEP, HEAD[2]), box(PIER[1] + 0.25, SANDS, BASE, 60, DEEP, HEAD[2], ''),
+  box(WEST, HEAD[0], BASE, 60, HEAD[2], 226, ''), ...deep(HEAD[1], SANDS, HEAD[2], 226), box(HEAD[0], HEAD[1], BASE, 60, HEAD[3], 226, ''),
   box(SANDS, HARBOUR.x[1], BASE, 60, HARBOUR.end, 226, ''), box(HARBOUR.x[1], EAST, BASE, 60, HARBOUR.rock, 226, ''),
 ]) put({ ...b, blocksShots: false, surface: 'concrete', note: 'edge of the beach' });
 
 // Who is here ------------------------------------------------------------------------------------------------------------
 
-foe('possessed', -92, SAND, 179, 90);
-foe('possessed', -56, G, 154, 270);
-foe('possessed', -38, SAND, 183, 0);
-foe('possessed', -15, S, 138, 180);
-foe('possessed', 24, SAND, 184, 90);
-foe('possessed', 30, S, 134, 180);
-foe('possessed', 36, G, 154, 270);
-foe('possessed', 58, S, 167, 90);
-foe('possessed', 68, S, 200, 0);
+// The building site, bar and warehouse each lead out to a circuit of the avenue and promenade.
+entities.push(
+  { type: 'nest', at: [-229.5, S, 139], emergeAt: [-225, G, 149], routes: [[-207, G, 149], [-181, G, 155], [-194, S, 166], [-224, S, 168], [-245, G, 154]] },
+  { type: 'nest', at: [134, S, 141], emergeAt: [130, G, 149], routes: [[110, G, 151], [121, S, 168], [154, S, 171], [174, G, 157], [145, G, 152]] },
+  { type: 'nest', at: [-20.5, S, 135.5], emergeAt: [-13, G, 149], routes: [[-25, G, 154], [-56, G, 156], [-74, S, 168], [-46, S, 169], [-13, S, 169]] },
+);
+
+// Sleepers shelter among the market shelves and behind the bar. The hotel is empty at the start.
+sleepers([-78, S, 145], [[-81.5, S, 134.75], 90], [[-81.5, S, 138.5], 90]);
+sleepers([-76, S, 146.5], [[-73.5, S, 139], 180], [[-77, S, 131], 180], [[-73.5, S, 134.5], 270]);
+sleepers([-18, G, 149], [[-20.5, S, 133.5], 90], [[-19.5, S, 139], 180]);
+sleepers([-10, G, 149], [[-10.5, S, 136], 0], [[-15.5, S, 141], 90]);
 foe('scavenger', -76, S, 134, 180);
 
 supply('rifle_ammo', 50, S - 1 + 3, 174.5);

@@ -4,7 +4,7 @@ import { box, crate, flight as stairway, light, stairs, wallEW, wallNS, woodCrat
 import type { Beach } from './praia';
 
 /**
- * The eastern stretch of the beach, x 90 to 220, below the future airport. From west to east:
+ * The eastern stretch of the beach, x 90 to 220, below the airport (aeroporto.ts). From west to east:
  *
  *    90  the last of the sand
  *   122  the fishing harbour: a quay level with the promenade, a basin to wade in between two moles, a fish market, containers.
@@ -16,14 +16,12 @@ export const EAST_STREETS: Range[] = [[104, 112], [158, 166]];
 export const HARBOUR = { x: [122, 207] as Range, edge: 199, end: 222, rock: 205 };
 
 export function east(b: Beach) {
-  const { S, G, BASE, SAND, FRONT, NORTH, STRAND, put, find, foe, supply, entities, shell, well, flight, bulb, pillar, flats, thing } = b;
+  const { S, G, BASE, SAND, FRONT, NORTH, STRAND, sea, put, find, foe, supply, entities, shell, well, flight, bulb, pillar, flats, thing, sleepers } = b;
   const { x: [W, E], edge, end, rock } = HARBOUR, FLOOR = S - 3;
   const paved: TexSet = { all: 'praia_granite', top: 'centro_setts' }, steel = 'cidade_steel';
 
   // The city's front ----------------------------------------------------------------------------------------------------------
   flats(90, 104, 10, 'cidade_azulejo', undefined, 'praia_canvas');
-  // What will be the airport's cargo terminal closes the view over the low roofs.
-  put(box(103, 220, G, G + 17, 114, 119.5, { all: 'aero_panel', top: 'favela_concrete' }, { texScale: 3 }));
 
   // The warehouse: one tall hall, with an office on a gallery at the back.
   {
@@ -138,7 +136,9 @@ export function east(b: Beach) {
   for (const [x, z] of [[W + mole - 0.7, 206], [W + mole - 0.7, 215], [E - mole + 0.7, 207], [E - mole + 0.7, 214]]) pillar(x, S, z, 0.45, 0.6, 'praia_rust');
   b.trawler(152, 201.75, 180);
   b.trawler(180, 202, 180);
-  for (const [x, z, yaw, tex, long] of [[131.5, 205, 88, 'porto_red', 6], [140, 211, 60, 'porto_gold', 6.5], [165, 212, 20, 'porto_blue', 7], [190, 210, 100, 'porto_red', 6], [134.4, 193, 92, 'porto_blue', 5.5]] as const) b.boat(x, z, yaw, tex, long, z < edge ? S - 1.4 : -5.5);
+  for (const [x, z, yaw, tex, long] of [[131.5, 205, 88, 'porto_red', 6], [140, 211, 60, 'porto_gold', 6.5], [159, 212, 20, 'porto_blue', 7], [190, 210, 100, 'porto_red', 6], [134.4, 193, 92, 'porto_blue', 5.5]] as const) b.boat(x, z, yaw, tex, long, z < edge ? S - 1.4 : -5.5);
+  // The rescue boat comes through the middle of the breakwater and noses up between the trawlers.
+  entities.push({ type: 'extraction', at: [168, FLOOR, 202], size: [7, 4, 8], name: 'Harbour quay', boat: [168, sea.y, 203.75] });
   // Breakwaters outside, with a gap for the boats.
   for (const [x, z, w, h, d, yaw] of [[126, 227, 8, 5, 6, 10], [133, 229, 7, 4.4, 6, 50], [140, 228, 8, 4.8, 6, 80], [147, 230, 6, 3.8, 5, 20], [184, 230, 6, 3.8, 5, 60], [191, 228, 8, 5, 6, 30], [198, 229, 7, 4.6, 6, 0], [206, 228, 9, 5.4, 7, 45], [118.5, 210, 5, 3, 4.5, 25], [118, 216, 6, 3.6, 5, 70]] as const) {
     b.boulder(x, z, -7, w, h, d, yaw);
@@ -188,9 +188,9 @@ export function east(b: Beach) {
     put(box(x - 0.08, x + 0.08, S, S + 5, z - 0.08, z + 0.08, steel));
     entities.push({ ...light([x + 0.3, S + 5, z], power, 18, '#ffc27a', flicker || undefined), bare: true, dusk: true } as MapEntity);
   }
-  // The boat that still goes out, at the end of the eastern mole.
+  // A moored trawler at the end of the eastern mole.
   b.trawler(197.7, 214, 90);
-  entities.push({ ...light([203, S + 3.4, 220.3], 16, 15, '#ffcf8a'), bare: true, beacon: 110 } as MapEntity, { type: 'extraction', at: [203.5, S, 217], size: [7, 3, 8], name: 'Fishing boat' });
+  entities.push({ ...light([203, S + 3.4, 220.3], 16, 15, '#ffcf8a'), bare: true, beacon: 110 } as MapEntity);
   put(box(202.95, 203.05, S, S + 3.5, 220.6, 220.7, steel));
 
   // The rock and its lighthouse -------------------------------------------------------------------------------------------------------------------
@@ -224,14 +224,11 @@ export function east(b: Beach) {
   }
 
   // Who is here ---------------------------------------------------------------------------------------------------------------------------------------
-  foe('possessed', 105, SAND, 182, 0);
-  foe('possessed', 125, S, 141, 180);
-  foe('possessed', 141, G, 158, 90);
-  foe('possessed', 150, S, 181, 180);
-  foe('possessed', 175, S, 140, 180);
-  foe('possessed', 184, S, 179, 0);
-  foe('possessed', 204, S, 204, 0);
-  foe('possessed', 213, S + 6.5, 189, 0);
+  // The warehouse and customs house shelter groups. One stays awake under the open fish-market roof.
+  sleepers([121, G, 149], [[117.5, S, 134], 180], [[124, S, 139.5], 90]);
+  sleepers([137, G, 149], [[131, S, 135], 90], [[141.5, S, 136.5], 90], [[142, S, 124], 90]);
+  sleepers([175, S, 146.5], [[172, S, 137.5], 90], [[181, S, 140], 180]);
+  entities.push({ type: 'enemy_spawn', enemy: 'possessed', at: [150, S, 180.5], yaw: 180, still: true });
   foe('scavenger', 168, S, 194, 90);
 
   supply('pistol_ammo', 145, S + 3, 124);
@@ -242,5 +239,5 @@ export function east(b: Beach) {
   supply('pistol_ammo', 160.5, S + 1, 178.4);
   supply('medkit', 129, S, 174.5);
 
-  entities.push({ type: 'player_start', at: [106, G, 126], yaw: 180 }, { type: 'player_start', at: [164, G, 126], yaw: 180 });
+  entities.push({ type: 'player_start', at: [108.5, G, 124.5], yaw: 180 }, { type: 'player_start', at: [164, G, 126], yaw: 180 });
 }

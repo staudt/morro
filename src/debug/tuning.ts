@@ -4,6 +4,7 @@ import { HEALTH } from '../data/health';
 import { INVENTORY } from '../data/items';
 import { MOVEMENT } from '../data/movement';
 import { DROPS, PICKUPS } from '../data/pickups';
+import { RAID } from '../data/raid';
 import { TURRET } from '../data/targets';
 import { WEAPONS } from '../data/weapons';
 
@@ -39,6 +40,25 @@ export function installTuning(release: () => void) {
     const note = document.createElement('div');
     note.textContent = 'Changes apply at once and are lost on reload.';
     box.append(note);
+    const clock = document.createElement('label');
+    clock.style.cssText = 'display:flex;align-items:center;justify-content:space-between;margin-top:12px;color:#ffb347';
+    const speed = document.createElement('select');
+    speed.style.cssText = 'font:inherit;background:#1b1d27;color:#fff;border:1px solid #444;padding:3px';
+    for (const n of [1, 5, 15, 30, 60]) {
+      const option = document.createElement('option');
+      option.value = String(n);
+      option.textContent = n === 1 ? '1× normal' : `${n}×`;
+      speed.append(option);
+    }
+    // The clock returns to normal at last call, even while this panel is closed.
+    speed.value = String(RAID.debug.speed);
+    speed.onchange = () => { RAID.debug.speed = Number(speed.value); };
+    clock.append('Raid clock speed', speed);
+    box.append(clock);
+    const hint = document.createElement('div');
+    hint.textContent = 'Changes the raid clock, not combat speed. Returns to 1× at last call.';
+    box.append(hint);
+    button('Reset clock speed', () => { RAID.debug.speed = 1; speed.value = '1'; });
     for (const [name, tree] of Object.entries(ROOTS)) walk(box, name, tree, name);
     return box;
   };

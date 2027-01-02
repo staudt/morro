@@ -15,6 +15,8 @@ export class EnemySenses {
   spot = 0;
   readonly lastSeen = v3();
   lastSeenAt = -Infinity;
+  /** Only direct sightings can be relayed. Squad guesses also write to lastSeen. */
+  witness?: { at: Vec3; time: number };
   /** The last body it went to look at, so it doesn't keep returning to it. */
   private checked: Enemy | null = null;
   private lookIn: number;
@@ -49,7 +51,10 @@ export class EnemySenses {
     const dx = at.x - eye.x, dz = at.z - eye.z;
     const dist = Math.hypot(dx, at.y - eye.y, dz);
     if (this.awareness === 'combat') {
-      if (dist <= S.combatRange && this.ctx.sees(eye, at)) this.sawPlayer();
+      if (dist <= S.combatRange && this.ctx.sees(eye, at)) {
+        this.sawPlayer();
+        this.recordSight();
+      }
       return null;
     }
     const calm = this.awareness === 'calm';
@@ -64,8 +69,21 @@ export class EnemySenses {
     }
     const far = clamp((apparent - S.near) / (range - S.near), 0, 1);
     this.spot += S.every / ((S.spotNear + (S.spotFar - S.spotNear) * far) * (1 + off / cone));
-    if (this.spot >= 1) return 'player';
+    if (this.spot >= 1) {
+      this.recordSight();
+      return 'player';
+    }
     return this.spot >= S.suspicious && calm ? copy3(player.pos) : null;
+  }
+
+  private recordSight() {
+    const w = this.witness;
+    if (!w) return;
+    const p = this.ctx.player.pos;
+    w.at.x = p.x;
+    w.at.y = p.y;
+    w.at.z = p.z;
+    w.time = this.ctx.time;
   }
 
   /** A calm enemy that sees a fresh body nearby goes to look at it, once. */
@@ -128,6 +146,7 @@ export class EnemySenses {
     this.at.x = n.pos.x;
     this.at.y = n.pos.y + 0.5;
     this.at.z = n.pos.z;
-    return this.ctx.world.clear(eye, this.at) || (n.fromPlayer && field.distance(me.pos) <= reach * S.pathMuffle);
+    // A sleeping enemy has the same hearing for both sides of a firefight.
+    return this.ctx.world.clear(eye, this.at) || (!me.dormant && n.fromPlayer && field.distance(me.pos) <= reach * S.pathMuffle);
   }
 }

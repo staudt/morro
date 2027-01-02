@@ -12,6 +12,8 @@ import { newItem, type Order } from './inventory';
 import { Sim } from './sim';
 
 const DT = 1 / 120;
+/** How long a ride waits under somebody's feet. */
+const STAY = RAID.transport.countdown;
 
 /** A field with a drawer in front of the player and an exit to the right. */
 function rig(...extra: MapEntity[]) {
@@ -42,6 +44,100 @@ function rig(...extra: MapEntity[]) {
     states: () => events.flatMap((e) => (e.type === 'raid' ? [e.state] : [])),
   };
 }
+
+test('fast forward crosses sunset once and preserves the whole last rescue', () => {
+  const g = rig();
+  try {
+    RAID.debug.speed = 60;
+    g.raid.time = RAID.clock.dusk - 1;
+    g.run(0.1);
+    expect(g.raid.time).toBeCloseTo(RAID.clock.dusk + 5);
+    expect(g.sim.time).toBeCloseTo(0.1);
+    expect(g.states()).toEqual(['dusk']);
+    g.raid.time = RAID.clock.finalCall - 0.01;
+    g.run(DT);
+    expect(g.raid.time).toBe(RAID.clock.finalCall);
+    expect(RAID.debug.speed).toBe(1);
+    expect(g.raid.finalRescue).toBe(true);
+    g.run(1);
+    expect(g.raid.time).toBeCloseTo(RAID.clock.finalCall + 1);
+  } finally {
+    RAID.debug.speed = 1;
+  }
+});
+
+describe('authored sleepers', () => {
+  const sleeper = () => {
+    const g = rig({ type: 'enemy_spawn', enemy: 'possessed', at: [0, 0, -8], yaw: 180, dormant: true });
+    return { ...g, enemy: g.sim.enemies.list[0] };
+  };
+
+  test('stays down in daylight even in sight', () => {
+    const g = sleeper();
+    g.run(1);
+    expect(g.enemy.dormant).toBe(true);
+    expect(g.enemy.state).toBe('lie');
+  });
+
+  test.each([true, false])('wakes to a 30 m noise from player=%s', (fromPlayer) => {
+    const g = sleeper();
+    g.sim.noise(v3(0, 0, -5), 30, fromPlayer, undefined, fromPlayer ? undefined : 'scavenger');
+    g.run(0.05);
+    expect(g.enemy.dormant).toBe(false);
+    expect(g.enemy.state).toBe('rise');
+    expect(g.enemy.search.lead).toEqual(v3(0, 0, -5));
+    g.run(1);
+    expect(g.enemy.standing).toBe(true);
+  });
+
+  test('wakes when the player approaches within a metre', () => {
+    const g = sleeper();
+    g.sim.player.spawn(v3(0, 0, -7.1), 0);
+    g.run(RAID.sleeper.check + DT);
+    expect(g.enemy.dormant).toBe(false);
+  });
+
+  test('a single nearby drawer noise stirs it without waking it', () => {
+    const g = rig({ type: 'enemy_spawn', enemy: 'possessed', at: [3, 0, -1.4], dormant: true });
+    const enemy = g.sim.enemies.list[0];
+    g.input.use = true;
+    g.run(0.1);
+    g.input.use = false;
+    g.run(0.1);
+    expect(enemy.dormant).toBe(true);
+    expect(enemy.state).toBe('lie');
+    expect(enemy.anim.speed).toBeGreaterThan(RAID.sleeper.idleRate);
+    expect(g.events.some((e) => e.type === 'sound' && e.name === 'enemy_groan')).toBe(true);
+  });
+
+  test('dusk takes an undisturbed sleeper to the street rather than revealing the player', () => {
+    const g = rig({ type: 'enemy_spawn', enemy: 'possessed', at: [0, 0, -8], dormant: true, emergeAt: [4, 0, -8] });
+    g.raid.time = RAID.clock.dusk + RAID.sleeper.stagger;
+    g.run(0.05);
+    const [enemy] = g.sim.enemies.list;
+    expect(enemy.dormant).toBe(false);
+    expect(enemy.search.lead).toEqual(v3(4, 0, -8));
+  });
+
+  test('killing a sleeper keeps it on the floor through sunset', () => {
+    const g = sleeper();
+    g.enemy.hurt({ zone: 'head', source: 'revolver', pos: g.enemy.pos, dir: v3(0, 0, -1),
+      force: 0, attackId: g.sim.nextAttackId(), amount: g.enemy.hp });
+    g.raid.time = RAID.clock.night;
+    g.run(1);
+    expect(g.enemy.state).toBe('dead');
+    expect(g.enemy.anim.clip).toBe('DownIdle');
+    expect(g.enemy.anim.speed).toBe(0);
+  });
+
+  test('a passing human wakes a sleeper without the player nearby', () => {
+    const g = sleeper();
+    g.sim.enemies.spawn('scavenger', v3(1, 0, -8), 0, { hunting: false });
+    g.run(RAID.sleeper.check + DT);
+    expect(g.enemy.dormant).toBe(false);
+    expect(g.enemy.search.lead.x).toBeCloseTo(1, 1);
+  });
+});
 
 describe('searching', () => {
   test('takes holding the key all the way, is heard, and works once', () => {
@@ -214,6 +310,29 @@ describe('the backpack', () => {
     expect(g.sim.pickups.items.map((p) => p.item.id)).toEqual(['revolver']);
   });
 
+  test('a gun the player has already only gives its rounds, on the ground and in a container', () => {
+    const g = rig(), { weapons, pickups } = g.sim;
+    g.sim.raid.containers[0].items.fill(null);
+    g.sim.raid.containers[0].supplies = false;
+    pickups.add({ ...newItem('revolver'), mag: 4 }, v3(0, 1, -0.6));
+    const had = weapons.reserveOf('revolver');
+    g.run(1);
+    g.tap('use');
+    expect(weapons.reserveOf('revolver')).toBe(had + 4);
+    expect(weapons.slots.map((s) => s?.id)).toEqual(['revolver', 'rifle', 'machete']);
+    expect(pickups.items.map((p) => p.item.mag)).toEqual([0]);
+    g.run(0.1);
+    expect(g.sim.inventory.target).toBeNull();
+
+    const b = opened('rifle', 'watch'), spare = b.sim.weapons.reserveOf('rifle');
+    b.order({ do: 'move', from: { at: 'box', i: 0 }, to: { at: 'pack', i: 0 } });
+    expect([b.inv.pack[0], b.box.items[0]?.mag]).toEqual([null, 0]);
+    expect(b.sim.weapons.reserveOf('rifle')).toBe(spare + 5);
+    // Nor by swapping another one for it.
+    b.order({ do: 'move', from: { at: 'gun', i: 0 }, to: { at: 'box', i: 0 } });
+    expect(b.guns()).toEqual(['revolver', 'rifle', 'machete']);
+  });
+
   test('the hands are busy while it is open, the feet are not, and walking away closes a container', () => {
     const g = opened('watch');
     g.input.fire = true;
@@ -243,25 +362,218 @@ describe('getting out', () => {
     return g;
   };
 
-  test('works after holding out for the whole time', () => {
+  test('the signal is answered first, then the ride arrives and leaves with whoever stays', () => {
     const g = inExit();
     expect(g.raid.called?.name).toBe('Exit');
-    for (let i = 1; i < RAID.exit.time; i++) {
-      // Whoever comes would push them out of the zone.
-      g.sim.enemies.clear();
-      g.run(1);
-    }
+    g.run(RAID.exit.signal - 0.2);
+    expect(g.states()).toEqual(['called']);
+    g.run(0.3);
+    expect(g.states()).toEqual(['called', 'coming']);
+    g.run(RAID.exit.travel);
+    expect(g.states()).toEqual(['called', 'coming', 'arrived']);
+    g.run(STAY - 0.3);
     expect(g.raid.state).toBe('on');
-    g.run(1.5);
-    expect(g.states()).toEqual(['called', 'out']);
+    g.run(0.3);
+    expect(g.states()).toEqual(['called', 'coming', 'arrived', 'out']);
   });
 
-  test('is called off when the player stays away', () => {
+  test('stepping out during the countdown misses the ride', () => {
     const g = inExit();
-    g.run(2);
+    g.run(RAID.exit.time + STAY - 0.5);
+    expect(g.raid.on?.name).toBe('Exit');
     g.sim.player.spawn(v3(0, 0, 10), 0);
-    g.run(3);
-    expect(g.states()).toEqual(['called', 'missed']);
+    g.run(0.05);
+    expect(g.states()).toEqual(['called', 'coming', 'arrived', 'missed']);
+    g.sim.player.spawn(v3(12, 0, 0), 0);
+    g.run(STAY + 1);
+    expect(g.raid.state).toBe('on');
+  });
+
+  test('getting on just before it would leave is in time', () => {
+    const g = inExit();
+    g.sim.player.spawn(v3(0, 0, 10), 0);
+    g.run(RAID.exit.time + RAID.exit.board - 0.2);
+    g.sim.player.spawn(v3(12, 0, 0), 0);
+    g.run(STAY + 0.2);
+    expect(g.raid.state).toBe('out');
+  });
+
+  test('calling does not create enemies or raise the alarm', () => {
+    const g = inExit();
+    g.run(RAID.exit.time + 0.1);
+    expect(g.sim.enemies.alive).toBe(0);
+    expect(g.raid.alarm).toBe(0);
+    expect(g.raid.raised).toBe(0);
+  });
+
+  test('the pickup arrives even if the player leaves and can be boarded on return', () => {
+    const g = inExit();
+    g.sim.player.spawn(v3(0, 0, 10), 0);
+    g.run(RAID.exit.time + 0.1);
+    expect(g.raid.boarding).toBe(true);
+    g.sim.player.spawn(v3(12, 0, 0), 0);
+    g.run(STAY + 0.1);
+    expect(g.states()).toEqual(['called', 'coming', 'arrived', 'out']);
+  });
+
+  test('a missed pickup cools down only its own exit', () => {
+    const g = rig({ type: 'extraction', at: [-12, 0, 0], size: [4, 3, 4], name: 'Other' });
+    g.sim.health.godMode = true;
+    g.sim.player.spawn(v3(12, 0, 0), 0);
+    g.tap('use');
+    g.sim.player.spawn(v3(-12, 0, 0), 0);
+    g.run(RAID.exit.time + RAID.exit.board + 0.1);
+    expect(g.states()).toEqual(['called', 'coming', 'arrived', 'missed']);
+    const [first, other] = g.raid.exits;
+    expect(first.readyAt).toBeGreaterThan(g.raid.time);
+    expect(other.readyAt).toBeLessThanOrEqual(g.raid.time);
+    g.sim.player.spawn(v3(12, 0, 0), 0);
+    g.run(0.05);
+    g.tap('use');
+    expect(g.raid.called).toBeNull();
+    g.sim.player.spawn(v3(-12, 0, 0), 0);
+    g.run(0.05);
+    g.tap('use');
+    expect(g.raid.called).toBe(other);
+    g.sim.player.spawn(v3(12, 0, 0), 0);
+    g.run(0.05);
+    g.tap('use');
+    expect(g.raid.called).toBe(other);
+  });
+
+  test('restart clears pickup and cooldown state', () => {
+    const g = inExit();
+    g.sim.player.spawn(v3(0, 0, 10), 0);
+    g.run(RAID.exit.time + RAID.exit.board + 0.1);
+    expect(g.raid.exits[0].readyAt).toBeGreaterThan(g.raid.time);
+    g.sim.restart();
+    expect(g.raid.called).toBeNull();
+    expect(g.raid.boarding).toBe(false);
+    expect(g.raid.exits[0].readyAt).toBe(0);
+  });
+
+  test('a missed stop accepts another signal once its cooldown expires', () => {
+    const g = inExit();
+    g.sim.player.spawn(v3(0, 0, 10), 0);
+    g.run(RAID.exit.time + RAID.exit.board + RAID.exit.cooldown);
+    g.sim.player.spawn(v3(12, 0, 0), 0);
+    g.run(0.05);
+    g.tap('use');
+    expect(g.states()).toEqual(['called', 'coming', 'arrived', 'missed', 'called']);
+  });
+
+  test('an open backpack does not stop the ride from leaving', () => {
+    const g = inExit();
+    g.tap('bag');
+    g.run(RAID.exit.time + STAY + 0.1);
+    expect(g.sim.inventory.open).toBe(false);
+    expect(g.raid.state).toBe('out');
+  });
+});
+
+describe('final rescue', () => {
+  test('final service overrides cooldown and requires boarding before departure', () => {
+    const g = rig();
+    g.sim.health.godMode = true;
+    g.sim.player.spawn(v3(12, 0, 0), 0);
+    g.raid.exits[0].readyAt = RAID.clock.departure + RAID.exit.cooldown;
+    g.raid.time = RAID.clock.finalCall - 0.1;
+    g.run(0.2);
+    expect(g.raid.finalRescue).toBe(true);
+    g.raid.time = RAID.clock.departure - RAID.exit.board + 0.1;
+    g.run(0.1);
+    expect(g.raid.on).toBe(g.raid.exits[0]);
+    expect(g.raid.state).toBe('on');
+    g.run(STAY);
+    expect(g.raid.state).toBe('out');
+  });
+
+  test('getting on in the last moment holds the departure, and stepping off ends the raid', () => {
+    const g = rig();
+    g.sim.health.godMode = true;
+    g.sim.player.spawn(v3(12, 0, 0), 0);
+    g.raid.time = RAID.clock.departure - 0.1;
+    g.run(1);
+    expect(g.raid.time).toBe(RAID.clock.departure);
+    expect(g.raid.state).toBe('on');
+    g.sim.player.spawn(v3(0, 0, 10), 0);
+    g.run(0.05);
+    expect(g.raid.state).toBe('expired');
+  });
+
+  test('a ride that left during the last rescue does not come back', () => {
+    const g = rig();
+    g.sim.health.godMode = true;
+    g.sim.player.spawn(v3(12, 0, 0), 0);
+    g.raid.time = RAID.clock.departure - RAID.exit.board + 0.1;
+    g.run(1);
+    g.sim.player.spawn(v3(0, 0, 10), 0);
+    g.run(0.05);
+    g.sim.player.spawn(v3(12, 0, 0), 0);
+    g.run(5);
+    expect(g.raid.on).toBeNull();
+    expect(g.raid.isCalled(g.raid.exits[0])).toBe(false);
+    expect(g.raid.state).toBe('on');
+  });
+
+  test('being away at the last departure loses the raid', () => {
+    const g = rig();
+    g.sim.health.godMode = true;
+    g.raid.time = RAID.clock.departure - 0.1;
+    g.run(0.2);
+    expect(g.raid.state).toBe('expired');
+    expect(g.states()).not.toContain('out');
+    g.tap('use');
+    expect(g.raid.state).toBe('expired');
+    g.sim.restart();
+    expect(g.raid.state).toBe('on');
+    expect(g.raid.time).toBe(0);
+    expect(g.raid.finalRescue).toBe(false);
+    expect(g.raid.on).toBeNull();
+  });
+
+  test('a late call cannot postpone departure', () => {
+    const g = rig();
+    g.sim.health.godMode = true;
+    g.sim.player.spawn(v3(12, 0, 0), 0);
+    g.raid.time = RAID.clock.departure - RAID.exit.time - 0.1;
+    g.tap('use');
+    g.sim.player.spawn(v3(0, 0, 10), 0);
+    g.run(RAID.exit.time + 0.2);
+    expect(g.raid.state).toBe('expired');
+    expect(g.states()).not.toContain('out');
+  });
+
+  test('final service permits boarding at a different exit from the regular call', () => {
+    const g = rig({ type: 'extraction', at: [-12, 0, 0], size: [4, 3, 4], name: 'Other' });
+    g.sim.health.godMode = true;
+    g.sim.player.spawn(v3(12, 0, 0), 0);
+    g.tap('use');
+    g.sim.player.spawn(v3(-12, 0, 0), 0);
+    g.raid.time = RAID.clock.departure - RAID.exit.board + 0.1;
+    g.run(0.05);
+    expect(g.raid.on?.name).toBe('Other');
+    g.run(STAY);
+    expect(g.raid.state).toBe('out');
+  });
+
+  test('a regular boarding window continues through final departure', () => {
+    const g = rig();
+    g.sim.health.godMode = true;
+    g.sim.player.spawn(v3(12, 0, 0), 0);
+    g.tap('use');
+    g.sim.player.spawn(v3(0, 0, 10), 0);
+    g.run(RAID.exit.time);
+    expect(g.raid.boarding).toBe(true);
+    g.raid.time = RAID.clock.finalCall - 0.1;
+    g.run(0.2);
+    expect(g.raid.finalRescue).toBe(true);
+    g.raid.time = RAID.clock.departure - 0.2;
+    g.sim.player.spawn(v3(12, 0, 0), 0);
+    g.run(0.1);
+    expect(g.raid.on).toBe(g.raid.exits[0]);
+    g.run(STAY);
+    expect(g.raid.state).toBe('out');
   });
 });
 

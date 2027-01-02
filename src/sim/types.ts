@@ -12,6 +12,7 @@ import type { CollisionWorld } from '../world/trace';
 import type { Undergrowth } from '../world/undergrowth';
 import type { Item } from './inventory';
 import type { Player } from './player';
+import type { Way } from './dock';
 import type { Container } from './raid';
 
 /** What an actor's body is playing. The renderer follows `seq` to know when to restart a clip. */
@@ -29,6 +30,8 @@ export interface ActorAnim {
 
 /** A sound enemies can hear, radius in metres. */
 export interface Noise {
+  /** Extraction lures are investigated only by possessed. */
+  lure?: boolean;
   pos: Vec3;
   radius: number;
   fromPlayer: boolean;
@@ -110,6 +113,11 @@ export interface Actor {
 
 /** Shared services every sim system gets. Implemented by Sim in sim.ts. */
 export interface SimContext {
+  readonly raid?: {
+    readonly time: number;
+    /** How somebody at `from` gets to a player on a waiting ride, and where to go next. Null when there is nothing special about it. */
+    way(from: Vec3, out: Vec3): Way | null;
+  };
   readonly world: CollisionWorld;
   readonly nav: NavGrid;
   /** Leaves that hide and rustle, on maps with a forest. */

@@ -420,9 +420,9 @@ test('random play in a messy room never ends inside a solid, and repeats exactly
 
 describe('in the sea', () => {
   /** A flat sea bed this far under the surface. */
-  const under = (depth: number, hold: Partial<InputFrame> = {}) => {
+  const under = (depth: number, hold: Partial<InputFrame> = {}, shore = -100) => {
     const r = new Rig([FLOOR]);
-    Object.assign(r, { sea: { y: depth, shore: 0, slope: 0.1, x: [-100, 100], z: 100 } });
+    Object.assign(r, { sea: { y: depth, shore, slope: 0.1, x: [-100, 100], z: 100 } });
     return r.step(240, { moveY: 1, ...hold });
   };
 
@@ -434,6 +434,10 @@ describe('in the sea', () => {
     const slides = (depth: number) => { const r = under(depth, { sprint: true }); r.step(30, { crouch: true }); return r.count('slide'); };
     expect(slides(-1)).toBe(1);
     expect(slides(WADE.deep)).toBe(0);
+  });
+
+  test('a cellar below sea level is dry', () => {
+    expect(under(2, {}, 100).player.speed).toBeCloseTo(walk, 2);
   });
 
   test('steps in the water carry farther', () => {

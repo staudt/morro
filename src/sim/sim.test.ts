@@ -109,3 +109,30 @@ describe('guarding with the machete', () => {
     expect(damage(guarding(), -1.5, 'bullet')).toEqual({ result: 'hit', lost: 20 });
   });
 });
+
+test('mashing the machete gets slower and slower, and stamina only comes back after the last swing', () => {
+  const g = rig();
+  g.input.slot3 = true;
+  g.run(0.05);
+  g.input.slot3 = false;
+  g.run(1);
+  const cuts: { at: number; left: number }[] = [];
+  let low = 1;
+  for (let i = 0; i < 4 / DT; i++) {
+    g.input.fire = i % 12 < 6;
+    g.sim.step(g.input);
+    const { tacCharge } = g.sim.player;
+    g.sim.drain((e) => { if (e.type === 'sound' && e.name === 'machete_swing') cuts.push({ at: g.sim.time, left: tacCharge }); });
+    if (cuts.length) expect(tacCharge).toBeLessThanOrEqual(low + 1e-9);
+    if (cuts.length) low = tacCharge;
+  }
+  expect(cuts.slice(0, 4).map((c) => Number(c.left.toFixed(2)))).toEqual([0.6, 0.2, 0, 0]);
+  const gaps = cuts.slice(1).map((c, i) => c.at - cuts[i].at);
+  expect(gaps[1]).toBeGreaterThan(gaps[0]);
+  expect(gaps[2]).toBeGreaterThan(gaps[1]);
+  expect(gaps[3]).toBeCloseTo((MACHETE.chainAt - MACHETE.chainStart) / MACHETE.tired[0].pace, 1);
+  g.input.fire = false;
+  // The running swing and a queued one still finish, and then a full refill.
+  g.run(8);
+  expect(g.sim.player.tacCharge).toBe(1);
+});

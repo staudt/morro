@@ -30,7 +30,7 @@ export const PITCH_LIMIT = 1.54;
 
 const KEYS: Record<string, Button> = {
   Space: 'jump', ShiftLeft: 'sprint', ControlLeft: 'crouch', KeyC: 'crouch', KeyR: 'reload', KeyV: 'melee',
-  KeyE: 'kick', KeyX: 'plate', KeyF: 'use', KeyI: 'inspect', Digit1: 'slot1', Digit2: 'slot2', Digit3: 'slot3', Digit4: 'slot4', Tab: 'bag',
+  KeyE: 'kick', KeyG: 'plate', KeyF: 'use', KeyI: 'inspect', Digit1: 'slot1', Digit2: 'slot2', Digit3: 'slot3', Digit4: 'slot4', Tab: 'bag',
 };
 
 /** Collects keyboard and mouse. Taps shorter than a sim step still reach the sim for one step. */
@@ -47,10 +47,12 @@ export class BrowserInput {
   running = false;
   /** The mouse is a cursor over the inventory: keys still reach the player, the mouse doesn't. */
   cursor = false;
+  /** The tactical map owns the keyboard and pointer. */
+  mapping = false;
 
   constructor(private readonly el: HTMLElement) {
     addEventListener('keydown', (e) => {
-      if (!this.locked && !this.cursor) return;
+      if (this.mapping || (!this.locked && !this.cursor)) return;
       if (e.code !== 'Escape' && !/^F\d/.test(e.code)) e.preventDefault();
       if (e.repeat) return;
       this.down.add(e.code);
@@ -62,7 +64,7 @@ export class BrowserInput {
     });
     addEventListener('blur', () => this.clear());
     addEventListener('mousedown', (e) => {
-      if (!this.locked) return;
+      if (!this.locked || this.mapping) return;
       if (e.button === 0) this.press('fire');
       if (e.button === 2) this.press('ads');
       if (e.button === 4) this.press('melee');
@@ -74,10 +76,10 @@ export class BrowserInput {
     });
     addEventListener('contextmenu', (e) => this.locked && e.preventDefault());
     addEventListener('wheel', (e) => {
-      if (this.locked && e.deltaY) this.tapped.add(e.deltaY > 0 ? 'next' : 'prev');
+      if (this.locked && !this.mapping && e.deltaY) this.tapped.add(e.deltaY > 0 ? 'next' : 'prev');
     }, { passive: true });
     addEventListener('mousemove', (e) => {
-      if (!this.locked) return;
+      if (!this.locked || this.mapping) return;
       const k = 0.0022 * settings.sensitivity * this.aimScale;
       this.frame.yaw -= e.movementX * k;
       this.frame.pitch = clamp(this.frame.pitch - e.movementY * k * (settings.invertY ? -1 : 1), -PITCH_LIMIT, PITCH_LIMIT);

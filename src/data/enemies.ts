@@ -472,6 +472,8 @@ export const CROWD = {
   barClose: 0.15,
   /** Gathers this close below a player on a perch nobody can climb. */
   perch: 2.4,
+  /** Seconds before it tries again to get onto a boat. */
+  leaps: 0.8,
   /** Blows reach targets whose feet are this much higher or lower. */
   above: 1.4,
   below: 1.2,

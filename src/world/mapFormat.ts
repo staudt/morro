@@ -2,6 +2,7 @@ import type { Surface } from '../core/events';
 import type { EnemyKind } from '../data/enemies';
 import type { ContainerKind } from '../data/loot';
 import type { ItemId } from '../data/items';
+import type { Flora } from '../data/flora';
 
 export type V3 = [number, number, number];
 
@@ -38,6 +39,8 @@ interface BlockBase {
    * wherever nothing else stands, which is what keeps large maps quick to load.
    */
   ground?: boolean;
+  /** A barrier that opens while the ride of the exit with this name is docked behind it. */
+  gate?: string;
   note?: string;
 }
 
@@ -50,7 +53,9 @@ export type Block =
   /** A box along X with rectangular holes. x is the hole's left edge from the wall's left end, y from its bottom. */
   | (BlockBase & { shape: 'wall'; size: V3; openings: { x: number; y: number; w: number; h: number }[] })
   /** Vertical prism with `sides` faces inscribed in size.x by size.z. */
-  | (BlockBase & { shape: 'cylinder'; size: V3; sides?: number; /** Size of its top compared to its bottom, 0 for a point: boulders, dunes, parasols, hipped roofs. */ taper?: number })
+  | (BlockBase & { shape: 'cylinder'; size: V3; sides?: number; /** Size of its top compared to its bottom, 0 for a point: boulders, dunes, parasols, hipped roofs. */ taper?: number;
+      /** It lies along its own x instead: fuselages, engines, wheels. `taper` then narrows its +x end, whose middle is `rise` metres higher than the other's. */
+      lying?: boolean; rise?: number })
   /** Vertical extrusion of a convex outline given in x/z around `at`. */
   | (BlockBase & { shape: 'prism'; points: [number, number][]; height: number })
   /** Instance of map.prefabs[name]; its blocks are placed relative to `at` and turned by yaw. */
@@ -73,13 +78,21 @@ type Thing =
       /** Its glow is seen from this many metres away, however thick the mist. */ beacon?: number;
       /** Street lighting: off by day. */ dusk?: boolean }
   /** Stands there, looking along yaw, until it notices the player. They stroll around the place while nothing is going on, or stand still with `still`. */
-  | { type: 'enemy_spawn'; at: V3; yaw?: number; still?: boolean; enemy: EnemyKind }
+  | { type: 'nest'; at: V3; emergeAt: V3; routes?: V3[] }
+  | { type: 'station'; at: V3; yard: V3; bank: V3; checkpoint: V3 }
+  | { type: 'enemy_spawn'; at: V3; yaw?: number; still?: boolean; enemy: EnemyKind;
+      /** A daylight sleeper rises and searches this street point at dusk unless disturbed earlier. */
+      dormant?: boolean; emergeAt?: V3 }
   /** Comes back a while after being collected. */
   | { type: 'pickup'; at: V3; item: ItemId }
   /** Something to search, standing on `at` with its front towards yaw. The map draws and collides it as an ordinary block. */
   | { type: 'container'; at: V3; yaw?: number; kind: ContainerKind }
   /** Where a raid can be left: a box centred on `at`, standing on it. */
-  | { type: 'extraction'; at: V3; size: V3; name: string };
+  | { type: 'extraction'; at: V3; size: V3; name: string; signal?: 'fireworks' | 'platform';
+      /** Docked boat centre at sea level. One of these landings is active each raid. */
+      boat?: V3;
+      /** Centre of the metro floor alongside the platform. */
+      train?: V3 };
 
 /** The mist and the light under the sky in one part of a map. */
 export interface Air {
@@ -140,8 +153,8 @@ export interface SeaDef {
   sand: [number, number];
 }
 
-/** A palm planted by hand. `at` is its foot. */
-export interface PalmDef { at: V3; yaw?: number; scale?: number }
+/** A palm planted by hand, or any other `kind` of the forest's plants. `at` is its foot. */
+export interface PalmDef { at: V3; yaw?: number; scale?: number; kind?: Flora }
 
 export interface MapDef {
   version: 1;

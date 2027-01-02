@@ -1,4 +1,6 @@
 import type { MapDef } from '../../world/mapFormat';
+import { aeroportoAir, aeroportoBlocks, aeroportoEntities, hedges } from './aeroporto';
+import { aircraft } from './aircraft';
 import { bairroAir, bairroBlocks, bairroEntities } from './bairro';
 import { gardenPalms, jardinsBlocks, jardinsEntities } from './jardins';
 import { prefabs } from './kit';
@@ -14,10 +16,10 @@ export const rio: MapDef = {
   sun: { color: '#a9bbdc', intensity: 1.75, dir: [-0.6, -0.62, -0.38] },
   fog: praiaFog,
   dayFog: praiaDayFog,
-  airs: [bairroAir],
-  prefabs,
+  airs: [bairroAir, aeroportoAir],
+  prefabs: { ...prefabs, ...aircraft },
   sea,
-  palms: [...palms, ...gardenPalms],
-  blocks: [...praiaBlocks, ...jardinsBlocks, ...bairroBlocks],
-  entities: [...praiaEntities, ...jardinsEntities, ...bairroEntities],
+  palms: [...palms, ...gardenPalms, ...hedges],
+  blocks: [...praiaBlocks, ...jardinsBlocks, ...bairroBlocks, ...aeroportoBlocks],
+  entities: [...praiaEntities, ...jardinsEntities, ...bairroEntities, ...aeroportoEntities],
 };

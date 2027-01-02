@@ -2,8 +2,9 @@ import type { HitZone, Surface, WeaponId } from '../core/events';
 import type { Button } from '../core/input';
 import { aimDir, approach, clamp, copy3, lerp, v3, wrapAngle, type Vec3 } from '../core/math';
 import type { SoundName } from '../data/sounds';
+import { PLATING } from '../data/health';
 import { INVENTORY } from '../data/items';
-import { CLIPS, HANDLING, KICK, MACHETE, QUICK_MELEE, WEAPON_IDS, WEAPONS, type WeaponDef } from '../data/weapons';
+import { CLIPS, HANDLING, KICK, MACHETE, WEAPON_IDS, WEAPONS, type ModelId, type WeaponDef } from '../data/weapons';
 import { newHit } from '../world/trace';
 import { newItem, type Item } from './inventory';
 import type { Actor, Hitbox, SimContext } from './types';
@@ -16,8 +17,8 @@ const PELLET_RING = [0, 4, 2, 6, 1, 5, 3, 7];
 /** What the viewmodel plays. `seq` grows with every clip change. */
 export interface WeaponAnim {
   seq: number;
-  /** The model on screen: the machete during a quick melee, else the weapon in hand. */
-  weapon: WeaponId;
+  /** The model on screen. */
+  weapon: ModelId;
   clip: string;
   /** Clip time in seconds at which it started. */
   at: number;
@@ -29,16 +30,28 @@ export interface WeaponAnim {
   fade: number;
 }
 
+/** Where plates go. Health is one. */
+export interface Vest {
+  /** How many plates could be put in now. */
+  readonly room: number;
+  /** Plates carried. */
+  readonly spare: number;
+  /** One is in. */
+  seat(): void;
+}
+
 /**
+ * plateOut, plate: the gun goes down, then plates go in one after another.
  * ready: anything goes. fire, fireEnd, pump (or the rifle's bolt): the tail of a shot; the next one is held back only by the fire interval.
- * melee: quick strike from a gun, draw: the gun coming back after it.
  */
 type Phase =
   | 'ready' | 'fire' | 'fireEnd' | 'pump' | 'reload' | 'shellStart' | 'shellInsert' | 'shellEnd' | 'switchOut' | 'switchIn'
-  | 'inspect' | 'swing' | 'charge' | 'guard' | 'melee' | 'draw';
+  | 'inspect' | 'swing' | 'charge' | 'guard' | 'plateOut' | 'plate';
 
 const FIREABLE: ReadonlySet<Phase> = new Set<Phase>(['ready', 'fire', 'fireEnd', 'pump', 'inspect']);
 const RELOADS: ReadonlySet<Phase> = new Set<Phase>(['reload', 'shellStart', 'shellInsert', 'shellEnd']);
+/** What the hands drop for a plate. Shots and swings are finished first. */
+const PLATEABLE: ReadonlySet<Phase> = new Set<Phase>(['ready', 'inspect', 'guard', ...RELOADS]);
 /** Two guns and the blade, by the keys that draw them. */
 const SLOT_KEYS = ['slot1', 'slot2', 'slot3'] as const satisfies readonly Button[];
 export const GUN_SLOTS = 2, BLADE = 2;
@@ -102,7 +115,7 @@ export class Weapons {
   spread = 0;
   /** The machete is up and can block. */
   guarding = false;
-  /** Seconds since the last kick began. */
+  /** Seconds since the last kick began. Runs slower in a tired one, and the leg and the gun with it. */
   kickTime = Infinity;
   /** 0 ready, 1 lowered for sprinting. The gun can't fire until it is back at 0. */
   lowered = 0;
@@ -116,6 +129,13 @@ export class Weapons {
    * the mouse angles adds these radians to them. Without it the offset stays in player.recoilPitch and recoilYaw.
    */
   onFold: ((yaw: number, pitch: number) => void) | null = null;
+
+  /** The vest plates go into. Set by whoever owns the health. */
+  vest: Vest | null = null;
+  /** Plates still to put in, the one in hand included. */
+  private plates = 0;
+  /** Seconds the running plate took before its clip: the gun going down, or nothing when it follows another plate. */
+  private lead = 0;
 
   /** What is carried: two guns, either of which may be missing, and the blade, which is always there. The inventory moves things in and out. */
   readonly slots: (Item | null)[] = [null, null, null];
@@ -148,6 +168,8 @@ export class Weapons {
   /** The swing has made its sound. */
   private voiced = false;
   private power = 0;
+  /** Speed of the running swing or charge. Below 1 when it began short of stamina. */
+  private pace = 1;
   private combo = 0;
   private sinceSwing = Infinity;
   private queued = false;
@@ -156,6 +178,7 @@ export class Weapons {
   private flew = false;
   private kicked = true;
   private kickRan = false;
+  private kickPace = 1;
 
   /** Kick still on its way to the view, and the part of it that is there and will come back. Radians. */
   private riseP = 0;
@@ -190,8 +213,16 @@ export class Weapons {
   get switching() { return this.phase === 'switchOut' || this.phase === 'switchIn'; }
   /** The weapon is down for a kick. It can't be used, and nothing else can start with it. */
   get kicking() { return this.kickTime < KICK.gunDown; }
+  /** The hands are busy with plates. */
+  private get platingUp() { return this.phase === 'plateOut' || this.phase === 'plate'; }
+  /** How far the plate in hand is in, 0..1. 0 when there is none, and once it is in. */
+  get plating(): number {
+    if (!this.platingUp || (this.phase === 'plate' && this.t >= PLATING.insert_s)) return 0;
+    const lead = this.phase === 'plateOut' ? this.clip('SwitchOut').seconds : this.lead;
+    return clamp(((this.phase === 'plate' ? lead : 0) + this.t) / (lead + PLATING.insert_s), 0.001, 1);
+  }
   /** Sprinting is allowed, but not the tactical sprint. */
-  get noTacSprint() { return RELOADS.has(this.phase); }
+  get noTacSprint() { return RELOADS.has(this.phase) || this.platingUp; }
 
   /** What a raid begins with: full magazines, spare rounds for the guns that are there, the first one in hand. */
   reset({ guns, melee } = INVENTORY.start) {
@@ -204,7 +235,7 @@ export class Weapons {
     this.next = null;
     this.aim = this.charge = this.reloading = this.lowered = 0;
     this.cool = this.want = this.gate = this.burst = this.bloom = 0;
-    this.combo = this.power = 0;
+    this.combo = this.power = this.plates = 0;
     this.sinceShot = this.sinceDry = this.sinceSwing = this.kickTime = Infinity;
     this.riseP = this.riseY = this.recP = this.recY = 0;
     this.lastPitch = NaN;
@@ -243,6 +274,7 @@ export class Weapons {
 
   /** Has the weapon of a slot come up. */
   private draw(slot: number, at: number) {
+    this.plates = 0;
     this.held = slot;
     this.hand = this.slots[slot]!;
     this.current = this.hand.id as WeaponId;
@@ -265,7 +297,7 @@ export class Weapons {
     this.eye.z = player.pos.z;
 
     this.anim.time += dt * this.anim.rate;
-    this.t += dt;
+    this.t += this.swinging ? dt * this.pace : dt;
     this.cool -= dt;
     this.sinceShot += dt;
     this.sinceDry += dt;
@@ -283,13 +315,17 @@ export class Weapons {
     if (ctx.pressed('reload')) this.wantReload = true;
     if (ctx.pressed('sprint')) this.runAsked = true;
     this.requestSwitch(ctx);
-    if (ctx.pressed('melee') && !mantling && !this.kicking) this.melee(ctx);
+    // With a gun in hand the same key kicks.
+    if (ctx.pressed('melee') && this.current === 'machete' && !mantling && !this.kicking) this.want = HANDLING.fireBuffer;
 
-    this.advance(ctx);
+    this.updatePlates(dt, ctx);
+
+    this.advance();
     const blade = this.current === 'machete';
     if (blade) this.updateBlade(ctx);
     else this.updateGun(dt, ctx);
     this.guarding = this.phase === 'guard';
+    player.straining = this.swinging || this.kicking;
 
     // Sprint: shooting and aiming cancel it, reloading and melee don't.
     const using = blade
@@ -297,8 +333,7 @@ export class Weapons {
       : this.wasAiming || this.want > 0 || (this.def.auto && input.fire && this.mag > 0 && !this.busy) || this.sinceShot < (this.runAsked ? HANDLING.sprintAsked : HANDLING.sprintBlock);
     player.blockSprint = using;
     const out = this.def.sprintOut;
-    const striking = this.phase === 'swing' || this.phase === 'melee' || this.phase === 'draw';
-    if (player.sprinting && !using && !striking) this.lowered = Math.min(1, this.lowered + dt / HANDLING.sprintIn);
+    if (player.sprinting && !using && this.phase !== 'swing') this.lowered = Math.min(1, this.lowered + dt / HANDLING.sprintIn);
     else this.lowered = out > 0 ? Math.max(0, this.lowered - dt / out) : 0;
 
     let speed = this.def.move * lerp(1, this.def.adsMove, blade ? (this.guarding ? 1 : 0) : this.aim);
@@ -310,30 +345,32 @@ export class Weapons {
 
   /** Something other than shooting has the hands. */
   private get busy() { return !FIREABLE.has(this.phase); }
+  /** The machete is being swung or charged. */
+  private get swinging() { return this.phase === 'swing' || this.phase === 'charge'; }
 
   // ------------------------------------------------------------------ clips and phases
 
-  private play(clip: string, at = 0, fade = 0.12, rate = 1, weapon: WeaponId = this.current) {
+  private play(clip: string, at = 0, fade = 0.12, rate = 1, model: ModelId = this.current) {
     const a = this.anim;
     a.seq++;
-    a.weapon = weapon;
+    a.weapon = model;
     a.clip = clip;
     a.at = a.time = at;
     a.fade = fade;
     a.rate = rate;
-    a.loop = !!CLIPS[weapon][clip].loop;
+    a.loop = model !== 'plate' && !!this.clip(clip).loop;
   }
 
-  private enter(phase: Phase, clip: string, at = 0, fade = 0.12) {
+  private enter(phase: Phase, clip: string, at = 0, fade = 0.12, rate = 1) {
     this.phase = phase;
     this.t = at;
-    this.play(clip, at, fade);
+    this.play(clip, at, fade, rate);
   }
 
   private clip(name: string) { return CLIPS[this.current][name]; }
 
   /** Moves through phases that end by themselves, passing the overshoot on so nothing drifts from the step size. */
-  private advance(ctx: SimContext) {
+  private advance() {
     switch (this.phase) {
       case 'switchOut': {
         const over = this.t - this.clip('SwitchOut').seconds;
@@ -342,20 +379,12 @@ export class Weapons {
         return;
       }
       case 'switchIn':
-      case 'draw':
         if (this.t < this.clip('SwitchIn').seconds) return;
         this.settle(this.t - this.clip('SwitchIn').seconds);
         return;
       case 'inspect':
         if (this.t >= this.clip('Inspect').seconds) this.settle(this.t - this.clip('Inspect').seconds);
         return;
-      case 'melee': {
-        this.strikeAt(ctx, this.anim.time, 0);
-        if (this.t < QUICK_MELEE.back) return;
-        const over = this.t - QUICK_MELEE.back;
-        this.enter('draw', 'SwitchIn', this.clip('SwitchIn').seconds - (QUICK_MELEE.total - QUICK_MELEE.back) + over, 0.05);
-        return;
-      }
       default:
     }
   }
@@ -386,7 +415,14 @@ export class Weapons {
       this.want = 0;
       this.wantReload = false;
     }
-    if (this.next === null || this.phase === 'switchOut' || this.phase === 'melee') return;
+    if (this.next === null || this.phase === 'switchOut') return;
+    // Asking for a weapon, the one behind the plates included, calls the plates off.
+    if (this.platingUp) {
+      this.plates = 0;
+      if (this.phase === 'plate') this.draw(slots[this.next] ? this.next : this.held, 0);
+      else this.phase = 'switchOut';
+      return;
+    }
     if (this.next === this.held || !slots[this.next]) {
       this.next = null;
       return;
@@ -394,6 +430,62 @@ export class Weapons {
     this.endBlade();
     this.enter('switchOut', 'SwitchOut', 0, 0.06);
     ctx.emit({ type: 'sound', name: 'weapon_switch' });
+  }
+
+  // ------------------------------------------------------------------ plates
+
+  /**
+   * Every press puts in one more plate, as many as fit, and holding the key goes on until the vest is full. The gun stays down in
+   * between. A plate counts when it is home; pulling the trigger, kicking or asking for a weapon before that keeps it.
+   */
+  private updatePlates(dt: number, ctx: SimContext) {
+    const vest = this.vest;
+    if (!vest) return;
+    if (ctx.pressed('plate')) {
+      this.plates++;
+      if (vest.spare <= 0) ctx.emit({ type: 'noPlates' });
+    }
+    const shoot = ctx.pressed('fire');
+    this.plates = shoot ? 0 : Math.min(this.plates, vest.room);
+
+    if (!this.platingUp) {
+      const free = PLATEABLE.has(this.phase) && !this.kicking && this.next === null && ctx.player.state !== 'mantle';
+      if (this.plates === 0 || !free) return;
+      this.endBlade();
+      this.wantReload = false;
+      this.enter('plateOut', 'SwitchOut', 0, 0.06);
+      ctx.emit({ type: 'sound', name: 'weapon_switch' });
+      return;
+    }
+
+    // The click that calls it off is kept until the gun is up.
+    if (shoot) this.gate = Math.max(this.gate, this.clip('SwitchIn').seconds);
+    if (this.phase === 'plateOut') {
+      const out = this.clip('SwitchOut').seconds;
+      if (this.plates === 0) this.enter('switchIn', 'SwitchIn', 0, PLATING.cancelFade);
+      else if (this.t >= out) this.insert(this.t - out, out);
+      return;
+    }
+    if (this.crossed(PLATING.sound, dt)) ctx.emit({ type: 'sound', name: 'plate_insert' });
+    if (this.plates > 0 && this.crossed(PLATING.insert_s, dt)) {
+      vest.seat();
+      this.plates--;
+    }
+    const over = this.t - PLATING.seconds;
+    if (shoot || (this.plates === 0 && this.t < PLATING.insert_s)) this.draw(this.held, 0);
+    else if (over >= 0) {
+      if (this.plates > 0 || (ctx.input.plate && vest.room > 0)) {
+        this.plates = Math.max(1, this.plates);
+        this.insert(over, 0);
+      } else this.draw(this.held, over);
+    }
+  }
+
+  private insert(at: number, lead: number) {
+    this.phase = 'plate';
+    this.t = at;
+    this.lead = lead;
+    this.play('Insert', at, 0, 1, 'plate');
   }
 
   // ------------------------------------------------------------------ guns
@@ -406,7 +498,7 @@ export class Weapons {
     const canShoot = ready && this.lowered <= 0 && this.gate <= 0 && this.cool <= 0;
 
     // Aim.
-    const aiming = input.ads && (ready || this.phase === 'draw') && ctx.player.state !== 'mantle' && !this.kicking;
+    const aiming = input.ads && ready && ctx.player.state !== 'mantle' && !this.kicking;
     this.aim = approach(this.aim, aiming ? 1 : 0, dt / def.adsTime);
     if (aiming !== this.wasAiming) {
       this.wasAiming = aiming;
@@ -803,7 +895,7 @@ export class Weapons {
       if (this.power === 0 && !this.released && !this.struck && this.t >= swing.windup_s! && input.fire) {
         this.phase = 'charge';
         this.charge = 0;
-        this.play('Charge', this.t, 0.08);
+        this.play('Charge', this.t, 0.08, this.pace);
         return;
       }
       this.strikeAt(ctx, this.t, this.power);
@@ -830,8 +922,8 @@ export class Weapons {
         this.combo = 0;
         this.phase = 'swing';
         this.t = swing.windup_s!;
-        this.play('Swing', this.t, 0.05);
-        this.whoosh(ctx, 0.88 - 0.18 * this.power);
+        this.play('Swing', this.t, 0.05, this.pace);
+        this.cut(ctx, 0.88 - 0.18 * this.power);
       }
     } else if (free) {
       if (guard && this.phase !== 'guard') this.enter('guard', 'Guard', 0, 0.09);
@@ -853,7 +945,8 @@ export class Weapons {
     this.swingSide = this.combo === 2 ? 0 : this.combo === 1 ? -1 : 1;
     this.ran = ctx.player.sprinting;
     this.flew = !ctx.player.grounded;
-    this.enter('swing', 'Swing', at, fade);
+    this.pace = paceAt(ctx.player.tacCharge);
+    this.enter('swing', 'Swing', at, fade, this.pace);
   }
 
   private endBlade() {
@@ -862,7 +955,10 @@ export class Weapons {
     this.struck = true;
   }
 
-  private whoosh(ctx: SimContext, pitch: number) {
+  /** The blade comes down: from here on the swing costs stamina, hit or miss. */
+  private cut(ctx: SimContext, pitch: number) {
+    const { player } = ctx;
+    player.tacCharge = Math.max(0, player.tacCharge - lerp(MACHETE.stamina.swing, MACHETE.stamina.chop, this.power));
     ctx.emit({ type: 'sound', name: 'machete_swing', pitch });
     ctx.noise(this.eye, WEAPONS.machete.noise, true);
   }
@@ -872,48 +968,13 @@ export class Weapons {
     const swing = CLIPS.machete.Swing;
     if (!this.voiced && time >= swing.windup_s!) {
       this.voiced = true;
-      this.whoosh(ctx, this.swingSide === 0 ? 0.88 : this.swingSide > 0 ? 1.06 : 0.98);
+      this.cut(ctx, this.swingSide === 0 ? 0.88 : this.swingSide > 0 ? 1.06 : 0.98);
     }
     if (this.struck || time < swing.contact_s!) return;
     this.struck = true;
-    const finisher = this.combo === 2 && this.phase === 'swing' && power === 0;
-    this.combo = this.phase === 'swing' && power === 0 ? (this.combo + 1) % 3 : 0;
+    const finisher = this.combo === 2 && power === 0;
+    this.combo = power === 0 ? (this.combo + 1) % 3 : 0;
     this.slash(ctx, power, finisher);
-  }
-
-  /** Press during a gun: strike with the machete and come back. With the machete out it is a plain swing. */
-  private melee(ctx: SimContext) {
-    if (this.current === 'machete') {
-      this.want = HANDLING.fireBuffer;
-      return;
-    }
-    if (this.phase === 'melee' || this.phase === 'draw' || this.phase === 'switchOut') return;
-    const { player } = ctx;
-    this.phase = 'melee';
-    this.t = 0;
-    this.want = 0;
-    this.combo = 0;
-    this.swingSide = 1;
-    this.struck = this.voiced = false;
-    this.ran = player.sprinting;
-    this.flew = !player.grounded;
-    this.play('Swing', QUICK_MELEE.at, 0, QUICK_MELEE.rate, 'machete');
-
-    const l = QUICK_MELEE.lunge;
-    let best: Actor | null = null;
-    let dist = l.range;
-    for (const a of ctx.actors) {
-      const d = this.reachTo(a, player.yaw, l.arc * DEG);
-      if (a.alive && d < dist && Math.abs(a.pos.y - player.pos.y) < 1.2) {
-        best = a;
-        dist = d;
-      }
-    }
-    if (!best || dist <= l.stop) return;
-    const x = best.pos.x - this.eye.x, z = best.pos.z - this.eye.z;
-    const len = Math.hypot(x, z) || 1;
-    const speed = Math.min(l.speed, (dist - l.stop) * l.perMetre);
-    player.push((x / len) * speed, 0, (z / len) * speed);
   }
 
   /** Horizontal metres to the actor's skin, or Infinity when it is outside the arc (half-angle). Aims this.ray at it. */
@@ -996,6 +1057,10 @@ export class Weapons {
   /** Stops whatever the hands were doing. Rounds already loaded stay in, and an empty gun reloads by itself afterwards. */
   private dropHands() {
     this.wantReload = false;
+    if (this.platingUp) {
+      this.draw(this.held, 0);
+      return;
+    }
     const blade = this.phase === 'swing' || this.phase === 'charge' || this.phase === 'guard';
     if (blade) this.endBlade();
     if (blade || RELOADS.has(this.phase) || this.phase === 'inspect') this.enter('ready', 'Idle');
@@ -1003,14 +1068,16 @@ export class Weapons {
 
   private updateKick(dt: number, ctx: SimContext) {
     const { player } = ctx;
-    this.kickTime += dt;
-    // A quick machete strike has the hands and the view for its moment.
-    if (ctx.pressed('kick') && this.kickTime >= KICK.cooldown && player.state !== 'mantle' && this.phase !== 'melee') {
+    this.kickTime += dt * this.kickPace;
+    const asked = ctx.pressed('kick') || (ctx.pressed('melee') && this.current !== 'machete');
+    if (asked && this.kickTime >= KICK.cooldown && player.state !== 'mantle') {
       this.kickTime = 0;
+      this.kickPace = paceAt(player.tacCharge);
+      player.tacCharge = Math.max(0, player.tacCharge - KICK.stamina);
       this.dropHands();
       this.kicked = false;
       this.kickRan = player.sprinting || !player.grounded;
-      this.gate = Math.max(this.gate, KICK.gunDown);
+      this.gate = Math.max(this.gate, KICK.gunDown / this.kickPace);
       ctx.emit({ type: 'sound', name: 'kick_swing' });
     }
     if (this.kicked || this.kickTime < KICK.contact) return;
@@ -1050,6 +1117,13 @@ export class Weapons {
     }
     this.hitWall(ctx, KICK.reach * 0.6, 0, boot, 'boot');
   }
+}
+
+/** Speed of a machete swing or a kick that starts with this much stamina. */
+function paceAt(stamina: number): number {
+  // Two swings cost 0.4 + 0.4, which in floating point leaves a hair under 0.2.
+  for (const t of MACHETE.tired) if (stamina < t.below - 1e-6) return t.pace;
+  return 1;
 }
 
 /** How much of a mouse move goes against a recoil offset, with the offset's sign. */

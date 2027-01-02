@@ -1,8 +1,11 @@
 import './ui.css';
+import './deploy.css';
 import type { MapName } from '../data/maps';
 import type { Graphics } from '../data/graphics';
 import { onSettings, resetSettings, setSetting, type Settings } from '../core/settings';
+import { type GearId, type Loadout, type Stash } from '../core/stash';
 import { TEXT } from './hud';
+import { DEPLOY, Prep } from './prep';
 
 export interface MenuCallbacks {
   play(map: MapName): void;
@@ -10,13 +13,15 @@ export interface MenuCallbacks {
   restart(): void;
   /** Back to the title. */
   quit(): void;
+  deploy?(kit: Loadout): void;
+  trade?(item: GearId | 'sell', pack?: Loadout['pack']): void;
 }
 /** What a screen says about how it went. */
 export interface Report {
   note?: string;
   items?: [name: string, value: string][];
 }
-export type Screen = 'title' | 'pause' | 'dead' | 'out' | null;
+export type Screen = 'title' | 'deploy' | 'pause' | 'dead' | 'expired' | 'out' | null;
 
 type KeysOf<V> = { [K in keyof Settings]: Settings[K] extends V ? K : never }[keyof Settings];
 type Row =
@@ -79,9 +84,11 @@ const HTML: Record<Exclude<Screen, null> | 'settings', string> = {
   title: `<header>${WORDMARK}<p>${TEXT.subtitle}</p></header>
     <div><p class="m-note"></p><p>${TEXT.briefing}</p></div>
     <nav>${button('play:rio', TEXT.raid, true)}${button('play:sereno', TEXT.oldRaid)}${button('play:laje', TEXT.practice)}${button('settings', TEXT.settings)}</nav>${controls}`,
+  deploy: DEPLOY,
   pause: `<header><h2>${TEXT.paused}</h2><p class="m-note"></p></header>
     <nav>${button('resume', TEXT.resume, true)}${button('restart', TEXT.restart)}${button('settings', TEXT.settings)}${button('quit', TEXT.toTitle)}</nav>${controls}`,
   dead: `<header><h2>${TEXT.dead}</h2></header><div>${REPORT}</div><nav>${button('restart', TEXT.again, true)}${button('quit', TEXT.toTitle)}</nav>`,
+  expired: `<header><h2>${TEXT.expired}</h2></header><div>${REPORT}</div><nav>${button('restart', TEXT.again, true)}${button('quit', TEXT.toTitle)}</nav>`,
   out: `<header><h2>${TEXT.out}</h2></header><div>${REPORT}</div><nav>${button('restart', TEXT.again, true)}${button('quit', TEXT.toTitle)}</nav>`,
   settings: `<header><h2>${TEXT.settings}</h2></header><form class="m-settings">${ROWS.map(row).join('')}</form>
     <nav>${button('back', TEXT.back, true)}${button('reset', TEXT.reset)}</nav>`,
@@ -91,6 +98,7 @@ export class Menus {
   private readonly el = document.createElement('div');
   private readonly panel = document.createElement('div');
   private readonly views = {} as Record<keyof typeof HTML, HTMLElement>;
+  private readonly prep: Prep;
   private screen: Screen = null;
   private inSettings = false;
 
@@ -102,6 +110,7 @@ export class Menus {
     for (const name of Object.keys(HTML) as (keyof typeof HTML)[]) {
       const view = this.panel.appendChild(document.createElement('div'));
       view.className = 'm-view';
+      if (name === 'deploy') view.classList.add('m-deploy');
       view.innerHTML = HTML[name];
       this.views[name] = view;
     }
@@ -111,6 +120,7 @@ export class Menus {
     this.el.addEventListener('click', (e) => {
       const action = (e.target as HTMLElement).closest('button')?.dataset.action;
       if (action?.startsWith('play:')) this.callbacks.play(action.slice(5) as MapName);
+      else if (action?.startsWith('trade:')) this.callbacks.trade?.(action.slice(6) as GearId | 'sell', this.prep.kit.pack);
       else if (action === 'resume' || action === 'restart' || action === 'quit') this.callbacks[action]();
       else if (action === 'settings') this.openSettings(true);
       else if (action === 'back') this.openSettings(false);
@@ -120,8 +130,13 @@ export class Menus {
       if (e.code === 'Escape' && this.inSettings) {
         e.stopPropagation();
         this.openSettings(false);
+      } else if (e.code === 'Escape' && this.screen === 'deploy') {
+        e.stopPropagation();
+        this.callbacks.quit();
       }
     });
+
+    this.prep = new Prep(this.views.deploy, (kit) => this.callbacks.deploy?.(kit));
 
     const form = this.views.settings.querySelector('form')!;
     form.addEventListener('submit', (e) => e.preventDefault());
@@ -141,6 +156,13 @@ export class Menus {
     });
   }
 
+  deploy(stash: Stash, rio: boolean, note = '') {
+    const open = this.screen === 'deploy';
+    this.prep.show(stash, rio, open);
+    if (!open) this.show('deploy', { note });
+    else this.note(this.views.deploy, note);
+  }
+
   show(screen: Screen, { note = '', items = [] }: Report = {}) {
     this.screen = screen;
     this.inSettings = false;
@@ -151,14 +173,18 @@ export class Menus {
     }
     this.el.dataset.screen = screen;
     this.view(screen);
-    const line = this.views[screen].querySelector<HTMLElement>('.m-note')!;
-    line.textContent = note;
-    line.hidden = !note;
+    this.note(this.views[screen], note);
     this.views[screen].querySelector('.m-loot')?.replaceChildren(...items.map(([name, value]) => {
       const row = document.createElement('div');
       row.append(Object.assign(document.createElement('dt'), { textContent: name }), Object.assign(document.createElement('dd'), { textContent: value }));
       return row;
     }));
+  }
+
+  private note(view: HTMLElement, note: string) {
+    const line = view.querySelector<HTMLElement>('.m-note')!;
+    line.textContent = note;
+    line.hidden = !note;
   }
 
   private openSettings(open: boolean) {

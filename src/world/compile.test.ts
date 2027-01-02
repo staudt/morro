@@ -196,3 +196,17 @@ test('laje has no coplanar faces fighting for the same pixels', () => {
   }
   expect(fights).toEqual([]);
 });
+
+test('a cylinder lying down is closed, faces outward, rests on its floor, and its far end is narrowed and lifted', () => {
+  for (const taper of [1, 0.5, 0]) {
+    const { solids: [s] } = compileMap(map([{ shape: 'cylinder', at: [5, 1, -3], yaw: 30, size: [6, 2, 2], sides: 8, lying: true, taper, rise: 0.5, tex: 'concrete' }]));
+    checkSolid(s);
+    expect(volume(s)).toBeGreaterThan(0);
+    const heights = s.faces.flatMap((f) => f.points).map((p) => p.y);
+    expect(Math.min(...heights)).toBeGreaterThanOrEqual(1);
+    expect(Math.min(...heights)).toBeLessThan(1.1);
+    // Yaw 30 swings the +x end towards -z.
+    const far = s.faces.flatMap((f) => f.points).filter((p) => p.x > 5), middle = far.reduce((n, p) => n + p.y, 0) / far.length;
+    expect(middle).toBeCloseTo(2.5);
+  }
+});

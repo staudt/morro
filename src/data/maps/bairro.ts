@@ -1,4 +1,4 @@
-import type { Block, MapDef, MapEntity, TexSet } from '../../world/mapFormat';
+import type { Block, MapDef, MapEntity, TexSet, V3 } from '../../world/mapFormat';
 import { cityKit, minus, type Range, type Rect } from './city';
 import { box, crate, facades, flight as stairway, light, panel, stairs, wallEW, wallNS, woodCrate, type House, type Tex } from './kit';
 
@@ -34,6 +34,11 @@ const WIRE: Tex = { all: 'chainlink_fence', top: '', bottom: '' }, BARS = { bloc
 /** A lamp that hangs on something built here. */
 const glow = (x: number, y: number, z: number, power: number, radius: number, color = '#ffcf8a', flicker?: number) =>
   entities.push({ ...light([x, y, z], power, radius, color, flicker), bare: true } as MapEntity);
+
+/** A roomful of sleepers that can make for the same street once it gets dark. */
+export function addSleepers(out: MapEntity[], emergeAt: V3, spots: readonly [x: number, y: number, z: number, yaw: number][]) {
+  for (const [x, y, z, yaw] of spots) out.push({ type: 'enemy_spawn', enemy: 'possessed', at: [x, y, z], yaw, dormant: true, emergeAt });
+}
 
 // Ground -------------------------------------------------------------------------------------------------------------
 
@@ -192,6 +197,11 @@ function lift(x: number, z: number, paintwork = 'porto_blue') {
   find('toolbox', 's', 61.2, -64.5 + 1.2, S);
   find('trunk', 'w', -60.2, 69, S);
   lamp(-70.5, S + 4.75, 75.4, 18, 0.2);
+  // Behind the tin fence, past the gap to the ring road.
+  entities.push({
+    type: 'nest', at: [-72.5, S, 65.5], emergeAt: [-69, G, 58.75],
+    routes: [[-88, G, 57], [-55, G, 59], [-54, G, 78], [-62, G, 94], [-89, G, 93]],
+  });
 }
 
 // Bakery, bar and the alley behind them -----------------------------------------------------------------------------------
@@ -221,7 +231,8 @@ function lift(x: number, z: number, paintwork = 'porto_blue') {
   bulb(-83, U, 82, h, 6);
   bulb(-89, U, 85, h, 5);
 
-  tower([-80, -74, 77, 88], 3, 'centro_sobrado', 's');
+  // An alley keeps it clear of the bakery's side door and windows.
+  tower([-78, -74, 77, 88], 3, 'centro_sobrado', 's');
 }
 {
   const x: Range = [-71, -60], z: Range = [77, 88], h = 3.5, top = S + h, rail: TexSet = { all: 'favela_block', top: 'favela_concrete' };
@@ -380,12 +391,33 @@ function stall(x: number, y: number, z: number, cloth: string, goods: string, si
 }
 {
   const [x0, x1, z0, z1] = [-30, -10, 76.5, 89.5], edge = 86.5, top = G - 1, tile = 'tile_subway', wall = { texScale: 2 };
+  const tunnelWest = -54, tunnelEast = 14;
   put(
-    box(x0, x1, DEEP - 1, DEEP, z0, edge, { all: 'concrete', top: 'tile_subway_floor' }), box(x0, x1, DEEP - 2, DEEP - 1, edge, z1, 'favela_concrete'),
-    box(x0 - 0.5, x0, DEEP - 2, top, z0 - 0.5, z1 + 0.5, tile, wall), box(x1, x1 + 0.5, DEEP - 2, top, z0 - 0.5, z1 + 0.5, tile, wall),
-    box(x0, x1, DEEP - 2, top, z0 - 0.5, z0, tile, wall), box(x0, x1, DEEP - 2, top, z1, z1 + 0.5, tile, wall),
+    box(x0, x1, DEEP - 1, DEEP, z0, edge, { all: 'concrete', top: 'tile_subway_floor' }),
+    box(x0 - 0.5, x0, DEEP - 2, top, z0 - 0.5, edge, tile, wall), box(x1, x1 + 0.5, DEEP - 2, top, z0 - 0.5, edge, tile, wall),
+    box(x0, x1, DEEP - 2, top, z0 - 0.5, z0, tile, wall),
+    // The track runs east and west beyond the platform. Keep its bed below the arriving car.
+    box(tunnelWest, tunnelEast, DEEP - 2, DEEP - 0.4, edge, z1, 'favela_concrete'),
+    box(tunnelWest, tunnelEast, DEEP - 2, top, z1, z1 + 0.5, tile, wall),
+    box(tunnelWest, x0, DEEP - 2, top, edge - 0.25, edge, 'favela_concrete'),
+    box(x1, tunnelEast, DEEP - 2, top, edge - 0.25, edge, 'favela_concrete'),
+    box(tunnelWest - 0.5, tunnelWest, DEEP - 2, top, edge, z1 + 0.5, tile, wall),
+    box(tunnelEast, tunnelEast + 0.5, DEEP - 2, top, edge, z1 + 0.5, tile, wall),
     box(x0, x1, DEEP, DEEP + 0.02, edge - 0.6, edge - 0.2, 'cidade_warning', { texScale: 0.4, collide: false }),
   );
+  // Close the ceiling below the street, leaving only the two stair shafts open.
+  for (const [a, b, p, q] of minus([x0, x1, z0, edge], SHAFTS)) {
+    put(box(a, b, top - 0.3, top - 0.05, p, q, { all: 'concrete', bottom: 'ceiling' }));
+  }
+  put(box(tunnelWest, tunnelEast, top - 0.3, top - 0.05, edge, z1 + 0.5, { all: 'concrete', bottom: 'ceiling' }));
+  // Bodies stay on the platform. A break in the visible rail marks the boarding door.
+  for (const [a, b] of [[x0, -21], [-21, -19], [-19, x1]]) {
+    put(box(a, b, DEEP, DEEP + 2.5, edge - 0.12, edge - 0.08, '', { blocksShots: false, gate: a === -21 ? 'Metro' : undefined }));
+  }
+  for (const [a, b] of [[x0, -21], [-19, x1]]) {
+    put(box(a, b, DEEP + 1, DEEP + 1.06, edge - 0.14, edge - 0.06, 'favela_tin', { blocksShots: false }));
+    for (let x = a + 0.25; x < b; x += 2) put(box(x, x + 0.05, DEEP, DEEP + 1, edge - 0.14, edge - 0.06, 'favela_tin', { blocksShots: false }));
+  }
   const [a, b] = SHAFTS, step: TexSet = { all: 'concrete', top: 'favela_cement', pz: 'favela_riser' };
   put(stairs('n', (a[0] + a[1]) / 2, (a[2] + a[3]) / 2, a[1] - a[0], G - DEEP, step, DEEP), stairs('e', (b[0] + b[1]) / 2, (b[2] + b[3]) / 2, b[3] - b[2], G - DEEP, step, DEEP));
   // Above ground a wall around each stair, open where the steps begin, and a light that is seen across the square.
@@ -399,23 +431,17 @@ function stall(x: number, y: number, z: number, cloth: string, goods: string, si
     sign('s', z + 0.1, x, S + 3, 1.2, 'centro_metro');
     entities.push({ ...light([x, S + 4.6, z], 12, 12, '#7fa8ff'), bare: true, beacon: 90 } as MapEntity);
   }
-  // Columns, a ticket office and a train that never left. Its doors are open.
+  // Columns and a ticket office on the platform. The train arrives along the open track.
   for (const x of [-23.5, -13]) put(box(x - 0.4, x + 0.4, DEEP, top, 84.2, 85, tile, wall));
   put(box(-14, -10, DEEP, DEEP + 1.1, 82, 82.5, { all: tile, top: 'favela_terrazzo' }));
-  const [t0, t1] = [-28, -12], train = 'metal_shutter';
-  put(
-    ...[[t0, -25.5], [-24, -20.75], [-19.25, -16], [-14.5, t1]].map(([p, q]) => box(p, q, DEEP, DEEP + 2.4, 86.8, 86.9, train, { texScale: 2.4 })),
-    box(t0, t1, DEEP - 0.35, DEEP, 86.55, 89.3, { all: 'favela_tin', top: 'tile_subway_floor' }), box(t0, t1, DEEP + 2.4, DEEP + 2.6, 86.8, 89.3, { all: 'favela_tin', bottom: 'ceiling' }),
-    box(t0, t1, DEEP, DEEP + 2.4, 89.2, 89.3, train, { texScale: 2.4 }), box(t0, t0 + 0.1, DEEP, DEEP + 2.4, 86.9, 89.2, train), box(t1 - 0.1, t1, DEEP, DEEP + 2.4, 86.9, 89.2, train),
-  );
   find('till', 'w', x1, 80.5, DEEP);
   find('locker', 's', z0, -21, DEEP);
-  find('drawer', 'e', t0 + 0.1, 88, DEEP);
+  find('drawer', 'e', x0, 85, DEEP);
   for (const x of [-22, -12.5]) put({ shape: 'box', at: [x, top - 0.06, 81.5], size: [2, 0.06, 2], tex: { all: 'favela_tin', bottom: 'ceiling_light_panel' }, collide: false });
   glow(-22, top - 0.5, 81.5, 13, 14, '#d8e6e0', 0.2);
   glow(-12.5, top - 0.5, 84, 10, 12, '#d8e6e0');
   glow(-20, DEEP + 2, 88, 6, 9, '#ffcf8a', 0.3);
-  entities.push({ type: 'extraction', at: [-20, DEEP, 83], size: [9, 3.5, 6], name: 'Metro' });
+  entities.push({ type: 'extraction', at: [-20, DEEP, 85.5], size: [9, 3.5, 1.75], name: 'Metro', signal: 'platform', train: [-20, DEEP, 88] });
 }
 
 // The police station, held by the Militia ------------------------------------------------------------------------------------------
@@ -486,6 +512,8 @@ function stall(x: number, y: number, z: number, cloth: string, goods: string, si
   find('locker', 'e', 12.25, 78, S);
   glow(29.3, S + 2.1, 85.2, 9, 11, '#ffcf8a', 0.2);
   lamp(22.5, S + 4.75, 76.3, 24, undefined, '#e6ecd8');
+  // The west wall and the crate stack screen dispatches from the main street and side gate.
+  entities.push({ type: 'station', at: [14.5, S, 85.5], yard: [22.5, S, 82], bank: [20.5, S, 99], checkpoint: [2, G, 68] });
 }
 
 // Guest house and the shop that buys gold ---------------------------------------------------------------------------------------------
@@ -578,6 +606,11 @@ function stall(x: number, y: number, z: number, cloth: string, goods: string, si
   find('till', 'n', 76.75, 78, S);
   bulb(81, S, 71, h, 10, 0.15);
   bulb(81, S, 64, h, 8);
+  // The rear of the workshop, under the mezzanine and away from both open bays.
+  entities.push({
+    type: 'nest', at: [83, S, 74], emergeAt: [76, S, 70.5],
+    routes: [[70, G, 53], [54, G, 65], [54, G, 81.5], [66, G, 94], [83, G, 91]],
+  });
 }
 {
   const x: Range = [77, EAST], z: Range = [80, 88], h = 3.5;
@@ -617,12 +650,15 @@ function stall(x: number, y: number, z: number, cloth: string, goods: string, si
 // Where the town ends until its neighbours are built: fronts nobody gets into, and containers across the streets -----------------------------
 
 skyline('e', WEST, 48, [[12, 5, 'centro_sobrado'], [15, 7, 'centro_office'], [15, 4, 'centro_sobrado'], [9, 8, 'centro_office'], [21, 6, 'centro_office']]);
-skyline('w', EAST, 48, [[12, 6, 'centro_office'], [18, 4, 'centro_sobrado'], [12, 7, 'centro_office'], [9, 5, 'centro_sobrado'], [21, 8, 'centro_office']]);
-for (const [x, z, tex] of [[WEST + 1.25, 53, 'porto_blue'], [WEST + 1.25, 94, 'porto_gold'], [EAST - 1.25, 54, 'porto_red'], [EAST - 1.25, 94, 'porto_blue']] as const) {
+// In the east the ring road and the main street go on to the airport.
+skyline('w', EAST, 60, [[18, 4, 'centro_sobrado'], [12, 7, 'centro_office']]);
+skyline('w', EAST, 99, [[21, 8, 'centro_office']]);
+for (const [x, z, tex] of [[WEST + 1.25, 53, 'porto_blue'], [WEST + 1.25, 94, 'porto_gold']] as const) {
   for (const [dz, y] of [[0, 0], [0.4, 2.5]]) put({ shape: 'box', at: [x, G + y, z + dz], yaw: 90 + y, size: [6, 2.5, 2.5], tex: { all: tex, top: 'praia_rust' }, texScale: 2.5 });
 }
 for (const b of [
-  box(WEST - 4, WEST, G - 1, 60, 40, TOWN.south, ''), box(EAST, EAST + 4, G - 1, 60, 40, TOWN.south, ''),
+  box(WEST - 4, WEST, G - 1, 60, 40, TOWN.south, ''), box(EAST, EAST + 3, G - 1, 60, 40, NORTH, ''),
+  box(EAST, EAST + 3, G - 1, 60, BLOCKS, MAIN, ''), box(EAST, EAST + 3, G - 1, 60, SHORE + 1, TOWN.south, ''),
   box(WEST, WAYS[1][0], 0, 60, 40, NORTH - 0.5, ''), box(WAYS[1][1], EAST, 0, 60, 40, NORTH - 0.5, ''), box(WAYS[1][0], WAYS[1][1], 0, 60, 34, 36, ''),
 ]) put({ ...b, blocksShots: false, surface: 'concrete', note: 'edge of the town' });
 
@@ -638,32 +674,21 @@ foe('militia', 23.5, S, 69, 90);
 foe('militia', 17, S + 7, 64.5, 0);
 foe('militia', 21.5, S + 7, 64.5, 0);
 
-// Everybody else keeps away from them.
-foe('possessed', -89, S, 67.5, 180);
-foe('possessed', -72, G, 56.5, 90);
-foe('bruiser', -71, S, 66, 0);
-foe('possessed', -81.2, S + 3.5, 84.5, 180);
-foe('possessed', -67, S, 82, 180);
-foe('possessed', -76, S, 76.5, 90);
-foe('possessed', -47, G, 56, 270);
-foe('possessed', -36, S, 68, 90);
-foe('sprinter', -42, S, 67, 180);
-foe('possessed', -43, S, 82.7, 270);
-foe('possessed', -54, G, 78, 180);
-foe('possessed', -27, S, 76, 180);
+// Sleepers gather in a few buildings near the yards. The church, guest house and pharmacy are clear of them.
+addSleepers(entities, [-89, G, 58], [[-89, S, 67.5, 180], [-86, S, 64.5, 90], [-81, S, 69, 0], [-86, S, 67, 270]]);
+addSleepers(entities, [-86, G, 90.5], [[-85.5, S, 86.3, 0], [-88.5, S, 86, 270], [-82, S, 85.8, 180]]);
+addSleepers(entities, [-68, G, 90.5], [[-67, S, 82, 0], [-66, S, 85, 180], [-63, S, 85, 270]]);
+addSleepers(entities, [-54, G, 69.5], [[-36, S, 68, 90], [-39, S, 66.5, 0], [-32, S, 68.5, 270], [-46, S, 68, 180]]);
+addSleepers(entities, [-7.5, G, 70.5], [[-12.5, S, 67.5, 0], [-15, S, 67, 180]]);
+addSleepers(entities, [76, S, 70.5], [[80, S, 74, 90], [79, S, 70.8, 180], [82, S, 69.8, 0]]);
+addSleepers(entities, [71, G, 90.5], [[65, S, 86, 0]]);
+
+// The ones already awake keep under cover.
+entities.push({ type: 'enemy_spawn', enemy: 'bruiser', at: [-81.6, S, 64.5], yaw: 0, still: true });
+entities.push({ type: 'enemy_spawn', enemy: 'sprinter', at: [-42, S, 67], yaw: 180, still: true });
+entities.push({ type: 'enemy_spawn', enemy: 'sprinter', at: [81.5, S, 72.5], yaw: 90, still: true });
 foe('electrician', -21.8, DEEP, 83, 90);
-foe('possessed', -15, DEEP, 84, 90);
-foe('possessed', -18, G, 94.5, 270);
-foe('possessed', -38, G, 94.5, 90);
-foe('possessed', -78, G, 94, 90);
-foe('possessed', 46, S + 3.5, 70.3, 90);
-foe('possessed', 47, S, 86, 180);
-foe('possessed', 54, G, 64, 0);
-foe('possessed', 66, S, 64, 0);
-foe('sprinter', 76, G, 55, 90);
-foe('possessed', 80, S, 74, 90);
-foe('possessed', 65, S, 86, 0);
-foe('possessed', 54, G, 90, 180);
+entities.push({ type: 'enemy_spawn', enemy: 'possessed', at: [-16.5, DEEP, 84.5], yaw: 0, still: true });
 foe('scavenger', -17, S + 3.5, 70, 180);
 foe('scavenger', -33, S + 10.5, 78, 270);
 foe('scavenger', 82, S, 84.5, 180);
@@ -674,7 +699,7 @@ supply('medkit', -83, S + 3.5, 86.5);
 supply('rifle_ammo', -35, S + 10.5, 81);
 supply('rifle_ammo', -16, S + 7, 64);
 supply('pistol_ammo', -30, S, 69);
-supply('plate', -25, DEEP, 88);
+supply('plate', -25, DEEP, 85);
 supply('plate', 24, S, 74.5);
 supply('rifle_ammo', 21.5, S, 74.3);
 supply('medkit', 28, S + 3.5, 74.5);

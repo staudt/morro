@@ -165,3 +165,56 @@ export const FIND = {
   breathe: 0.3,
   rate: 1.2,
 };
+
+/** The beams over extraction points and the signal that tells the player when transport is on its way. */
+export const EXIT_FX = {
+  /** Approach markers are tall. Once a vehicle arrives leave only a low ring around the place to stand. */
+  dockedHeight: 0.55,
+  height: 26,
+  /** Green when available, amber while waiting for arrival, blue when boarding and violet during cooldown. */
+  idle: { color: 0x3fae5a, opacity: 0.2 },
+  called: { color: 0xffb347, opacity: 0.3, pulse: 0.12 },
+  boarding: { color: 0x59caff, opacity: 0.52 },
+  cooldown: { color: 0xb58cb9, opacity: 0.23 },
+  /** Seconds per flash above ground and on a Metro platform. The active platform beam stays within the stop's height. */
+  pulsePeriod: 1.05,
+  platformPulsePeriod: 0.72,
+  /** The signal at outdoor exits. Metres and seconds. */
+  fireworks: {
+    /** A shell climbs this long, to this height above the exit. */
+    rise: 1.4,
+    height: 52,
+    /** When each goes up, how far from the middle it bursts, its colour, and how large it is. A salvo first, then one at a time until the signal is answered. */
+    shells: [
+      { at: 0, x: 0, y: 0, z: 0, color: 0xff3a24, size: 1.25 },
+      { at: 1.1, x: -15, y: 5, z: 4, color: 0xffc933, size: 1 },
+      { at: 1.9, x: 14, y: 2, z: -5, color: 0x39e85c, size: 1 },
+      { at: 2.9, x: -6, y: 11, z: -8, color: 0x3f9dff, size: 1.1 },
+      { at: 3.6, x: 9, y: 9, z: 8, color: 0xff4fc8, size: 1 },
+      { at: 4.8, x: -17, y: -3, z: 0, color: 0xffc933, size: 0.9 },
+      { at: 5, x: 17, y: -3, z: 0, color: 0x39e85c, size: 0.9 },
+      { at: 5.3, x: 0, y: 14, z: 0, color: 0xff3a24, size: 1.6 },
+      { at: 12, x: -7, y: 3, z: 0, color: 0xffc933, size: 1.1 },
+      { at: 18.5, x: 7, y: 3, z: 0, color: 0xff3a24, size: 1.1 },
+      { at: 25, x: 0, y: 6, z: 0, color: 0x39e85c, size: 1.3 },
+    ],
+    /** Sparks per shell, each drawn this many times along its streak, which is this many seconds long. */
+    sparks: 150,
+    trail: 9,
+    streak: 0.34,
+    /** How fast they fly out, how quickly the air stops them, how they fall, and how long they burn. */
+    speed: 34,
+    drag: 1.7,
+    fall: 1.5,
+    life: 2.3,
+    /** Their width, and the fewest pixels any point may shrink to. */
+    size: 0.85,
+    least: 2,
+    rocket: { color: 0xffd9a0, size: 1.1, tail: 32 },
+    flash: { size: 34, life: 0.35, strength: 0.7 },
+    /** What makes them stand out by day. */
+    smoke: { puffs: 11, size: 13, spread: 9, life: 5, strength: 0.4 },
+    /** Share of the real distance at which they are heard, so that they carry across the map. */
+    near: 0.16,
+  },
+};

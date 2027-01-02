@@ -1,4 +1,147 @@
 import { expect, test } from '@playwright/test';
+import { RAID } from '../../src/data/raid';
+import { BONUS } from '../../src/data/economy';
+
+test('the trader, deployment and bank payout survive a reload and a failed second raid', async ({ page }) => {
+  test.setTimeout(100_000);
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('morro.stash')) localStorage.setItem('morro.stash', JSON.stringify({
+      version: 1, raids: 3, out: 2, best: 500, items: { cash: 6, pelt: 1 },
+    }));
+  });
+  const save = () => page.evaluate(() => JSON.parse(localStorage.getItem('morro.stash')!));
+  const action = (key: string) => page.locator(`[data-action="${key}"]:visible`).click();
+  await page.goto('/?test=1&map=rio');
+  await page.waitForSelector('body[data-ready=true]', { timeout: 45_000 });
+  await action('play:rio');
+  expect((await save()).version).toBe(1);
+  const details = page.locator('.prep-info');
+  await expect(details).toBeHidden();
+  await page.locator('[data-stored=pelt]').hover();
+  await expect(details).toBeVisible();
+  await page.locator('.prep-wallet').hover();
+  await expect(details).toBeHidden();
+  await page.locator('[data-stored=pelt]').focus();
+  await expect(details).toBeVisible();
+  await page.locator('[data-tab=trader]').click();
+  await expect(details).toBeHidden();
+  await action('trade:sell');
+  await action('trade:rifle');
+  await action('trade:medkit');
+  await page.locator('[data-tab=all]').click();
+  await page.locator('[data-stored=rifle]').click();
+  await expect(page.locator('[data-slot=secondary]')).toHaveAttribute('data-id', 'rifle');
+  await page.locator('[data-stored=medkit]').dragTo(page.locator('[data-slot="pack-3"]'));
+  await expect(page.locator('[data-slot="pack-3"]')).toHaveAttribute('data-id', 'medkit');
+  await page.locator('[data-slot="pack-3"]').dragTo(page.locator('[data-stash]'));
+  await expect(page.locator('[data-stored=medkit]')).toBeVisible();
+  const before = await save();
+  expect(before).toMatchObject({ raids: 3, gear: { rifle: 1, medkit: 1 }, items: { pelt: 1 } });
+  await action('quit');
+  expect(await save()).toEqual(before);
+  await action('play:rio');
+  await page.locator('[data-tab=all]').click();
+  await page.locator('[data-stored=rifle]').click();
+  await expect(page.locator('[data-slot=secondary]')).toHaveAttribute('data-id', 'rifle');
+  await page.locator('input[name=contract]').check();
+  await expect(page.locator('input[name=contract]')).toBeChecked();
+  await action('deploy');
+  expect((await save()).gear).toEqual({ medkit: 1 });
+  // Use the live save path. A driven session deliberately suppresses disk writes.
+  await page.evaluate(({ dusk, departure, travel }) => {
+    const m = (window as any).__morro;
+    const sim = m.game.sim, { raid } = sim;
+    sim.health.godMode = true;
+    const c = raid.containers.find((box: any) => box.kind === 'vault');
+    raid.time = dusk;
+    m.teleport({ x: c.pos.x - Math.sin(c.yaw) * 1.2, y: c.pos.y, z: c.pos.z - Math.cos(c.yaw) * 1.2 });
+    m.aimAt({ ...c.pos, y: c.pos.y + 0.6 });
+    const step = (use: boolean, n: number) => {
+      const input = { ...m.game.input.frame, use };
+      for (let i = 0; i < n; i++) sim.step(input);
+    };
+    step(true, 650);
+    if (!raid.logRecovered) throw new Error('Bank log not recovered');
+    sim.inventory.close();
+    const stop = raid.exits[0];
+    raid.time = departure - 5;
+    step(false, 3);
+    m.teleport(stop.train);
+    step(false, 3);
+    if (raid.on !== stop || raid.aboard) throw new Error('Metro should wait with the player on it');
+    step(false, Math.ceil(travel * 120));
+    if (raid.state !== 'out') throw new Error('Boarding failed');
+  }, { ...RAID.clock, travel: RAID.transport.countdown + RAID.transport.ride });
+  await expect.poll(async () => (await save()).out).toBe(3);
+  expect(await save()).toMatchObject({ raids: 4, credit: before.credit + BONUS, gear: { rifle: 1, medkit: 1 } });
+  await page.reload();
+  await page.waitForSelector('body[data-ready=true]', { timeout: 45_000 });
+  await action('play:rio');
+  await page.locator('[data-tab=all]').click();
+  await page.locator('[data-stored=rifle]').click();
+  await expect(page.locator('[data-slot=secondary]')).toHaveAttribute('data-id', 'rifle');
+  await action('deploy');
+  await page.evaluate((time) => {
+    const { sim } = (window as any).__morro.game;
+    sim.raid.time = time;
+    sim.step(sim.input);
+  }, RAID.clock.departure);
+  await expect(page.locator('.m-menus[data-screen=expired]')).toBeVisible();
+  const lost = await save();
+  expect(lost).toMatchObject({ raids: 5, out: 3, credit: before.credit + BONUS, items: { pelt: 1 } });
+  expect(lost.gear).toEqual({ medkit: 1 });
+});
+
+test('a live raid darkens and the last departure ends it even with the backpack open', async ({ page }) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+  await page.goto('/?map=rio&start=7');
+  await page.waitForSelector('body[data-ready=true]', { timeout: 45_000 });
+  await page.keyboard.press('F2');
+  await page.getByLabel('Raid clock speed').selectOption('15');
+  await page.keyboard.press('F2');
+  const samples = await page.evaluate(async ({ dusk, night, finalCall, departure }) => {
+    const m = (window as any).__morro;
+    m.drive();
+    const { raid, health, inventory } = m.game.sim;
+    health.godMode = true;
+    const sample = async (time: number) => {
+      raid.time = time;
+      m.step(0.05);
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      return m.game.stage.sun.intensity;
+    };
+    const asleep = () => m.game.sim.enemies.list.filter((enemy: any) => enemy.dormant).length;
+    const day = await sample(0), sleepers = asleep();
+    const startHeight = m.game.sky.material.uniforms.sunDir.value.y;
+    const elapsed = raid.time;
+    await sample(dusk);
+    const duskHeight = m.game.sky.material.uniforms.sunDir.value.y;
+    const twilight = await sample((dusk + night) / 2), dark = await sample(night);
+    const remaining = asleep();
+    await sample(finalCall);
+    const allCalled = raid.exits.every((e: any) => raid.isCalled(e));
+    m.setInput({ bag: true });
+    m.step(0.05);
+    m.setInput({ bag: false });
+    const opened = inventory.open;
+    await sample(departure - 0.025);
+    return { day, twilight, dark, sleepers, remaining, allCalled, opened, closed: !inventory.open, state: raid.state,
+      elapsed, startHeight, duskHeight };
+  }, RAID.clock);
+  expect(samples.elapsed).toBeCloseTo(0.75);
+  expect(samples.startHeight).toBeGreaterThan(samples.duskHeight);
+  expect(samples.duskHeight).toBeGreaterThan(0);
+  expect(samples.day).toBeGreaterThan(samples.twilight);
+  expect(samples.sleepers).toBeGreaterThan(0);
+  expect(samples.remaining).toBe(0);
+  expect(samples.twilight).toBeGreaterThan(samples.dark);
+  expect(samples).toMatchObject({ allCalled: true, opened: true, closed: true, state: 'expired' });
+  await expect(page.locator('.m-menus[data-screen=expired]')).toBeVisible();
+  expect(errors).toEqual([]);
+});
 
 test('boots, moves, shoots a target down and logs no errors', async ({ page }) => {
   const errors: string[] = [];
@@ -76,7 +219,7 @@ test('a raid can be searched and left with what was found, without errors', asyn
   await page.goto('/?test=1');
   await page.waitForSelector('body[data-ready=true]', { timeout: 45_000 });
 
-  const found = await page.evaluate(() => {
+  const found = await page.evaluate(async () => {
     const m = (window as any).__morro;
     m.drive();
     const { raid, health } = m.game.sim;
@@ -92,20 +235,52 @@ test('a raid can be searched and left with what was found, without errors', asyn
     m.step(1);
     c.items.forEach((_: unknown, i: number) => m.game.sim.inventory.order({ do: 'quick', from: { at: 'box', i } }));
     m.step(0.1);
-    const [exit] = raid.exits;
-    const there = () => m.teleport({ x: exit.pos.x - 3, y: exit.pos.y + 0.05, z: exit.pos.z });
+    const exit = raid.landing;
+    if (raid.exits.length !== 3 || !exit) throw new Error('Expected one coastal landing, the Metro and the cargo plane');
+    const there = () => m.teleport({ x: exit.pos.x, y: exit.pos.y + 0.05, z: Math.max(exit.pos.z, exit.boat.z - 3.8) });
     there();
     m.step(0.1);
     m.setInput({ use: true });
     m.step(0.1);
     m.setInput({ use: false });
-    for (let i = 0; i < 60 && raid.state === 'on'; i++) { there(); m.step(0.5); }
+    if (raid.called !== exit) throw new Error('The signal did not call the pickup');
+    m.teleport({ x: c.pos.x, y: c.pos.y + 0.05, z: c.pos.z });
+    m.step(raid.left + 0.1);
+    if (!raid.boarding || raid.at === exit) throw new Error('The pickup did not arrive while away');
+    there();
+    m.step(0.1);
+    if (raid.on) throw new Error('Standing beside the boat counted as being on it');
+    const boardingHud = async () => {
+      await new Promise(requestAnimationFrame);
+      await new Promise(requestAnimationFrame);
+      return {
+        prompt: document.querySelector('.m-use span')!.textContent,
+        width: document.querySelector('.m-use i')!.getBoundingClientRect().width,
+      };
+    };
+    const arrived = await boardingHud();
+    m.step(raid.left / 2);
+    const waiting = await boardingHud();
+    m.teleport({ x: exit.boat.x, y: exit.boat.y + 0.55, z: exit.boat.z - 2.8 });
+    m.step(0.2);
+    if (raid.on !== exit || raid.aboard) throw new Error('Expected to be on deck before departure');
+    const onDeck = await boardingHud();
+    if (!onDeck.prompt?.includes('LEAVING IN')) throw new Error('Missing passenger countdown');
+    // The stay on board and the ride.
+    m.step(28);
     const haul = m.game.sim.inventory.haul();
-    // Each kind is one line, however many there are.
-    return new Set(haul).size;
+    // The driven fixture still starts with its test rifle and spare plates.
+    return { finds: new Set(haul).size, plates: health.spare > 0, arrived, waiting };
   });
-  expect(found).toBeGreaterThan(0);
-  await expect(page.locator('.m-menus[data-screen=out] .m-loot:visible > div')).toHaveCount(found);
+  expect(found.arrived.prompt).toContain('GET ON THE BOAT');
+  expect(found.waiting.prompt).toContain('LEAVES IN');
+  expect(found.waiting.width).toBeGreaterThan(0);
+  expect(found.waiting.width).toBeLessThan(found.arrived.width);
+  expect(found.finds).toBeGreaterThan(0);
+  const rows = page.locator('.m-menus[data-screen=out] .m-loot:visible > div');
+  await expect(rows.filter({ hasNotText: 'Stored' })).toHaveCount(found.finds);
+  await expect(rows.filter({ hasText: 'Stored' }).first()).toBeVisible();
+  if (found.plates) await expect(rows.filter({ hasText: 'Plate' })).toHaveCount(1);
   await page.getByRole('button', { name: 'Main menu' }).click();
   await expect(page.getByRole('button', { name: 'Practice arena' })).toBeVisible();
   expect(errors).toEqual([]);

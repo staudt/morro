@@ -57,6 +57,10 @@ export interface HudState {
   fps: number;
   /** In a raid. The rest means nothing outside one. */
   raid: boolean;
+  /** Elapsed simulation seconds and the current stage of the raid. */
+  raidTime: number;
+  objective: string;
+  raidPhase: 'day' | 'dusk' | 'night' | 'final';
   /** Things in the backpack, how many fit, and what they are worth. */
   bag: number;
   bagSize: number;

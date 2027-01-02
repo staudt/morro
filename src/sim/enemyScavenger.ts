@@ -30,7 +30,8 @@ export class Scavenger extends Human {
   private readonly refused = new Set<Container>();
   private emptied = 0;
   private rattleIn = 0;
-  private waryIn = 0;
+  // Otherwise every scavenger scans the whole population on the same tick.
+  private waryIn = this.roll * WARY_EVERY;
 
   /** Where he hides, or is on the way to. */
   private spot: Vec3 | null = null;

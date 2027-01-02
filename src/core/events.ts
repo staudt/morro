@@ -43,8 +43,10 @@ export type GameEvent =
   | { type: 'healed'; amount: number }
   /** There was no slot left for something. */
   | { type: 'full' }
-  /** The way out was called, or given up. The alarm brought a group. The player got away. */
-  | { type: 'raid'; state: 'called' | 'missed' | 'alarm' | 'out' }
+  /** The plate key was pressed without a spare plate left. */
+  | { type: 'noPlates' }
+  /** The way out was called, answered, is here, or left without the player. The alarm brought a group. The player got away. */
+  | { type: 'raid'; state: 'called' | 'coming' | 'arrived' | 'missed' | 'alarm' | 'out' | 'dusk' | 'final' | 'expired' | 'reported' | 'missing' | 'dispatch' | 'recovered' }
   /** An enemy who didn't know about the player heard them. */
   | { type: 'heard' }
   | { type: 'jump' }
