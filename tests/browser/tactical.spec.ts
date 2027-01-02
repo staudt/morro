@@ -1,6 +1,12 @@
-import { expect, test } from '@playwright/test';
+import { expect as base, test } from '@playwright/test';
+
+/** Milliseconds any check may wait for the page. */
+const SLOW = 30_000;
+const expect = base.configure({ timeout: SLOW });
 
 test('the tactical map toggles and shares a waypoint with the live raid', async ({ page }) => {
+  // GitHub draws Rio without a graphics card: a single frame can take seconds, and every look at the page waits for one.
+  test.setTimeout(180_000);
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/?test=1&map=rio');
@@ -61,8 +67,16 @@ test('the tactical map toggles and shares a waypoint with the live raid', async 
   await page.keyboard.press('Escape');
   await expect(tactical).toBeHidden();
 
-  // Sample the solid gold waypoint on the minimap after each camera rotation.
-  const pingDirection = () => page.locator('.m-mini canvas').evaluate((canvas: HTMLCanvasElement) => {
+  // Turn, let the minimap redraw and sample its solid gold waypoint, all in one visit: a page busy drawing may not answer a second one
+  // for a long time.
+  const pingDirection = (yaw: number) => page.locator('.m-mini canvas').evaluate(async (canvas: HTMLCanvasElement, yaw) => {
+    const m = (window as any).__morro;
+    m.setInput({ yaw });
+    m.step(0.05);
+    // Longer than the minimap's redraw interval, then a whole frame.
+    await new Promise((done) => setTimeout(done, 100));
+    await new Promise(requestAnimationFrame);
+    await new Promise(requestAnimationFrame);
     const { width, height } = canvas;
     const pixels = canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
     let x = 0, y = 0, count = 0;
@@ -77,21 +91,14 @@ test('the tactical map toggles and shares a waypoint with the live raid', async 
     if (Math.abs(dx) < width / 8 && dy < -height / 8) return 'up';
     if (dx > width / 8 && Math.abs(dy) < height / 8) return 'right';
     return null;
-  });
+  }, yaw);
   await page.evaluate(() => {
     const m = (window as any).__morro;
     const north = m.game.sim.player.pos.clone();
     north.z -= 25;
     m.game.tactical.ping = north;
-    m.setInput({ yaw: 0 });
-    m.step(0.05);
   });
-  await expect.poll(pingDirection).toBe('up');
-  await page.evaluate(() => {
-    const m = (window as any).__morro;
-    m.setInput({ yaw: Math.PI / 2 });
-    m.step(0.05);
-  });
-  await expect.poll(pingDirection).toBe('right');
+  expect(await pingDirection(0)).toBe('up');
+  expect(await pingDirection(Math.PI / 2)).toBe('right');
   expect(errors).toEqual([]);
 });
