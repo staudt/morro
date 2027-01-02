@@ -1,6 +1,9 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { RAID } from '../../src/data/raid';
 import { BONUS } from '../../src/data/economy';
+
+/** The tests run on low graphics. One on each map doesn't, so that errors in the dear effects show. */
+const fullGraphics = (page: Page) => page.addInitScript(() => localStorage.removeItem('morro.settings.v1'));
 
 test('the trader, deployment and bank payout survive a reload and a failed second raid', async ({ page }) => {
   test.setTimeout(100_000);
@@ -96,6 +99,7 @@ test('a live raid darkens and the last departure ends it even with the backpack 
   const errors: string[] = [];
   page.on('pageerror', (error) => errors.push(error.message));
   page.on('console', (message) => { if (message.type() === 'error') errors.push(message.text()); });
+  await fullGraphics(page);
   await page.goto('/?map=rio&start=7');
   await page.waitForSelector('body[data-ready=true]', { timeout: 45_000 });
   await page.keyboard.press('F2');
@@ -147,6 +151,7 @@ test('boots, moves, shoots a target down and logs no errors', async ({ page }) =
   const errors: string[] = [];
   page.on('pageerror', (e) => errors.push(e.message));
   page.on('console', (m) => m.type() === 'error' && errors.push(m.text()));
+  await fullGraphics(page);
   await page.goto('/?test=1&map=laje');
   await page.waitForSelector('body[data-ready=true]', { timeout: 45_000 });
 
